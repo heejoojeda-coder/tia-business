@@ -1,0 +1,556 @@
+import React, { useState } from 'react'
+import { CalendarCheck, Banknote, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { AttendanceStatus, Employee, EmployeeStatus, PayrollRecord } from '../types'
+import { exportToCsv, formatDate, formatRupiah, getCurrentMonthISO, getTodayISO } from '../utils/format'
+import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
+
+type HrTab = 'employees' | 'attendance' | 'payroll'
+
+const ATT_STATUSES: AttendanceStatus[] = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpha']
+
+const ATT_COLORS: Record<AttendanceStatus, string> = {
+  Hadir: 'bg-emerald-600 text-white border-emerald-600',
+  Terlambat: 'bg-amber-500 text-white border-amber-500',
+  Izin: 'bg-sky-500 text-white border-sky-500',
+  Sakit: 'bg-violet-500 text-white border-violet-500',
+  Alpha: 'bg-rose-600 text-white border-rose-600',
+}
+
+const emptyEmployee: Omit<Employee, 'id'> = {
+  nip: '',
+  name: '',
+  email: '',
+  phone: '',
+  department: 'Operasional',
+  position: '',
+  joinDate: getTodayISO(),
+  baseSalary: 0,
+  allowance: 0,
+  status: 'Aktif',
+}
+
+export const HrModule: React.FC = () => {
+  const {
+    db,
+    addEmployee,
+    updateEmployee,
+    deleteEmployee,
+    upsertAttendance,
+    generatePayrollForPeriod,
+    updatePayroll,
+    markPayrollPaid,
+  } = useApp()
+  const [tab, setTab] = useState<HrTab>('employees')
+
+  // Employees
+  const [search, setSearch] = useState('')
+  const [empModal, setEmpModal] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<Omit<Employee, 'id'>>(emptyEmployee)
+
+  // Attendance
+  const [attDate, setAttDate] = useState(getTodayISO())
+
+  // Payroll
+  const [period, setPeriod] = useState(getCurrentMonthISO())
+  const [payAccount, setPayAccount] = useState(
+    db.financeAccounts.find((a) => a.type === 'bank')?.id || db.financeAccounts[0]?.id || ''
+  )
+  const [slip, setSlip] = useState<PayrollRecord | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const empName = (id: string) => db.employees.find((e) => e.id === id)?.name || '-'
+  const departments = Array.from(new Set(db.employees.map((e) => e.department)))
+
+  const filteredEmployees = db.employees.filter(
+    (e) =>
+      e.name.toLowerCase().includes(search.toLowerCase()) ||
+      e.nip.toLowerCase().includes(search.toLowerCase()) ||
+      e.position.toLowerCase().includes(search.toLowerCase())
+  )
+
+  const openForm = (emp?: Employee) => {
+    if (emp) {
+      const { id, ...rest } = emp
+      setEditingId(id)
+      setForm(rest)
+    } else {
+      setEditingId(null)
+      setForm({ ...emptyEmployee, nip: `EMP-${String(db.employees.length + 1).padStart(3, '0')}` })
+    }
+    setEmpModal(true)
+  }
+
+  const saveEmployee = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (editingId) updateEmployee(editingId, form)
+    else addEmployee(form)
+    setEmpModal(false)
+  }
+
+  const activeEmployees = db.employees.filter((e) => e.status !== 'Nonaktif')
+  const dayAttendance = db.attendance.filter((a) => a.date === attDate)
+  const periodPayroll = db.payrolls.filter((p) => p.period === period)
+
+  const flash = (msg: string) => {
+    setNotice(msg)
+    window.setTimeout(() => setNotice(null), 3500)
+  }
+
+  const nowTime = () => {
+    const d = new Date()
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  }
+
+  // Monthly attendance recap
+  const monthAtt = db.attendance.filter((a) => a.date.startsWith(attDate.slice(0, 7)))
+
+  return (
+    <div className="space-y-5">
+      <TabBar
+        tabs={[
+          { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
+          { key: 'attendance', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
+          { key: 'payroll', label: 'Penggajian', icon: <Banknote className="w-4 h-4" /> },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
+
+      {notice && (
+        <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-medium">
+          {notice}
+        </div>
+      )}
+
+      {/* ===== EMPLOYEES ===== */}
+      {tab === 'employees' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard label="Total Pegawai" value={`${db.employees.length}`} />
+            <StatCard label="Aktif" value={`${db.employees.filter((e) => e.status === 'Aktif').length}`} tone="text-emerald-600" />
+            <StatCard label="Cuti" value={`${db.employees.filter((e) => e.status === 'Cuti').length}`} tone="text-amber-600" />
+            <StatCard
+              label="Total Gaji Pokok + Tunjangan"
+              value={formatRupiah(activeEmployees.reduce((s, e) => s + e.baseSalary + e.allowance, 0))}
+            />
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama, NIP, jabatan..." className={`${inputCls} pl-9`} />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  className={btnSecondary}
+                  onClick={() =>
+                    exportToCsv(
+                      'data-pegawai.csv',
+                      ['NIP', 'Nama', 'Email', 'Telepon', 'Departemen', 'Jabatan', 'Tgl Masuk', 'Gaji Pokok', 'Tunjangan', 'Status'],
+                      db.employees.map((e) => [e.nip, e.name, e.email, e.phone, e.department, e.position, e.joinDate, e.baseSalary, e.allowance, e.status])
+                    )
+                  }
+                >
+                  Export CSV
+                </button>
+                <button onClick={() => openForm()} className={btnPrimary}>
+                  <Plus className="w-4 h-4" /> Tambah Pegawai
+                </button>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                    <th className="py-2.5 pr-3">Pegawai</th>
+                    <th className="py-2.5 px-3">Departemen / Jabatan</th>
+                    <th className="py-2.5 px-3">Kontak</th>
+                    <th className="py-2.5 px-3">Tgl Masuk</th>
+                    <th className="py-2.5 px-3 text-right">Gaji Pokok</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 pl-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredEmployees.map((e) => (
+                    <tr key={e.id}>
+                      <td className="py-2.5 pr-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-sky-50 text-sky-700 flex items-center justify-center font-bold">
+                            {e.name.charAt(0)}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-slate-900">{e.name}</div>
+                            <div className="text-[11px] text-slate-500">{e.nip}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-medium">{e.position}</div>
+                        <div className="text-[11px] text-slate-500">{e.department}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div>{e.email}</div>
+                        <div className="text-[11px] text-slate-500">{e.phone}</div>
+                      </td>
+                      <td className="py-2.5 px-3">{formatDate(e.joinDate)}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold">{formatRupiah(e.baseSalary)}</td>
+                      <td className="py-2.5 px-3">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          e.status === 'Aktif' ? 'bg-emerald-50 text-emerald-700' : e.status === 'Cuti' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
+                        }`}>
+                          {e.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                        <button onClick={() => openForm(e)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => window.confirm(`Hapus pegawai ${e.name}?`) && deleteEmployee(e.id)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== ATTENDANCE ===== */}
+      {tab === 'attendance' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            {ATT_STATUSES.map((s) => (
+              <StatCard key={s} label={s} value={`${dayAttendance.filter((a) => a.status === s).length}`} />
+            ))}
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h3 className="font-bold text-slate-900">Absensi Harian</h3>
+              <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl" />
+            </div>
+            <div className="divide-y divide-slate-100">
+              {activeEmployees.map((emp) => {
+                const rec = dayAttendance.find((a) => a.employeeId === emp.id)
+                return (
+                  <div key={emp.id} className="py-3 flex flex-col lg:flex-row lg:items-center gap-3">
+                    <div className="lg:w-56">
+                      <div className="text-sm font-semibold text-slate-900">{emp.name}</div>
+                      <div className="text-[11px] text-slate-500">{emp.position}</div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 flex-1">
+                      {ATT_STATUSES.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() =>
+                            upsertAttendance({
+                              employeeId: emp.id,
+                              date: attDate,
+                              status: s,
+                              checkIn: rec?.checkIn || (s === 'Hadir' || s === 'Terlambat' ? nowTime() : undefined),
+                              checkOut: rec?.checkOut,
+                              notes: rec?.notes,
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                            rec?.status === s ? ATT_COLORS[s] : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-500">Masuk</span>
+                        <input
+                          type="time"
+                          value={rec?.checkIn || ''}
+                          disabled={!rec}
+                          onChange={(e) => rec && upsertAttendance({ ...rec, checkIn: e.target.value })}
+                          className="px-2 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1">
+                        <span className="text-slate-500">Pulang</span>
+                        <input
+                          type="time"
+                          value={rec?.checkOut || ''}
+                          disabled={!rec}
+                          onChange={(e) => rec && upsertAttendance({ ...rec, checkOut: e.target.value })}
+                          className="px-2 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-bold text-slate-900">Rekap Bulan {attDate.slice(0, 7)}</h3>
+              <button
+                className={btnSecondary}
+                onClick={() =>
+                  exportToCsv(
+                    `rekap-absensi-${attDate.slice(0, 7)}.csv`,
+                    ['Nama', ...ATT_STATUSES],
+                    activeEmployees.map((emp) => [
+                      emp.name,
+                      ...ATT_STATUSES.map((s) => monthAtt.filter((a) => a.employeeId === emp.id && a.status === s).length),
+                    ])
+                  )
+                }
+              >
+                Export CSV
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                    <th className="py-2.5 pr-3">Nama</th>
+                    {ATT_STATUSES.map((s) => <th key={s} className="py-2.5 px-3 text-center">{s}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeEmployees.map((emp) => (
+                    <tr key={emp.id}>
+                      <td className="py-2.5 pr-3 font-semibold">{emp.name}</td>
+                      {ATT_STATUSES.map((s) => (
+                        <td key={s} className="py-2.5 px-3 text-center">
+                          {monthAtt.filter((a) => a.employeeId === emp.id && a.status === s).length}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== PAYROLL ===== */}
+      {tab === 'payroll' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatCard label="Total Gaji Periode" value={formatRupiah(periodPayroll.reduce((s, p) => s + p.netSalary, 0))} />
+            <StatCard
+              label="Sudah Dibayar"
+              value={formatRupiah(periodPayroll.filter((p) => p.status === 'Dibayar').reduce((s, p) => s + p.netSalary, 0))}
+              tone="text-emerald-600"
+            />
+            <StatCard
+              label="Belum Dibayar"
+              value={formatRupiah(periodPayroll.filter((p) => p.status === 'Draft').reduce((s, p) => s + p.netSalary, 0))}
+              tone="text-amber-600"
+            />
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+              <div className="flex flex-wrap gap-3 items-end">
+                <Field label="Periode">
+                  <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl" />
+                </Field>
+                <Field label="Dibayar dari Akun">
+                  <select value={payAccount} onChange={(e) => setPayAccount(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl">
+                    {db.financeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <button
+                onClick={async () => {
+                  try {
+                    const n = await generatePayrollForPeriod(period)
+                    flash(n > 0 ? `${n} slip gaji baru dibuat untuk periode ${period}.` : 'Semua pegawai aktif sudah memiliki slip gaji pada periode ini.')
+                  } catch (err) {
+                    flash(err instanceof Error ? err.message : 'Gagal generate gaji.')
+                  }
+                }}
+                className={btnPrimary}
+              >
+                <Plus className="w-4 h-4" /> Generate Gaji Periode Ini
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                    <th className="py-2.5 pr-3">Pegawai</th>
+                    <th className="py-2.5 px-3 text-right">Gaji Pokok</th>
+                    <th className="py-2.5 px-3 text-right">Tunjangan</th>
+                    <th className="py-2.5 px-3 text-right">Bonus</th>
+                    <th className="py-2.5 px-3 text-right">Potongan</th>
+                    <th className="py-2.5 px-3 text-right">Gaji Bersih</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 pl-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {periodPayroll.map((p) => {
+                    const locked = p.status === 'Dibayar'
+                    return (
+                      <tr key={p.id}>
+                        <td className="py-2.5 pr-3 font-semibold">{empName(p.employeeId)}</td>
+                        <td className="py-2.5 px-3 text-right">{formatRupiah(p.baseSalary)}</td>
+                        <td className="py-2.5 px-3 text-right">{formatRupiah(p.allowance)}</td>
+                        <td className="py-2.5 px-3 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={locked}
+                            value={p.bonus}
+                            onChange={(e) => updatePayroll(p.id, { bonus: Number(e.target.value) })}
+                            className="w-24 px-2 py-1 text-right border border-slate-300 rounded-lg disabled:bg-slate-50"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={locked}
+                            value={p.deduction}
+                            onChange={(e) => updatePayroll(p.id, { deduction: Number(e.target.value) })}
+                            className="w-24 px-2 py-1 text-right border border-slate-300 rounded-lg disabled:bg-slate-50"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold">{formatRupiah(p.netSalary)}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${locked ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                            {p.status}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pl-3 text-right whitespace-nowrap space-x-1">
+                          <button onClick={() => setSlip(p)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-semibold cursor-pointer">
+                            Slip
+                          </button>
+                          {!locked && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Bayar gaji ${empName(p.employeeId)} sebesar ${formatRupiah(p.netSalary)}? Transaksi akan tercatat otomatis di modul Keuangan.`)) {
+                                  markPayrollPaid(p.id, payAccount)
+                                  flash('Gaji dibayar & tercatat sebagai pengeluaran di modul Keuangan.')
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Bayar
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                  {periodPayroll.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="text-center text-slate-400 py-8">
+                        Belum ada data gaji. Klik "Generate Gaji Periode Ini".
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Employee Modal */}
+      <Modal open={empModal} title={editingId ? 'Edit Pegawai' : 'Tambah Pegawai'} onClose={() => setEmpModal(false)} wide>
+        <form onSubmit={saveEmployee} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="NIP">
+            <input required value={form.nip} onChange={(e) => setForm({ ...form, nip: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Nama Lengkap">
+            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Email">
+            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Telepon">
+            <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Departemen">
+            <input required list="hr-departments" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputCls} />
+            <datalist id="hr-departments">
+              {departments.map((d) => <option key={d} value={d} />)}
+            </datalist>
+          </Field>
+          <Field label="Jabatan">
+            <input required value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Tanggal Masuk">
+            <input type="date" value={form.joinDate} onChange={(e) => setForm({ ...form, joinDate: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Status">
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as EmployeeStatus })} className={inputCls}>
+              <option>Aktif</option>
+              <option>Cuti</option>
+              <option>Nonaktif</option>
+            </select>
+          </Field>
+          <Field label="Gaji Pokok (Rp)">
+            <input type="number" min={0} value={form.baseSalary} onChange={(e) => setForm({ ...form, baseSalary: Number(e.target.value) })} className={inputCls} />
+          </Field>
+          <Field label="Tunjangan (Rp)">
+            <input type="number" min={0} value={form.allowance} onChange={(e) => setForm({ ...form, allowance: Number(e.target.value) })} className={inputCls} />
+          </Field>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setEmpModal(false)} className={btnSecondary}>Batal</button>
+            <button type="submit" className={btnPrimary}>Simpan</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Payslip */}
+      {slip && (() => {
+        const emp = db.employees.find((e) => e.id === slip.employeeId)
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-900/50 no-print" onClick={() => setSlip(null)} />
+            <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 receipt-print">
+              <div className="text-center border-b border-slate-200 pb-3 mb-3">
+                <div className="font-extrabold">{db.settings.businessName}</div>
+                <div className="text-xs text-slate-500">{db.settings.businessAddress}</div>
+                <div className="text-sm font-bold mt-2">SLIP GAJI • {slip.period}</div>
+              </div>
+              <div className="text-xs space-y-1 mb-3">
+                <div className="flex justify-between"><span className="text-slate-500">Nama</span><span className="font-semibold">{emp?.name}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">NIP</span><span>{emp?.nip}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Jabatan</span><span>{emp?.position} • {emp?.department}</span></div>
+              </div>
+              <div className="text-xs space-y-1 border-t border-slate-200 pt-3">
+                <div className="flex justify-between"><span>Gaji Pokok</span><span>{formatRupiah(slip.baseSalary)}</span></div>
+                <div className="flex justify-between"><span>Tunjangan</span><span>{formatRupiah(slip.allowance)}</span></div>
+                <div className="flex justify-between"><span>Bonus</span><span>{formatRupiah(slip.bonus)}</span></div>
+                <div className="flex justify-between text-rose-600"><span>Potongan</span><span>-{formatRupiah(slip.deduction)}</span></div>
+                <div className="flex justify-between font-extrabold text-sm border-t border-slate-200 pt-2 mt-2">
+                  <span>GAJI BERSIH</span><span>{formatRupiah(slip.netSalary)}</span>
+                </div>
+                <div className="text-[11px] text-slate-500 pt-1">
+                  Status: {slip.status}{slip.paidDate ? ` • Dibayar ${formatDate(slip.paidDate)}` : ''}
+                </div>
+              </div>
+              <div className="flex gap-2 mt-5 no-print">
+                <button onClick={() => window.print()} className={`${btnPrimary} flex-1`}>Cetak</button>
+                <button onClick={() => setSlip(null)} className={`${btnSecondary} flex-1`}>Tutup</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+    </div>
+  )
+}

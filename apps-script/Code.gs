@@ -1,0 +1,679 @@
+/**
+ * =====================================================================
+ *  YULITIANI HUB — Backend Google Apps Script
+ *  Database : Google Sheets (satu Spreadsheet milik Owner)
+ *  Panduan  : lihat apps-script/PANDUAN_SETUP.md
+ * =====================================================================
+ *
+ *  Cara kerja singkat:
+ *  - Semua device/pengguna mengirim request ke Web App ini.
+ *  - Script berjalan sebagai Owner, jadi semua data masuk ke SATU spreadsheet.
+ *  - Setiap request dikunci (LockService) sehingga penyimpanan dari banyak
+ *    device diproses bergantian dan tidak saling menimpa.
+ *  - Identitas pengguna diverifikasi dari token Google (OAuth) yang dikirim
+ *    aplikasi, lalu dicocokkan dengan sheet "Pengguna" untuk menentukan role.
+ */
+
+// ========================= KONFIGURASI =========================
+const OWNER_EMAIL = 'heejoojeda@gmail.com';
+const GOOGLE_CLIENT_ID = 'TEMPEL_CLIENT_ID_ANDA.apps.googleusercontent.com';
+// ===============================================================
+
+const SCHEMA = {
+  users: ['id', 'name', 'email', 'role', 'active', 'lastLogin'],
+  products: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active'],
+  posTransactions: [
+    'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
+    'tax', 'total', 'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
+  ],
+  financeAccounts: ['id', 'name', 'type', 'accountNumber', 'initialBalance'],
+  financeTransactions: [
+    'id', 'date', 'type', 'category', 'accountId', 'amount', 'description', 'reference', 'source', 'createdBy',
+  ],
+  budgets: ['id', 'category', 'monthlyLimit'],
+  employees: [
+    'id', 'nip', 'name', 'email', 'phone', 'department', 'position', 'joinDate', 'baseSalary', 'allowance', 'status',
+  ],
+  attendance: ['id', 'employeeId', 'date', 'checkIn', 'checkOut', 'status', 'notes'],
+  payrolls: [
+    'id', 'employeeId', 'period', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary', 'status',
+    'paidDate', 'financeTxId',
+  ],
+  settings: ['key', 'value'],
+};
+
+const SHEET_NAMES = {
+  users: 'Pengguna',
+  products: 'Produk',
+  posTransactions: 'Penjualan',
+  financeAccounts: 'AkunKeuangan',
+  financeTransactions: 'ArusKas',
+  budgets: 'Anggaran',
+  employees: 'Pegawai',
+  attendance: 'Absensi',
+  payrolls: 'Penggajian',
+  settings: 'Pengaturan',
+};
+
+const NUMBER_FIELDS = [
+  'buyPrice', 'sellPrice', 'stock', 'minStock', 'subtotal', 'discount', 'tax', 'total', 'paidAmount',
+  'changeAmount', 'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus',
+  'deduction', 'netSalary',
+];
+const BOOL_FIELDS = ['active'];
+const JSON_FIELDS = ['items'];
+const ROLES = ['owner', 'kasir', 'keuangan', 'hrd'];
+
+const DEFAULT_SETTINGS = {
+  businessName: 'Yulitiani Business Hub',
+  businessAddress: '',
+  businessPhone: '',
+  taxRate: 0,
+  rolePermissions: {
+    owner: { pos: true, finance: true, hr: true, settings: true },
+    kasir: { pos: true, finance: false, hr: false, settings: false },
+    keuangan: { pos: false, finance: true, hr: false, settings: false },
+    hrd: { pos: false, finance: false, hr: true, settings: false },
+  },
+};
+
+// Modul yang boleh MEMBACA tiap koleksi
+const READ_ACCESS = {
+  users: ['settings'],
+  products: ['pos', 'finance'],
+  posTransactions: ['pos', 'finance'],
+  financeAccounts: ['pos', 'finance', 'hr'],
+  financeTransactions: ['finance'],
+  budgets: ['finance'],
+  employees: ['hr'],
+  attendance: ['hr'],
+  payrolls: ['hr', 'finance'],
+};
+
+// Modul yang boleh MENULIS tiap koleksi (lewat aksi upsert/delete umum)
+const WRITE_ACCESS = {
+  users: 'settings',
+  products: 'pos',
+  financeAccounts: 'finance',
+  financeTransactions: 'finance',
+  budgets: 'finance',
+  employees: 'hr',
+};
+
+// ====================== ENTRY POINTS ======================
+
+function doGet() {
+  return json_({ ok: true, app: 'Yulitiani Hub API', version: 1 });
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const auth = authenticate_(body.token);
+
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(25000)) throw new Error('Server sedang sibuk, silakan coba lagi beberapa detik lagi.');
+    try {
+      ensureSetup_();
+      const user = resolveUser_(auth.email, body.name, body.action === 'bootstrap');
+      const result = handle_(body.action, body.payload || {}, user);
+      const me = resolveUser_(auth.email, null, false);
+      return json_({
+        ok: true,
+        result: result === undefined ? null : result,
+        me: me,
+        db: snapshot_(me),
+        meta: meta_(me),
+      });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, code: (err && err.code) || 'ERROR', error: String((err && err.message) || err) });
+  }
+}
+
+/** Jalankan SEKALI secara manual dari editor untuk membuat semua sheet. */
+function setup() {
+  PropertiesService.getScriptProperties().deleteProperty('setupDone_v1');
+  ensureSetup_();
+  Logger.log('Setup selesai. Spreadsheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl());
+}
+
+// ====================== ROUTER ======================
+
+function handle_(action, p, user) {
+  switch (action) {
+    case 'bootstrap':
+    case 'sync':
+      return null;
+    case 'upsert':
+      return upsertGeneric_(p.collection, p.record, user);
+    case 'delete':
+      return deleteGeneric_(p.collection, p.id, user);
+    case 'posCheckout':
+      return posCheckout_(p, user);
+    case 'upsertAttendance':
+      return upsertAttendance_(p.record, user);
+    case 'generatePayroll':
+      return generatePayroll_(p.period, user);
+    case 'updatePayroll':
+      return updatePayroll_(p, user);
+    case 'payPayroll':
+      return payPayroll_(p, user);
+    case 'updateSettings':
+      return updateSettings_(p.settings || {}, user);
+    case 'importAll':
+      return importAll_(p.db || {}, user);
+    default:
+      throw new Error('Aksi tidak dikenal: ' + action);
+  }
+}
+
+// ====================== AUTH & RBAC ======================
+
+function authError_(msg) {
+  const e = new Error(msg);
+  e.code = 'AUTH';
+  return e;
+}
+
+function authenticate_(token) {
+  if (!token) throw authError_('Token login tidak ditemukan. Silakan login ulang.');
+  const cache = CacheService.getScriptCache();
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token);
+  const key = 'tok_' + Utilities.base64EncodeWebSafe(digest);
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+
+  const res = UrlFetchApp.fetch(
+    'https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token),
+    { muteHttpExceptions: true }
+  );
+  if (res.getResponseCode() !== 200) throw authError_('Sesi Google habis atau tidak valid. Silakan login ulang.');
+  const info = JSON.parse(res.getContentText());
+
+  const configured = GOOGLE_CLIENT_ID && GOOGLE_CLIENT_ID.indexOf('TEMPEL_') !== 0;
+  if (configured && info.aud !== GOOGLE_CLIENT_ID && info.azp !== GOOGLE_CLIENT_ID) {
+    throw authError_('Token bukan berasal dari aplikasi Yulitiani Hub (Client ID tidak cocok).');
+  }
+  if (!info.email || String(info.email_verified) !== 'true') {
+    throw authError_('Email akun Google belum terverifikasi.');
+  }
+  const out = { email: String(info.email).toLowerCase() };
+  cache.put(key, JSON.stringify(out), 600);
+  return out;
+}
+
+function resolveUser_(email, name, touchLogin) {
+  const users = readAll_('users');
+  let u = users.find(function (x) { return String(x.email).toLowerCase() === email; });
+  const isOwner = email === OWNER_EMAIL.toLowerCase();
+
+  if (isOwner) {
+    const needsWrite = !u || u.role !== 'owner' || !u.active;
+    if (!u) u = { id: newId_('usr'), name: name || 'Owner', email: email, role: 'owner', active: true, lastLogin: '' };
+    u.role = 'owner';
+    u.active = true;
+    if (needsWrite) upsertRow_('users', u);
+  }
+  if (!u) {
+    throw authError_(
+      'Email ' + email + ' belum terdaftar. Minta Owner menambahkan email Anda di menu Pengaturan → Hak Akses & Pengguna.'
+    );
+  }
+  if (!u.active) throw authError_('Akun Anda sedang dinonaktifkan oleh Owner.');
+
+  if (touchLogin) {
+    u.lastLogin = new Date().toISOString();
+    if (name && (!u.name || u.name === 'Owner')) u.name = name;
+    upsertRow_('users', u);
+  }
+  return u;
+}
+
+function perms_(user) {
+  if (user.role === 'owner') return { pos: true, finance: true, hr: true, settings: true };
+  const s = getSettings_();
+  return (s.rolePermissions && s.rolePermissions[user.role]) || {};
+}
+
+function requirePerm_(user, mod) {
+  if (!perms_(user)[mod]) throw new Error('Anda tidak memiliki hak akses untuk modul ini.');
+}
+
+function snapshot_(user) {
+  const p = perms_(user);
+  const out = {};
+  Object.keys(READ_ACCESS).forEach(function (coll) {
+    const allowed = READ_ACCESS[coll].some(function (m) { return p[m]; });
+    out[coll] = allowed ? readAll_(coll) : [];
+  });
+  out.settings = publicSettings_();
+  return out;
+}
+
+function meta_(user) {
+  return perms_(user).settings ? { spreadsheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl() } : {};
+}
+
+// ====================== ACTIONS ======================
+
+function upsertGeneric_(coll, record, user) {
+  const mod = WRITE_ACCESS[coll];
+  if (!mod) throw new Error('Koleksi tidak dapat diubah langsung: ' + coll);
+  requirePerm_(user, mod);
+  if (!record) throw new Error('Data kosong.');
+
+  const existing = record.id ? findById_(coll, record.id) : null;
+  const rec = Object.assign({}, existing || {}, record);
+  if (!rec.id) rec.id = newId_(coll.slice(0, 3));
+
+  if (coll === 'financeTransactions') {
+    if (existing && existing.source && existing.source !== 'manual') {
+      throw new Error('Transaksi otomatis dari Kasir/HRD tidak dapat diubah manual.');
+    }
+    rec.source = 'manual';
+    rec.createdBy = rec.createdBy || user.name;
+  }
+  if (coll === 'users') {
+    rec.email = String(rec.email || '').trim().toLowerCase();
+    if (!rec.email) throw new Error('Email pengguna wajib diisi.');
+    if (ROLES.indexOf(rec.role) < 0) rec.role = 'kasir';
+    if (rec.email === OWNER_EMAIL.toLowerCase()) {
+      rec.role = 'owner';
+      rec.active = true;
+    }
+    const dup = readAll_('users').find(function (u) { return u.email === rec.email && u.id !== rec.id; });
+    if (dup) throw new Error('Email ' + rec.email + ' sudah terdaftar.');
+  }
+  upsertRow_(coll, rec);
+  return rec;
+}
+
+function deleteGeneric_(coll, id, user) {
+  const mod = WRITE_ACCESS[coll];
+  if (!mod) throw new Error('Koleksi tidak dapat dihapus langsung: ' + coll);
+  requirePerm_(user, mod);
+  const existing = findById_(coll, id);
+  if (!existing) return null;
+  if (coll === 'financeTransactions' && existing.source !== 'manual') {
+    throw new Error('Transaksi otomatis dari Kasir/HRD tidak dapat dihapus.');
+  }
+  if (coll === 'users' && String(existing.email).toLowerCase() === OWNER_EMAIL.toLowerCase()) {
+    throw new Error('Akun Owner utama tidak dapat dihapus.');
+  }
+  deleteRow_(coll, id);
+  return id;
+}
+
+function posCheckout_(p, user) {
+  requirePerm_(user, 'pos');
+  const items = p.items || [];
+  if (!items.length) throw new Error('Keranjang belanja kosong.');
+
+  const products = readAll_('products');
+  const byId = {};
+  products.forEach(function (x) { byId[x.id] = x; });
+  items.forEach(function (i) {
+    const prod = byId[i.productId];
+    if (!prod) throw new Error('Produk tidak ditemukan: ' + i.name);
+    if (Number(prod.stock) < Number(i.qty)) {
+      throw new Error('Stok ' + prod.name + ' tidak cukup (sisa ' + prod.stock + '). Muat ulang data lalu coba lagi.');
+    }
+  });
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const seqKey = 'invoiceSeq_' + year;
+  const seq = (Number(getSettings_()[seqKey]) || 0) + 1;
+  setSetting_(seqKey, seq);
+  const invoiceNo = 'INV-' + year + '-' + ('0000' + seq).slice(-4);
+
+  items.forEach(function (i) {
+    const prod = byId[i.productId];
+    prod.stock = Number(prod.stock) - Number(i.qty);
+    upsertRow_('products', prod);
+  });
+
+  const accounts = readAll_('financeAccounts');
+  const pick = function (t) { const a = accounts.find(function (x) { return x.type === t; }); return a ? a.id : ''; };
+  const accId =
+    p.financeAccountId ||
+    (p.paymentMethod === 'Tunai' ? pick('cash') : p.paymentMethod === 'QRIS' ? pick('ewallet') : pick('bank')) ||
+    (accounts[0] ? accounts[0].id : '');
+
+  const tx = {
+    id: newId_('pos'),
+    invoiceNo: invoiceNo,
+    date: now.toISOString(),
+    cashierName: user.name,
+    customerName: p.customerName || 'Pelanggan Umum',
+    items: items,
+    subtotal: Number(p.subtotal) || 0,
+    discount: Number(p.discount) || 0,
+    tax: Number(p.tax) || 0,
+    total: Number(p.total) || 0,
+    paidAmount: Number(p.paidAmount) || 0,
+    changeAmount: Number(p.changeAmount) || 0,
+    paymentMethod: p.paymentMethod || 'Tunai',
+    financeAccountId: accId,
+    notes: p.notes || '',
+  };
+  upsertRow_('posTransactions', tx);
+
+  upsertRow_('financeTransactions', {
+    id: newId_('fin'),
+    date: p.localDate || todayStr_(),
+    type: 'income',
+    category: 'Penjualan POS',
+    accountId: accId,
+    amount: tx.total,
+    description: 'Penjualan Kasir ' + invoiceNo + ' (' + tx.customerName + ')',
+    reference: invoiceNo,
+    source: 'pos',
+    createdBy: user.name,
+  });
+  return tx;
+}
+
+function upsertAttendance_(record, user) {
+  requirePerm_(user, 'hr');
+  if (!record || !record.employeeId || !record.date) throw new Error('Data absensi tidak lengkap.');
+  const existing = readAll_('attendance').find(function (a) {
+    return a.employeeId === record.employeeId && a.date === record.date;
+  });
+  const rec = Object.assign({}, existing || {}, record);
+  rec.id = existing ? existing.id : newId_('att');
+  upsertRow_('attendance', rec);
+  return rec;
+}
+
+function generatePayroll_(period, user) {
+  requirePerm_(user, 'hr');
+  if (!period) throw new Error('Periode wajib diisi.');
+  const payrolls = readAll_('payrolls');
+  let count = 0;
+  readAll_('employees')
+    .filter(function (e) { return e.status !== 'Nonaktif'; })
+    .forEach(function (emp) {
+      const exists = payrolls.some(function (p) { return p.employeeId === emp.id && p.period === period; });
+      if (exists) return;
+      upsertRow_('payrolls', {
+        id: newId_('pay'),
+        employeeId: emp.id,
+        period: period,
+        baseSalary: emp.baseSalary,
+        allowance: emp.allowance,
+        bonus: 0,
+        deduction: 0,
+        netSalary: Number(emp.baseSalary) + Number(emp.allowance),
+        status: 'Draft',
+        paidDate: '',
+        financeTxId: '',
+      });
+      count++;
+    });
+  return count;
+}
+
+function updatePayroll_(p, user) {
+  requirePerm_(user, 'hr');
+  const rec = findById_('payrolls', p.id);
+  if (!rec) throw new Error('Data gaji tidak ditemukan.');
+  if (rec.status === 'Dibayar') throw new Error('Gaji yang sudah dibayar tidak dapat diubah.');
+  if (p.bonus !== undefined) rec.bonus = Math.max(0, Number(p.bonus) || 0);
+  if (p.deduction !== undefined) rec.deduction = Math.max(0, Number(p.deduction) || 0);
+  rec.netSalary = Math.max(0, Number(rec.baseSalary) + Number(rec.allowance) + rec.bonus - rec.deduction);
+  upsertRow_('payrolls', rec);
+  return rec;
+}
+
+function payPayroll_(p, user) {
+  requirePerm_(user, 'hr');
+  const rec = findById_('payrolls', p.id);
+  if (!rec) throw new Error('Data gaji tidak ditemukan.');
+  if (rec.status === 'Dibayar') throw new Error('Gaji ini sudah dibayar.');
+  const emp = findById_('employees', rec.employeeId);
+  const date = p.localDate || todayStr_();
+  const finId = newId_('fin');
+  upsertRow_('financeTransactions', {
+    id: finId,
+    date: date,
+    type: 'expense',
+    category: 'Gaji & Tunjangan',
+    accountId: p.accountId,
+    amount: rec.netSalary,
+    description: 'Pembayaran Gaji ' + (emp ? emp.name : 'Pegawai') + ' Periode ' + rec.period,
+    reference: rec.id,
+    source: 'hr',
+    createdBy: user.name,
+  });
+  rec.status = 'Dibayar';
+  rec.paidDate = date;
+  rec.financeTxId = finId;
+  upsertRow_('payrolls', rec);
+  return rec;
+}
+
+function updateSettings_(partial, user) {
+  requirePerm_(user, 'settings');
+  ['businessName', 'businessAddress', 'businessPhone'].forEach(function (k) {
+    if (partial[k] !== undefined) setSetting_(k, String(partial[k]));
+  });
+  if (partial.taxRate !== undefined) setSetting_('taxRate', Math.max(0, Number(partial.taxRate) || 0));
+  if (partial.rolePermissions) {
+    const rp = partial.rolePermissions;
+    rp.owner = { pos: true, finance: true, hr: true, settings: true };
+    setSetting_('rolePermissions', rp);
+  }
+  return publicSettings_();
+}
+
+function importAll_(db, user) {
+  if (user.role !== 'owner') throw new Error('Hanya Owner yang dapat mengimpor seluruh data.');
+  Object.keys(SCHEMA).forEach(function (coll) {
+    if (coll === 'settings' || !Array.isArray(db[coll])) return;
+    let records = db[coll];
+    if (coll === 'users') {
+      records = records
+        .map(function (u) { return Object.assign({}, u, { email: String(u.email || '').toLowerCase() }); })
+        .filter(function (u) { return u.email && u.email !== OWNER_EMAIL.toLowerCase(); });
+      records.unshift(user);
+    }
+    writeAll_(coll, records);
+  });
+  if (db.settings) updateSettings_(db.settings, user);
+  return true;
+}
+
+// ====================== SHEET HELPERS ======================
+
+function ensureSetup_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('setupDone_v1')) return;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SCHEMA).forEach(function (coll) { sheet_(coll); });
+
+  const s = getSettings_();
+  if (!s.__initialized) {
+    setSetting_('businessName', DEFAULT_SETTINGS.businessName);
+    setSetting_('businessAddress', DEFAULT_SETTINGS.businessAddress);
+    setSetting_('businessPhone', DEFAULT_SETTINGS.businessPhone);
+    setSetting_('taxRate', DEFAULT_SETTINGS.taxRate);
+    setSetting_('rolePermissions', DEFAULT_SETTINGS.rolePermissions);
+    setSetting_('__initialized', true);
+  }
+  if (readAll_('financeAccounts').length === 0) {
+    upsertRow_('financeAccounts', { id: 'acc-cash', name: 'Kas Tunai Toko', type: 'cash', accountNumber: '', initialBalance: 0 });
+  }
+  ['Sheet1', 'Lembar1', 'Lembar 1'].forEach(function (n) {
+    const sh = ss.getSheetByName(n);
+    if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh);
+  });
+  props.setProperty('setupDone_v1', '1');
+}
+
+function sheet_(coll) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const name = SHEET_NAMES[coll];
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    const cols = SCHEMA[coll];
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function fmt_(field) {
+  return NUMBER_FIELDS.indexOf(field) >= 0 ? '#,##0' : '@';
+}
+
+function encodeValue_(field, v) {
+  if (NUMBER_FIELDS.indexOf(field) >= 0) return Number(v) || 0;
+  if (BOOL_FIELDS.indexOf(field) >= 0) return v === true || String(v).toLowerCase() === 'true' ? 'TRUE' : 'FALSE';
+  if (JSON_FIELDS.indexOf(field) >= 0) return JSON.stringify(v || []);
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function decodeValue_(field, v) {
+  if (NUMBER_FIELDS.indexOf(field) >= 0) return v === '' || v === null ? 0 : Number(v) || 0;
+  if (BOOL_FIELDS.indexOf(field) >= 0) return v === true || String(v).toLowerCase() === 'true';
+  if (JSON_FIELDS.indexOf(field) >= 0) {
+    if (!v) return [];
+    try { return JSON.parse(v); } catch (e) { return []; }
+  }
+  if (v instanceof Date) {
+    const tz = Session.getScriptTimeZone();
+    if (field === 'checkIn' || field === 'checkOut') return Utilities.formatDate(v, tz, 'HH:mm');
+    if (field === 'period') return Utilities.formatDate(v, tz, 'yyyy-MM');
+    return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  }
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function readAll_(coll) {
+  const sh = sheet_(coll);
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const cols = SCHEMA[coll];
+  return sh
+    .getRange(2, 1, last - 1, cols.length)
+    .getValues()
+    .filter(function (r) { return r[0] !== '' && r[0] !== null; })
+    .map(function (r) {
+      const o = {};
+      cols.forEach(function (c, i) { o[c] = decodeValue_(c, r[i]); });
+      return o;
+    });
+}
+
+function findRow_(coll, id) {
+  const sh = sheet_(coll);
+  const last = sh.getLastRow();
+  if (last < 2) return -1;
+  const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(id)) return i + 2;
+  }
+  return -1;
+}
+
+function findById_(coll, id) {
+  return readAll_(coll).find(function (x) { return String(x.id) === String(id); }) || null;
+}
+
+function writeRow_(sh, row, cols, obj) {
+  const range = sh.getRange(row, 1, 1, cols.length);
+  range.setNumberFormats([cols.map(fmt_)]);
+  range.setValues([cols.map(function (c) { return encodeValue_(c, obj[c]); })]);
+}
+
+function upsertRow_(coll, obj) {
+  const sh = sheet_(coll);
+  const cols = SCHEMA[coll];
+  const row = findRow_(coll, obj.id);
+  writeRow_(sh, row > 0 ? row : sh.getLastRow() + 1, cols, obj);
+}
+
+function deleteRow_(coll, id) {
+  const row = findRow_(coll, id);
+  if (row > 0) sheet_(coll).deleteRow(row);
+}
+
+function writeAll_(coll, records) {
+  const sh = sheet_(coll);
+  const cols = SCHEMA[coll];
+  const last = sh.getLastRow();
+  if (last >= 2) sh.getRange(2, 1, last - 1, cols.length).clearContent();
+  if (!records.length) return;
+  const range = sh.getRange(2, 1, records.length, cols.length);
+  range.setNumberFormats(records.map(function () { return cols.map(fmt_); }));
+  range.setValues(
+    records.map(function (r) {
+      const rec = Object.assign({}, r);
+      if (!rec.id) rec.id = newId_(coll.slice(0, 3));
+      return cols.map(function (c) { return encodeValue_(c, rec[c]); });
+    })
+  );
+}
+
+// ---- Settings (sheet key/value, value disimpan sebagai JSON) ----
+
+function getSettings_() {
+  const sh = sheet_('settings');
+  const last = sh.getLastRow();
+  const out = {};
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
+      if (r[0] === '') return;
+      try { out[r[0]] = JSON.parse(r[1]); } catch (e) { out[r[0]] = r[1]; }
+    });
+  }
+  const merged = Object.assign({}, DEFAULT_SETTINGS, out);
+  merged.rolePermissions = Object.assign({}, DEFAULT_SETTINGS.rolePermissions, out.rolePermissions || {});
+  return merged;
+}
+
+function publicSettings_() {
+  const s = getSettings_();
+  return {
+    businessName: s.businessName,
+    businessAddress: s.businessAddress,
+    businessPhone: s.businessPhone,
+    taxRate: Number(s.taxRate) || 0,
+    rolePermissions: s.rolePermissions,
+  };
+}
+
+function setSetting_(key, value) {
+  const sh = sheet_('settings');
+  const last = sh.getLastRow();
+  let row = -1;
+  if (last >= 2) {
+    const keys = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i][0] === key) { row = i + 2; break; }
+    }
+  }
+  if (row < 0) row = last + 1;
+  const range = sh.getRange(row, 1, 1, 2);
+  range.setNumberFormats([['@', '@']]);
+  range.setValues([[key, JSON.stringify(value)]]);
+}
+
+// ---- Utils ----
+
+function newId_(prefix) {
+  return prefix + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+}
+
+function todayStr_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

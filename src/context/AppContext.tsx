@@ -1,0 +1,857 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createSeedDatabase } from '../data/seedData'
+import { callSheetsApi, revokeGoogleToken, signInWithGoogle } from '../services/sheetsApi'
+import {
+  AttendanceRecord,
+  AuthSession,
+  BudgetItem,
+  DatabaseState,
+  DriveSyncStatus,
+  Employee,
+  FinanceAccount,
+  FinanceTransaction,
+  ModuleKey,
+  PayrollRecord,
+  PortalSettings,
+  PortalUser,
+  PosTransaction,
+  Product,
+  UserRole,
+} from '../types'
+import { generateId, getTodayISO } from '../utils/format'
+
+const STORAGE_DB_KEY = 'yulitiani_hub_db_v1'
+const STORAGE_SESSION_KEY = 'yulitiani_hub_session_v1'
+const STORAGE_CONN_KEY = 'yulitiani_hub_conn_v1'
+
+interface ConnectionConfig {
+  googleClientId: string
+  appsScriptUrl: string
+}
+
+interface AppContextValue {
+  db: DatabaseState
+  session: AuthSession | null
+  activeModule: ModuleKey
+  setActiveModule: (mod: ModuleKey) => void
+  canAccess: (mod: ModuleKey) => boolean
+
+  // Auth
+  loginDemo: (role: UserRole) => void
+  loginGoogle: (clientIdOverride?: string, scriptUrlOverride?: string) => Promise<void>
+  logout: () => void
+  switchDemoRole: (role: UserRole) => void
+
+  // Sheets Sync
+  syncStatus: DriveSyncStatus
+  lastSyncedAt: string | null
+  syncError: string | null
+  syncNow: () => Promise<void>
+  exportDatabaseJson: () => void
+  importDatabaseJson: (raw: string) => Promise<void>
+  resetDemoData: () => void
+  saveConnectionConfig: (cfg: ConnectionConfig) => void
+
+  // POS actions
+  addProduct: (p: Omit<Product, 'id'>) => Promise<void>
+  updateProduct: (id: string, p: Partial<Product>) => Promise<void>
+  deleteProduct: (id: string) => Promise<void>
+  createPosTransaction: (tx: Omit<PosTransaction, 'id' | 'invoiceNo' | 'date'>) => Promise<PosTransaction>
+
+  // Finance actions
+  addFinanceTransaction: (tx: Omit<FinanceTransaction, 'id'>) => Promise<void>
+  deleteFinanceTransaction: (id: string) => Promise<void>
+  addFinanceAccount: (acc: Omit<FinanceAccount, 'id'>) => Promise<void>
+  updateBudget: (item: Omit<BudgetItem, 'id'>, id?: string) => Promise<void>
+  deleteBudget: (id: string) => Promise<void>
+
+  // HR actions
+  addEmployee: (emp: Omit<Employee, 'id'>) => Promise<void>
+  updateEmployee: (id: string, emp: Partial<Employee>) => Promise<void>
+  deleteEmployee: (id: string) => Promise<void>
+  upsertAttendance: (rec: Omit<AttendanceRecord, 'id'>) => Promise<void>
+  generatePayrollForPeriod: (period: string) => Promise<number>
+  updatePayroll: (id: string, data: Partial<PayrollRecord>) => Promise<void>
+  markPayrollPaid: (id: string, accountId: string) => Promise<void>
+
+  // Settings & Users
+  updateSettings: (partial: Partial<PortalSettings>) => Promise<void>
+  addUser: (u: Omit<PortalUser, 'id'>) => Promise<void>
+  updateUser: (id: string, u: Partial<PortalUser>) => Promise<void>
+  deleteUser: (id: string) => Promise<void>
+}
+
+const AppContext = createContext<AppContextValue | null>(null)
+
+function loadConnectionConfig(): ConnectionConfig {
+  const envClient = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+  const envUrl = import.meta.env.VITE_APPS_SCRIPT_URL || ''
+  try {
+    const raw = localStorage.getItem(STORAGE_CONN_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ConnectionConfig>
+      return {
+        googleClientId: parsed.googleClientId || envClient,
+        appsScriptUrl: parsed.appsScriptUrl || envUrl,
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { googleClientId: envClient, appsScriptUrl: envUrl }
+}
+
+function loadLocalDb(): DatabaseState {
+  const conn = loadConnectionConfig()
+  try {
+    const raw = localStorage.getItem(STORAGE_DB_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as DatabaseState
+      if (parsed && parsed.version && parsed.settings) {
+        return {
+          ...parsed,
+          settings: {
+            ...parsed.settings,
+            googleClientId: conn.googleClientId || parsed.settings.googleClientId || '',
+            appsScriptUrl: conn.appsScriptUrl || parsed.settings.appsScriptUrl || '',
+          },
+        }
+      }
+    }
+  } catch {
+    // fallback to seed
+  }
+  const seed = createSeedDatabase()
+  seed.settings.googleClientId = conn.googleClientId
+  seed.settings.appsScriptUrl = conn.appsScriptUrl
+  return seed
+}
+
+function loadLocalSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_SESSION_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as AuthSession
+      if (parsed.mode === 'google' && parsed.tokenExpiresAt && Date.now() > parsed.tokenExpiresAt) {
+        return null
+      }
+      return parsed
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [db, setDb] = useState<DatabaseState>(() => loadLocalDb())
+  const [session, setSession] = useState<AuthSession | null>(() => loadLocalSession())
+  const [activeModule, setActiveModuleState] = useState<ModuleKey>('hub')
+  const [syncStatus, setSyncStatus] = useState<DriveSyncStatus>(() =>
+    loadLocalSession()?.mode === 'google' ? 'idle' : 'local'
+  )
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
+
+  const isCloud = Boolean(session && session.mode === 'google' && session.accessToken)
+
+  // Persist DB to localStorage (cache in cloud mode, primary in demo mode)
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_DB_KEY, JSON.stringify(db))
+    } catch {
+      // ignore
+    }
+  }, [db])
+
+  // Persist Session
+  useEffect(() => {
+    try {
+      if (session) {
+        localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(session))
+      } else {
+        localStorage.removeItem(STORAGE_SESSION_KEY)
+      }
+    } catch {
+      // ignore
+    }
+  }, [session])
+
+  const saveConnectionConfig = useCallback((cfg: ConnectionConfig) => {
+    const clean = {
+      googleClientId: cfg.googleClientId.trim(),
+      appsScriptUrl: cfg.appsScriptUrl.trim(),
+    }
+    try {
+      localStorage.setItem(STORAGE_CONN_KEY, JSON.stringify(clean))
+    } catch {
+      // ignore
+    }
+    setDb((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        googleClientId: clean.googleClientId,
+        appsScriptUrl: clean.appsScriptUrl,
+      },
+    }))
+  }, [])
+
+  const applyServerSnapshot = useCallback(
+    (
+      remoteDb: Partial<DatabaseState> | undefined,
+      me: PortalUser | undefined,
+      meta: { spreadsheetUrl?: string } | undefined,
+      connOverride?: ConnectionConfig
+    ) => {
+      if (remoteDb) {
+        setDb((prev) => ({
+          ...prev,
+          version: 1,
+          updatedAt: new Date().toISOString(),
+          users: remoteDb.users ?? prev.users,
+          products: remoteDb.products ?? prev.products,
+          posTransactions: remoteDb.posTransactions ?? prev.posTransactions,
+          financeAccounts: remoteDb.financeAccounts ?? prev.financeAccounts,
+          financeTransactions: remoteDb.financeTransactions ?? prev.financeTransactions,
+          budgets: remoteDb.budgets ?? prev.budgets,
+          employees: remoteDb.employees ?? prev.employees,
+          attendance: remoteDb.attendance ?? prev.attendance,
+          payrolls: remoteDb.payrolls ?? prev.payrolls,
+          settings: {
+            ...prev.settings,
+            ...(remoteDb.settings || {}),
+            googleClientId: connOverride?.googleClientId ?? prev.settings.googleClientId,
+            appsScriptUrl: connOverride?.appsScriptUrl ?? prev.settings.appsScriptUrl,
+            spreadsheetUrl: meta?.spreadsheetUrl || prev.settings.spreadsheetUrl,
+          },
+        }))
+      }
+      if (me) {
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                user: { ...me, avatar: prev.user.avatar },
+              }
+            : prev
+        )
+      }
+    },
+    []
+  )
+
+  const runCloudAction = useCallback(
+    async <T = unknown,>(action: string, payload: Record<string, unknown> = {}): Promise<T> => {
+      if (!session || session.mode !== 'google' || !session.accessToken) {
+        throw new Error('Tidak terhubung ke Google Sheets.')
+      }
+      setSyncStatus('syncing')
+      setSyncError(null)
+      try {
+        const res = await callSheetsApi<T>(
+          db.settings.appsScriptUrl,
+          session.accessToken,
+          action,
+          payload,
+          session.user.name
+        )
+        applyServerSnapshot(res.db, res.me, res.meta)
+        setSyncStatus('synced')
+        setLastSyncedAt(new Date().toISOString())
+        return res.result as T
+      } catch (err) {
+        const errorObj = err as Error & { code?: string }
+        setSyncStatus('error')
+        setSyncError(errorObj.message || 'Gagal menghubungi server Google Sheets.')
+        if (errorObj.code === 'AUTH') {
+          // Token expired or user deactivated
+          setSession(null)
+        }
+        throw err
+      }
+    },
+    [session, db.settings.appsScriptUrl, applyServerSnapshot]
+  )
+
+  // Background auto-refresh every 30s when in Google Sheets mode and tab is visible
+  useEffect(() => {
+    if (!isCloud) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        runCloudAction('sync').catch(() => {
+          // error state already recorded
+        })
+      }
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [isCloud, runCloudAction])
+
+  const mutateLocal = (updater: (prev: DatabaseState) => DatabaseState) => {
+    setDb((prev) => ({
+      ...updater(prev),
+      updatedAt: new Date().toISOString(),
+    }))
+  }
+
+  const canAccess = (mod: ModuleKey): boolean => {
+    if (!session) return false
+    if (mod === 'hub') return true
+    if (session.user.role === 'owner') return true
+    const perms = db.settings.rolePermissions[session.user.role]
+    if (!perms) return false
+    return Boolean(perms[mod])
+  }
+
+  const setActiveModule = (mod: ModuleKey) => {
+    if (canAccess(mod)) {
+      setActiveModuleState(mod)
+    }
+  }
+
+  // ===== AUTH =====
+  const loginDemo = (role: UserRole) => {
+    const found = db.users.find((u) => u.role === role) || {
+      id: `demo-${role}`,
+      name: `Demo ${role.toUpperCase()}`,
+      email: `${role}@yulitiani.id`,
+      role,
+      active: true,
+    }
+    setSession({
+      user: { ...found, lastLogin: new Date().toISOString() },
+      mode: 'demo',
+    })
+    setSyncStatus('local')
+    setSyncError(null)
+    setActiveModuleState('hub')
+  }
+
+  const switchDemoRole = (role: UserRole) => {
+    if (!session) return
+    const found = db.users.find((u) => u.role === role)
+    setSession({
+      ...session,
+      user: found ? { ...found, avatar: session.user.avatar } : { ...session.user, role },
+    })
+    setActiveModuleState('hub')
+  }
+
+  const loginGoogle = async (clientIdOverride?: string, scriptUrlOverride?: string) => {
+    const clientId = (clientIdOverride ?? db.settings.googleClientId).trim()
+    const scriptUrl = (scriptUrlOverride ?? db.settings.appsScriptUrl).trim()
+
+    if (!scriptUrl) {
+      throw new Error('URL Web App Google Apps Script wajib diisi.')
+    }
+    if (!clientId) {
+      throw new Error('Google OAuth Client ID wajib diisi.')
+    }
+
+    saveConnectionConfig({ googleClientId: clientId, appsScriptUrl: scriptUrl })
+
+    const auth = await signInWithGoogle(clientId)
+    setSyncStatus('syncing')
+    setSyncError(null)
+
+    try {
+      const res = await callSheetsApi(
+        scriptUrl,
+        auth.accessToken,
+        'bootstrap',
+        {},
+        auth.profile.name
+      )
+      const me: PortalUser = res.me
+        ? { ...res.me, avatar: auth.profile.picture }
+        : {
+            id: generateId('usr'),
+            name: auth.profile.name,
+            email: auth.profile.email,
+            role: 'kasir',
+            avatar: auth.profile.picture,
+            active: true,
+          }
+
+      applyServerSnapshot(res.db, me, res.meta, {
+        googleClientId: clientId,
+        appsScriptUrl: scriptUrl,
+      })
+      setSession({
+        user: me,
+        mode: 'google',
+        accessToken: auth.accessToken,
+        tokenExpiresAt: auth.expiresAt,
+      })
+      setSyncStatus('synced')
+      setLastSyncedAt(new Date().toISOString())
+      setActiveModuleState('hub')
+    } catch (err) {
+      setSyncStatus('error')
+      const msg = err instanceof Error ? err.message : 'Gagal terhubung ke Google Sheets.'
+      setSyncError(msg)
+      throw err
+    }
+  }
+
+  const logout = () => {
+    if (session?.mode === 'google' && session.accessToken) {
+      revokeGoogleToken(session.accessToken)
+    }
+    setSession(null)
+    setActiveModuleState('hub')
+    setSyncStatus('local')
+    setSyncError(null)
+  }
+
+  // ===== SYNC & BACKUP =====
+  const syncNow = async () => {
+    if (!isCloud) return
+    await runCloudAction('sync')
+  }
+
+  const exportDatabaseJson = () => {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `yulitiani-hub-backup-${getTodayISO()}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const importDatabaseJson = async (raw: string) => {
+    const parsed = JSON.parse(raw) as DatabaseState
+    if (!parsed || !parsed.products || !parsed.financeTransactions || !parsed.employees) {
+      throw new Error('Format file JSON database tidak valid.')
+    }
+    if (isCloud) {
+      await runCloudAction('importAll', { db: parsed })
+    } else {
+      setDb({
+        ...parsed,
+        settings: {
+          ...parsed.settings,
+          googleClientId: db.settings.googleClientId,
+          appsScriptUrl: db.settings.appsScriptUrl,
+        },
+        updatedAt: new Date().toISOString(),
+      })
+    }
+  }
+
+  const resetDemoData = () => {
+    if (isCloud) return
+    const fresh = createSeedDatabase()
+    fresh.settings.googleClientId = db.settings.googleClientId
+    fresh.settings.appsScriptUrl = db.settings.appsScriptUrl
+    setDb(fresh)
+  }
+
+  // ===== POS ACTIONS =====
+  const addProduct = async (p: Omit<Product, 'id'>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'products', record: p })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      products: [{ ...p, id: generateId('prd') }, ...prev.products],
+    }))
+  }
+
+  const updateProduct = async (id: string, p: Partial<Product>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'products', record: { ...p, id } })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      products: prev.products.map((item) => (item.id === id ? { ...item, ...p } : item)),
+    }))
+  }
+
+  const deleteProduct = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('delete', { collection: 'products', id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      products: prev.products.filter((item) => item.id !== id),
+    }))
+  }
+
+  const createPosTransaction = async (
+    tx: Omit<PosTransaction, 'id' | 'invoiceNo' | 'date'>
+  ): Promise<PosTransaction> => {
+    if (isCloud) {
+      return await runCloudAction<PosTransaction>('posCheckout', {
+        ...tx,
+        localDate: getTodayISO(),
+      })
+    }
+
+    const seq = String(db.posTransactions.length + 1).padStart(4, '0')
+    const year = new Date().getFullYear()
+    const newTx: PosTransaction = {
+      ...tx,
+      id: generateId('pos'),
+      invoiceNo: `INV-${year}-${seq}`,
+      date: new Date().toISOString(),
+    }
+
+    const targetAccountId =
+      tx.financeAccountId ||
+      (tx.paymentMethod === 'Tunai'
+        ? db.financeAccounts.find((a) => a.type === 'cash')?.id
+        : tx.paymentMethod === 'QRIS'
+        ? db.financeAccounts.find((a) => a.type === 'ewallet')?.id
+        : db.financeAccounts.find((a) => a.type === 'bank')?.id) ||
+      db.financeAccounts[0]?.id ||
+      'acc-cash'
+
+    const financeEntry: FinanceTransaction = {
+      id: generateId('fin'),
+      date: getTodayISO(),
+      type: 'income',
+      category: 'Penjualan POS',
+      accountId: targetAccountId,
+      amount: newTx.total,
+      description: `Penjualan Kasir ${newTx.invoiceNo} (${newTx.customerName || 'Umum'})`,
+      reference: newTx.invoiceNo,
+      source: 'pos',
+      createdBy: newTx.cashierName,
+    }
+
+    mutateLocal((prev) => ({
+      ...prev,
+      products: prev.products.map((prod) => {
+        const bought = newTx.items.find((i) => i.productId === prod.id)
+        if (!bought) return prod
+        return { ...prod, stock: Math.max(0, prod.stock - bought.qty) }
+      }),
+      posTransactions: [newTx, ...prev.posTransactions],
+      financeTransactions: [financeEntry, ...prev.financeTransactions],
+    }))
+
+    return newTx
+  }
+
+  // ===== FINANCE ACTIONS =====
+  const addFinanceTransaction = async (tx: Omit<FinanceTransaction, 'id'>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'financeTransactions', record: tx })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      financeTransactions: [{ ...tx, id: generateId('fin') }, ...prev.financeTransactions],
+    }))
+  }
+
+  const deleteFinanceTransaction = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('delete', { collection: 'financeTransactions', id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      financeTransactions: prev.financeTransactions.filter((t) => t.id !== id),
+    }))
+  }
+
+  const addFinanceAccount = async (acc: Omit<FinanceAccount, 'id'>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'financeAccounts', record: acc })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      financeAccounts: [...prev.financeAccounts, { ...acc, id: generateId('acc') }],
+    }))
+  }
+
+  const updateBudget = async (item: Omit<BudgetItem, 'id'>, id?: string) => {
+    if (isCloud) {
+      await runCloudAction('upsert', {
+        collection: 'budgets',
+        record: id ? { ...item, id } : item,
+      })
+      return
+    }
+    mutateLocal((prev) => {
+      if (id) {
+        return {
+          ...prev,
+          budgets: prev.budgets.map((b) => (b.id === id ? { ...b, ...item } : b)),
+        }
+      }
+      return {
+        ...prev,
+        budgets: [...prev.budgets, { ...item, id: generateId('bdg') }],
+      }
+    })
+  }
+
+  const deleteBudget = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('delete', { collection: 'budgets', id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      budgets: prev.budgets.filter((b) => b.id !== id),
+    }))
+  }
+
+  // ===== HR ACTIONS =====
+  const addEmployee = async (emp: Omit<Employee, 'id'>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'employees', record: emp })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      employees: [{ ...emp, id: generateId('emp') }, ...prev.employees],
+    }))
+  }
+
+  const updateEmployee = async (id: string, emp: Partial<Employee>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'employees', record: { ...emp, id } })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      employees: prev.employees.map((e) => (e.id === id ? { ...e, ...emp } : e)),
+    }))
+  }
+
+  const deleteEmployee = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('delete', { collection: 'employees', id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      employees: prev.employees.filter((e) => e.id !== id),
+    }))
+  }
+
+  const upsertAttendance = async (rec: Omit<AttendanceRecord, 'id'>) => {
+    if (isCloud) {
+      await runCloudAction('upsertAttendance', { record: rec })
+      return
+    }
+    mutateLocal((prev) => {
+      const idx = prev.attendance.findIndex(
+        (a) => a.employeeId === rec.employeeId && a.date === rec.date
+      )
+      if (idx >= 0) {
+        const updated = [...prev.attendance]
+        updated[idx] = { ...updated[idx], ...rec }
+        return { ...prev, attendance: updated }
+      }
+      return {
+        ...prev,
+        attendance: [{ ...rec, id: generateId('att') }, ...prev.attendance],
+      }
+    })
+  }
+
+  const generatePayrollForPeriod = async (period: string): Promise<number> => {
+    if (isCloud) {
+      return await runCloudAction<number>('generatePayroll', { period })
+    }
+    const activeEmployees = db.employees.filter((e) => e.status !== 'Nonaktif')
+    const newRecords: PayrollRecord[] = []
+
+    for (const emp of activeEmployees) {
+      const exists = db.payrolls.some((p) => p.employeeId === emp.id && p.period === period)
+      if (!exists) {
+        newRecords.push({
+          id: generateId('pay'),
+          employeeId: emp.id,
+          period,
+          baseSalary: emp.baseSalary,
+          allowance: emp.allowance,
+          bonus: 0,
+          deduction: 0,
+          netSalary: emp.baseSalary + emp.allowance,
+          status: 'Draft',
+        })
+      }
+    }
+
+    if (newRecords.length > 0) {
+      mutateLocal((prev) => ({
+        ...prev,
+        payrolls: [...newRecords, ...prev.payrolls],
+      }))
+    }
+    return newRecords.length
+  }
+
+  const updatePayroll = async (id: string, data: Partial<PayrollRecord>) => {
+    if (isCloud) {
+      await runCloudAction('updatePayroll', { id, ...data })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      payrolls: prev.payrolls.map((p) => {
+        if (p.id !== id) return p
+        const next = { ...p, ...data }
+        next.netSalary = Math.max(0, next.baseSalary + next.allowance + next.bonus - next.deduction)
+        return next
+      }),
+    }))
+  }
+
+  const markPayrollPaid = async (id: string, accountId: string) => {
+    if (isCloud) {
+      await runCloudAction('payPayroll', { id, accountId, localDate: getTodayISO() })
+      return
+    }
+    const target = db.payrolls.find((p) => p.id === id)
+    if (!target || target.status === 'Dibayar') return
+    const emp = db.employees.find((e) => e.id === target.employeeId)
+    const finId = generateId('fin')
+
+    const finEntry: FinanceTransaction = {
+      id: finId,
+      date: getTodayISO(),
+      type: 'expense',
+      category: 'Gaji & Tunjangan',
+      accountId,
+      amount: target.netSalary,
+      description: `Pembayaran Gaji ${emp?.name || 'Pegawai'} Periode ${target.period}`,
+      reference: target.id,
+      source: 'hr',
+      createdBy: session?.user.name || 'HRD',
+    }
+
+    mutateLocal((prev) => ({
+      ...prev,
+      payrolls: prev.payrolls.map((p) =>
+        p.id === id
+          ? { ...p, status: 'Dibayar', paidDate: getTodayISO(), financeTxId: finId }
+          : p
+      ),
+      financeTransactions: [finEntry, ...prev.financeTransactions],
+    }))
+  }
+
+  // ===== SETTINGS & USERS =====
+  const updateSettings = async (partial: Partial<PortalSettings>) => {
+    if (partial.googleClientId !== undefined || partial.appsScriptUrl !== undefined) {
+      saveConnectionConfig({
+        googleClientId: partial.googleClientId ?? db.settings.googleClientId,
+        appsScriptUrl: partial.appsScriptUrl ?? db.settings.appsScriptUrl,
+      })
+    }
+    if (isCloud) {
+      const serverFields: Partial<PortalSettings> = {}
+      if (partial.businessName !== undefined) serverFields.businessName = partial.businessName
+      if (partial.businessAddress !== undefined)
+        serverFields.businessAddress = partial.businessAddress
+      if (partial.businessPhone !== undefined) serverFields.businessPhone = partial.businessPhone
+      if (partial.taxRate !== undefined) serverFields.taxRate = partial.taxRate
+      if (partial.rolePermissions !== undefined)
+        serverFields.rolePermissions = partial.rolePermissions
+      if (Object.keys(serverFields).length > 0) {
+        await runCloudAction('updateSettings', { settings: serverFields })
+      }
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...partial },
+    }))
+  }
+
+  const addUser = async (u: Omit<PortalUser, 'id'>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'users', record: u })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      users: [...prev.users, { ...u, id: generateId('usr') }],
+    }))
+  }
+
+  const updateUser = async (id: string, u: Partial<PortalUser>) => {
+    if (isCloud) {
+      await runCloudAction('upsert', { collection: 'users', record: { ...u, id } })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      users: prev.users.map((item) => (item.id === id ? { ...item, ...u } : item)),
+    }))
+  }
+
+  const deleteUser = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('delete', { collection: 'users', id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      users: prev.users.filter((item) => item.id !== id),
+    }))
+  }
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      db,
+      session,
+      activeModule,
+      setActiveModule,
+      canAccess,
+      loginDemo,
+      loginGoogle,
+      logout,
+      switchDemoRole,
+      syncStatus,
+      lastSyncedAt,
+      syncError,
+      syncNow,
+      exportDatabaseJson,
+      importDatabaseJson,
+      resetDemoData,
+      saveConnectionConfig,
+      addProduct,
+      updateProduct,
+      deleteProduct,
+      createPosTransaction,
+      addFinanceTransaction,
+      deleteFinanceTransaction,
+      addFinanceAccount,
+      updateBudget,
+      deleteBudget,
+      addEmployee,
+      updateEmployee,
+      deleteEmployee,
+      upsertAttendance,
+      generatePayrollForPeriod,
+      updatePayroll,
+      markPayrollPaid,
+      updateSettings,
+      addUser,
+      updateUser,
+      deleteUser,
+    }),
+    [db, session, activeModule, syncStatus, lastSyncedAt, syncError]
+  )
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error('useApp must be used inside AppProvider')
+  return ctx
+}
