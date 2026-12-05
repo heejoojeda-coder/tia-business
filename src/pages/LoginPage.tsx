@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  Cloud,
   HeartHandshake,
-  KeyRound,
-  LayoutGrid,
   Loader2,
   LogIn,
   Receipt,
@@ -100,7 +98,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     heroDesc:
       'Catat transaksi penjualan harian lebih cepat dengan dukungan Tunai, QRIS & Transfer, cetak struk instan, serta pemotongan stok dan pencatatan kas keuangan otomatis.',
     cardTitle: 'Masuk ke Kasir',
-    cardDesc: 'Masuk dengan akun Google Sheets atau pilih akun kasir/owner terdaftar.',
+    cardDesc: 'Masuk dengan akun Google Anda atau akun terdaftar.',
     statusText: 'Sistem Kasir Aktif • Stok & Kas Terintegrasi Real-Time',
     features: [
       { title: 'Transaksi Cepat', subtitle: 'Tunai, QRIS & Transfer', accentColor: 'text-[#047857]' },
@@ -120,7 +118,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     heroDesc:
       'Pantau arus kas masuk dan keluar, kelola multi rekening bank/kas, susun anggaran bulanan, serta lihat laporan laba rugi yang tersinkronisasi otomatis dari Kasir dan HRD.',
     cardTitle: 'Masuk ke Keuangan',
-    cardDesc: 'Masuk dengan akun Google Sheets atau pilih akun keuangan/owner terdaftar.',
+    cardDesc: 'Masuk dengan akun Google Anda atau akun terdaftar.',
     statusText: 'Sistem Keuangan Aktif • Terenkripsi Multi-Role RBAC',
     features: [
       { title: 'Multi Rekening', subtitle: 'Kas Tunai & Bank', accentColor: 'text-[#047857]' },
@@ -140,7 +138,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     heroDesc:
       'Kelola data pegawai, rekap kehadiran harian, perhitungan gaji & tunjangan, hingga cetak slip gaji yang terhubung langsung ke pencatatan pengeluaran keuangan.',
     cardTitle: 'Masuk ke HRD',
-    cardDesc: 'Masuk dengan akun Google Sheets atau pilih akun HRD/owner terdaftar.',
+    cardDesc: 'Masuk dengan akun Google Anda atau akun terdaftar.',
     statusText: 'Sistem HRD Aktif • Absensi & Penggajian Terintegrasi',
     features: [
       { title: 'Data Pegawai', subtitle: 'Profil & Jabatan', accentColor: 'text-[#047857]' },
@@ -158,9 +156,9 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     heroPrefix: 'Selamat Datang di',
     heroHighlight: 'TIA BUSINESS HUB',
     heroDesc:
-      'Kelola operasional bisnis dalam satu portal dengan database Google Sheets bersama — Aplikasi Kasir (POS), Manajemen Keuangan, serta Manajemen HRD yang saling terintegrasi otomatis.',
+      'Kelola operasional bisnis dalam satu portal terpadu — Aplikasi Kasir (POS), Manajemen Keuangan, serta Manajemen HRD yang saling terintegrasi otomatis.',
     cardTitle: 'Masuk ke Sistem',
-    cardDesc: 'Masuk dengan akun Google Sheets atau pilih akun cepat untuk Mode Demo.',
+    cardDesc: 'Masuk dengan akun Google Anda atau akun terdaftar.',
     statusText: 'Sistem Aktif & Terenkripsi Keamanan Multi-Role RBAC',
     features: [
       { title: 'Kasir (POS)', subtitle: 'Transaksi & Stok', accentColor: 'text-[#047857]' },
@@ -177,9 +175,9 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     pillLabel: 'Pengaturan Portal & Database',
     heroPrefix: 'Selamat Datang di',
     heroHighlight: 'TIA BUSINESS HUB',
-    heroDesc: 'Masuk sebagai Owner / Admin untuk mengelola konfigurasi bisnis dan koneksi Google Sheets.',
+    heroDesc: 'Masuk sebagai Owner / Admin untuk mengelola konfigurasi bisnis dan hak akses pengguna.',
     cardTitle: 'Masuk ke Pengaturan',
-    cardDesc: 'Akses khusus Owner / Admin.',
+    cardDesc: 'Masuk dengan akun Google Anda atau akun terdaftar.',
     statusText: 'Akses Terlindungi Role Owner / Admin',
     features: [
       { title: 'Profil Bisnis', subtitle: 'Identitas & Struk', accentColor: 'text-[#047857]' },
@@ -199,9 +197,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
   const activeKey: ModuleKey = targetModule || 'hub'
   const theme = MODULE_LOGIN_THEMES[activeKey]
 
-  const [clientId, setClientId] = useState(db.settings.googleClientId || '')
-  const [scriptUrl, setScriptUrl] = useState(db.settings.appsScriptUrl || '')
-  const [showConfig, setShowConfig] = useState(false)
+  const clientId = db.settings.googleClientId || ''
+  const scriptUrl = db.settings.appsScriptUrl || ''
   const [activeTab, setActiveTab] = useState<'google' | 'quick'>('google')
   const [overlayLevel, setOverlayLevel] = useState(14)
   const [loading, setLoading] = useState(false)
@@ -221,9 +218,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
     e?.preventDefault()
     setError(null)
     if (!scriptUrl.trim() || !clientId.trim()) {
-      setShowConfig(true)
       setError(
-        'Masukkan URL Web App Apps Script dan Google OAuth Client ID terlebih dahulu, atau gunakan tab "Pilih Akun Cepat" untuk Mode Demo.'
+        'Login Google belum dikonfigurasi pada sistem ini. Silakan gunakan tab "Pilih Akun Cepat" atau hubungi Administrator.'
       )
       return
     }
@@ -287,10 +283,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
               type="button"
               onClick={onBackToHub}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full liquid-glass-pill text-[#047857] hover:text-[#065F46] text-xs font-bold transition cursor-pointer hover:scale-[1.02] active:scale-95"
-              title="Kembali ke TIA BUSINESS HUB"
+              title="Kembali ke halaman sebelumnya"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Portal Hub</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali</span>
             </button>
           )}
 
@@ -445,31 +441,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
 
               {activeTab === 'google' ? (
                 <form onSubmit={handleGoogleLogin} className="space-y-4">
-                  <div className="p-3.5 rounded-[16px] bg-white/65 border border-emerald-700/15 flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-[12px] bg-[#D1FAE5] border border-[#A7F3D0] flex items-center justify-center text-[#047857] shrink-0">
-                      <Cloud className="w-4 h-4" />
-                    </div>
-                    <div className="text-xs text-[#334155] leading-relaxed">
-                      <div className="font-bold text-[#0F172A]">Database Google Sheets Bersama</div>
-                      <p className="text-[11px] text-[#475569] mt-0.5">
-                        Owner:{' '}
-                        <span className="mds-numeric font-semibold text-[#007D85]">
-                          heejoojeda@gmail.com
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
                   {/* Tombol Login Google */}
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3 px-4 rounded-[14px] bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:from-[#166534] hover:via-[#047857] hover:to-[#006B72] text-white font-bold text-sm shadow-[0_10px_24px_-8px_rgba(5,150,105,0.6)] flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group active:scale-[0.99]"
+                    className="w-full py-3.5 px-4 rounded-[14px] bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:from-[#166534] hover:via-[#047857] hover:to-[#006B72] text-white font-bold text-sm shadow-[0_10px_24px_-8px_rgba(5,150,105,0.6)] flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group active:scale-[0.99]"
                   >
                     {loading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Menghubungkan ke Google Sheets...</span>
+                        <span>Memverifikasi Akun Google...</span>
                       </>
                     ) : (
                       <>
@@ -478,54 +459,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
                       </>
                     )}
                   </button>
-
-                  {/* Toggle Pengaturan Koneksi */}
-                  <button
-                    type="button"
-                    onClick={() => setShowConfig((v) => !v)}
-                    className="w-full flex items-center justify-center gap-1.5 text-xs text-[#007D85] hover:text-[#047857] font-semibold transition cursor-pointer pt-0.5"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>
-                      {showConfig ? 'Sembunyikan' : 'Atur'} Koneksi Google Sheets &amp; Client ID
-                    </span>
-                  </button>
-
-                  {showConfig && (
-                    <div className="p-3.5 rounded-[16px] bg-white/75 border border-slate-200 space-y-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#0F172A] mb-1">
-                          URL Web App Google Apps Script
-                        </label>
-                        <input
-                          type="url"
-                          value={scriptUrl}
-                          onChange={(e) => setScriptUrl(e.target.value)}
-                          placeholder="https://script.google.com/macros/s/.../exec"
-                          className="w-full px-3 py-2 text-xs bg-white text-[#0F172A] placeholder:text-[#94A3B8] border border-slate-300 rounded-[10px] focus:outline-none focus:border-[#00A3AD] focus:ring-2 focus:ring-[#00A3AD]/20"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#0F172A] mb-1">
-                          Google OAuth 2.0 Client ID
-                        </label>
-                        <input
-                          type="text"
-                          value={clientId}
-                          onChange={(e) => setClientId(e.target.value)}
-                          placeholder="xxxx-xxxx.apps.googleusercontent.com"
-                          className="w-full px-3 py-2 text-xs bg-white text-[#0F172A] placeholder:text-[#94A3B8] border border-slate-300 rounded-[10px] focus:outline-none focus:border-[#00A3AD] focus:ring-2 focus:ring-[#00A3AD]/20"
-                        />
-                      </div>
-                      <p className="text-[10px] text-[#64748B] leading-relaxed">
-                        Panduan setup tersedia di{' '}
-                        <code className="bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-[#047857]">
-                          apps-script/PANDUAN_SETUP.md
-                        </code>
-                        .
-                      </p>
-                    </div>
-                  )}
 
                   {/* Shortcut ke Mode Demo */}
                   <div className="pt-2.5 border-t border-slate-900/10 text-center">
