@@ -22,6 +22,7 @@ import {
   PiggyBank,
   RefreshCw,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   TrendingUp,
   Users,
@@ -35,6 +36,7 @@ import {
   ClockOutBeforeLogoutModal,
   EmployeeSelfServiceModal,
 } from '../hr/EmployeeSelfServiceModal'
+import { DevicePermissionsModal } from '../DevicePermissionsPanel'
 
 export interface SidebarSubItem {
   key: string
@@ -157,6 +159,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   const [selfServiceOpen, setSelfServiceOpen] = useState(false)
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+  const [permissionsOpen, setPermissionsOpen] = useState(false)
 
   const handleRequestLogout = () => {
     if (
@@ -391,8 +394,18 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
             </h1>
           </div>
 
-          {/* Kanan Atas: Absensi Cepat, Portal Hub, Status/Role, Profil User & Keluar */}
+          {/* Kanan Atas: Izin Perangkat, Absensi Cepat, Portal Hub, Status/Role, Profil User & Keluar */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPermissionsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+              title="Pengaturan Izin Kamera, Lokasi GPS & Perangkat"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="hidden xl:inline">Izin</span>
+            </button>
+
             {myEmployee && (
               <button
                 type="button"
@@ -555,6 +568,10 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           setLogoutAfterClockOut(true)
           setSelfServiceOpen(true)
         }}
+      />
+      <DevicePermissionsModal
+        open={permissionsOpen}
+        onClose={() => setPermissionsOpen(false)}
       />
     </div>
   )

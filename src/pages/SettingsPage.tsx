@@ -14,6 +14,7 @@ import {
   Save,
   Search,
   Shield,
+  ShieldCheck,
   Trash2,
   Upload,
   UserCheck,
@@ -38,8 +39,9 @@ import {
   printReceipt,
 } from '../utils/printer'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard } from '../components/ui'
+import { DevicePermissionsPanel } from '../components/DevicePermissionsPanel'
 
-type SettingsTab = 'rbac' | 'business' | 'receipt' | 'printer' | 'sheets'
+type SettingsTab = 'rbac' | 'business' | 'receipt' | 'printer' | 'permissions' | 'sheets'
 
 const PRIMARY_OWNER_EMAIL = 'heejoojeda@gmail.com'
 
@@ -511,6 +513,17 @@ export const SettingsPage: React.FC = () => {
         >
           <Receipt className="w-4 h-4" />
           <span>Pengaturan Struk</span>
+        </button>
+        <button
+          onClick={() => setTab('permissions')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            tab === 'permissions'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Izin Perangkat</span>
         </button>
         <button
           onClick={() => setTab('printer')}

@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Sun,
   Sunrise,
@@ -29,6 +30,7 @@ import {
   EmployeeSelfServiceModal,
   SelfServiceTab,
 } from '../components/hr/EmployeeSelfServiceModal'
+import { DevicePermissionsModal } from '../components/DevicePermissionsPanel'
 
 interface RoleQuote {
   quote: string
@@ -228,6 +230,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
   const [selfServiceTab, setSelfServiceTab] = useState<SelfServiceTab>('clock')
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+  const [permissionsOpen, setPermissionsOpen] = useState(false)
 
   const handleRequestLogout = () => {
     if (
@@ -463,6 +466,17 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               </div>
               <div className="w-2 h-2 rounded-full bg-[#059669] shadow-[0_0_8px_rgba(5,150,105,0.65)] animate-pulse" />
             </div>
+
+            {/* Izin Perangkat (Kamera, Lokasi GPS, Notifikasi) — selalu tersedia di mobile & desktop */}
+            <button
+              type="button"
+              onClick={() => setPermissionsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-pill text-[#047857] hover:text-[#065F46] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
+              title="Pengaturan Izin Kamera, Lokasi GPS & Perangkat"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Izin Aplikasi</span>
+            </button>
 
             {/* Settings & User Management Button (hanya saat sudah login & punya akses) */}
             {session && canAccess('settings') && (
@@ -775,6 +789,12 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           setSelfServiceTab('clock')
           setSelfServiceOpen(true)
         }}
+      />
+
+      {/* Modal Pengaturan Izin Aplikasi (Kamera, GPS, Notifikasi, Bluetooth) */}
+      <DevicePermissionsModal
+        open={permissionsOpen}
+        onClose={() => setPermissionsOpen(false)}
       />
 
       {/* Pop-up Pemberitahuan Akses Role Dibatasi */}
