@@ -113,7 +113,14 @@ export function getEffectiveReceiptSettings(settings: PortalSettings): ReceiptSe
 }
 
 export function getEffectivePrinterSettings(settings: PortalSettings): PrinterSettings {
-  return { ...DEFAULT_PRINTER_SETTINGS, ...(settings.printerSettings || {}) }
+  let localOverride: Partial<PrinterSettings> = {}
+  try {
+    const raw = localStorage.getItem('yulitiani_hub_printer_v1')
+    if (raw) localOverride = JSON.parse(raw) as Partial<PrinterSettings>
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_PRINTER_SETTINGS, ...(settings.printerSettings || {}), ...localOverride }
 }
 
 function padLine(left: string, right: string, width: number): string {

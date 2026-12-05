@@ -368,7 +368,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   const setActiveModule = (mod: ModuleKey) => {
-    if (canAccess(mod)) {
+    if (mod === 'settings' ? Boolean(session) : canAccess(mod)) {
       setActiveModuleState(mod)
     }
   }
@@ -1085,7 +1085,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         appsScriptUrl: partial.appsScriptUrl ?? db.settings.appsScriptUrl,
       })
     }
-    if (isCloud) {
+    // Simpan pengaturan printer per perangkat di localStorage agar kasir/karyawan bisa mengatur printernya sendiri
+    if (partial.printerSettings !== undefined) {
+      try {
+        localStorage.setItem('yulitiani_hub_printer_v1', JSON.stringify(partial.printerSettings))
+      } catch {
+        // ignore
+      }
+      mutateLocal((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, printerSettings: partial.printerSettings },
+      }))
+    }
+    if (isCloud && canAccess('settings')) {
       const serverFields: Partial<PortalSettings> = {}
       if (partial.businessName !== undefined) serverFields.businessName = partial.businessName
       if (partial.businessAddress !== undefined)
@@ -1105,10 +1117,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return
     }
-    mutateLocal((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...partial },
-    }))
+    if (!isCloud) {
+      mutateLocal((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...partial },
+      }))
+    }
   }
 
   const addUser = async (u: Omit<PortalUser, 'id'>) => {

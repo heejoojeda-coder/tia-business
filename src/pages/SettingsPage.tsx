@@ -76,6 +76,7 @@ export const SettingsPage: React.FC = () => {
   const {
     db,
     session,
+    canAccess,
     updateSettings,
     saveConnectionConfig,
     addUser,
@@ -90,7 +91,9 @@ export const SettingsPage: React.FC = () => {
     importDatabaseJson,
   } = useApp()
 
-  const [tab, setTab] = useState<SettingsTab>('rbac')
+  const isFullSettings = canAccess('settings')
+  const [rawTab, setTab] = useState<SettingsTab>(isFullSettings ? 'rbac' : 'printer')
+  const tab: SettingsTab = isFullSettings ? rawTab : 'printer'
   const [clientId, setClientId] = useState(db.settings.googleClientId)
   const [scriptUrl, setScriptUrl] = useState(db.settings.appsScriptUrl)
 
@@ -481,50 +484,54 @@ export const SettingsPage: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <button
-          onClick={() => setTab('rbac')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-            tab === 'rbac'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Shield className="w-4 h-4" />
-          <span>Pengguna &amp; Hak Akses</span>
-        </button>
-        <button
-          onClick={() => setTab('business')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-            tab === 'business'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Profil Bisnis</span>
-        </button>
-        <button
-          onClick={() => setTab('receipt')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-            tab === 'receipt'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Receipt className="w-4 h-4" />
-          <span>Pengaturan Struk</span>
-        </button>
-        <button
-          onClick={() => setTab('permissions')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-            tab === 'permissions'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Izin Perangkat</span>
-        </button>
+        {isFullSettings && (
+          <>
+            <button
+              onClick={() => setTab('rbac')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'rbac'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Shield className="w-4 h-4" />
+              <span>Pengguna &amp; Hak Akses</span>
+            </button>
+            <button
+              onClick={() => setTab('business')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'business'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Building2 className="w-4 h-4" />
+              <span>Profil Bisnis</span>
+            </button>
+            <button
+              onClick={() => setTab('receipt')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'receipt'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Receipt className="w-4 h-4" />
+              <span>Pengaturan Struk</span>
+            </button>
+            <button
+              onClick={() => setTab('permissions')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                tab === 'permissions'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Izin Perangkat</span>
+            </button>
+          </>
+        )}
         <button
           onClick={() => setTab('printer')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
@@ -536,17 +543,19 @@ export const SettingsPage: React.FC = () => {
           <Printer className="w-4 h-4" />
           <span>Pengaturan Printer</span>
         </button>
-        <button
-          onClick={() => setTab('sheets')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-            tab === 'sheets'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Cloud className="w-4 h-4" />
-          <span>Database Google Sheets &amp; Backup</span>
-        </button>
+        {isFullSettings && (
+          <button
+            onClick={() => setTab('sheets')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+              tab === 'sheets'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Cloud className="w-4 h-4" />
+            <span>Database Google Sheets &amp; Backup</span>
+          </button>
+        )}
       </div>
 
       {/* TAB 1: USER MANAGEMENT & RBAC */}

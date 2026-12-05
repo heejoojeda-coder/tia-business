@@ -138,6 +138,7 @@ interface PortalLayoutProps {
   onSelectSubPage: (subKey: string) => void
   onBack: () => void
   onBackToHub: () => void
+  onOpenSettings?: () => void
   children: React.ReactNode
 }
 
@@ -146,11 +147,13 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   onSelectSubPage,
   onBack,
   onBackToHub,
+  onOpenSettings,
   children,
 }) => {
   const {
     session,
     activeModule,
+    canAccess,
     logout,
     switchDemoRole,
     syncStatus,
@@ -442,6 +445,20 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
               <LayoutGrid className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Portal Hub</span>
             </button>
+
+            {activeModule !== 'settings' && onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 border border-slate-200 text-slate-700 hover:text-[#047857] text-xs font-bold transition cursor-pointer"
+                title={canAccess('settings') ? 'Pengaturan Sistem' : 'Pengaturan Printer'}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {canAccess('settings') ? 'Pengaturan' : 'Printer'}
+                </span>
+              </button>
+            )}
 
             {session.mode === 'demo' ? (
               <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs">
