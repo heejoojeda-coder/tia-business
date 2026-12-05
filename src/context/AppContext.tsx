@@ -811,25 +811,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   const addUser = async (u: Omit<PortalUser, 'id'>) => {
+    const normalizedEmail = u.email.trim().toLowerCase()
+    if (!normalizedEmail) {
+      throw new Error('Email pengguna wajib diisi.')
+    }
+    const duplicate = db.users.find((item) => item.email.toLowerCase() === normalizedEmail)
+    if (duplicate) {
+      throw new Error(`Email ${normalizedEmail} sudah terdaftar.`)
+    }
+    const cleanUser: Omit<PortalUser, 'id'> = {
+      ...u,
+      name: u.name.trim(),
+      email: normalizedEmail,
+    }
     if (isCloud) {
-      await runCloudAction('upsert', { collection: 'users', record: u })
+      await runCloudAction('upsert', { collection: 'users', record: cleanUser })
       return
     }
     mutateLocal((prev) => ({
       ...prev,
-      users: [...prev.users, { ...u, id: generateId('usr') }],
+      users: [...prev.users, { ...cleanUser, id: generateId('usr') }],
     }))
   }
 
   const updateUser = async (id: string, u: Partial<PortalUser>) => {
+    const cleanPatch: Partial<PortalUser> = { ...u }
+    if (cleanPatch.name !== undefined) cleanPatch.name = cleanPatch.name.trim()
+    if (cleanPatch.email !== undefined) {
+      cleanPatch.email = cleanPatch.email.trim().toLowerCase()
+      if (!cleanPatch.email) {
+        throw new Error('Email pengguna wajib diisi.')
+      }
+      const duplicate = db.users.find(
+        (item) => item.id !== id && item.email.toLowerCase() === cleanPatch.email
+      )
+      if (duplicate) {
+        throw new Error(`Email ${cleanPatch.email} sudah terdaftar.`)
+      }
+    }
     if (isCloud) {
-      await runCloudAction('upsert', { collection: 'users', record: { ...u, id } })
+      await runCloudAction('upsert', { collection: 'users', record: { ...cleanPatch, id } })
       return
     }
     mutateLocal((prev) => ({
       ...prev,
-      users: prev.users.map((item) => (item.id === id ? { ...item, ...u } : item)),
+      users: prev.users.map((item) => (item.id === id ? { ...item, ...cleanPatch } : item)),
     }))
+    if (session?.user.id === id) {
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              user: { ...prev.user, ...cleanPatch },
+            }
+          : prev
+      )
+    }
   }
 
   const deleteUser = async (id: string) => {

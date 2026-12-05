@@ -30,7 +30,12 @@ const emptyEmployee: Omit<Employee, 'id'> = {
   status: 'Aktif',
 }
 
-export const HrModule: React.FC = () => {
+interface HrModuleProps {
+  activeSubPage?: string
+  onNavigateSubPage?: (subKey: string) => void
+}
+
+export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSubPage }) => {
   const {
     db,
     addEmployee,
@@ -41,7 +46,12 @@ export const HrModule: React.FC = () => {
     updatePayroll,
     markPayrollPaid,
   } = useApp()
-  const [tab, setTab] = useState<HrTab>('employees')
+  const [localTab, setLocalTab] = useState<HrTab>('employees')
+  const tab: HrTab = (activeSubPage as HrTab) || localTab
+  const setTab = (next: HrTab) => {
+    setLocalTab(next)
+    onNavigateSubPage?.(next)
+  }
 
   // Employees
   const [search, setSearch] = useState('')

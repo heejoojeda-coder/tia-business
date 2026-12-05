@@ -26,22 +26,44 @@ export interface AuthSession {
   tokenExpiresAt?: number
 }
 
-// ===== MODULE 1: POS (KASIR PENJUALAN) =====
+// ===== MODULE 1: POS (KASIR PENJUALAN HEEJOO & JEDA) =====
 export type ProductBrand = 'HEEJOO' | 'JEDA'
-export type FinanceUnit = ProductBrand | 'OUTLET'
+
+export interface RecipeIngredientItem {
+  id: string
+  namaBahan: string
+  jumlah: number
+  satuan: string
+  hargaBeli: number
+  satuanBeli: string
+  subtotalBiaya: number
+}
+
+export interface MasterIngredient {
+  id: string
+  nama: string
+  kategori: string
+  satuanBeli: string
+  hargaBeli: number
+  keterangan?: string
+}
 
 export interface Product {
   id: string
   sku: string
   name: string
-  brand: ProductBrand
+  brand?: ProductBrand
   category: string
+  description?: string
   buyPrice: number
   sellPrice: number
   stock: number
   minStock: number
   unit: string
   active: boolean
+  recipeIngredients?: RecipeIngredientItem[]
+  overheadCost?: number
+  targetMargin?: number
 }
 
 export interface PosCartItem {
@@ -50,11 +72,14 @@ export interface PosCartItem {
   name: string
   brand?: ProductBrand
   price: number
+  buyPrice?: number
   qty: number
   subtotal: number
+  note?: string
 }
 
 export type PaymentMethod = 'Tunai' | 'QRIS' | 'Transfer Bank' | 'Kartu Debit'
+export type OrderType = 'Dine In' | 'Take Away'
 
 export interface PosTransaction {
   id: string
@@ -62,11 +87,16 @@ export interface PosTransaction {
   date: string // ISO string
   cashierName: string
   customerName: string
+  orderType?: OrderType
+  tableNumber?: string
   items: PosCartItem[]
   subtotal: number
   discount: number
+  discountPercent?: number
   tax: number
   total: number
+  totalCost?: number
+  grossProfit?: number
   paidAmount: number
   changeAmount: number
   paymentMethod: PaymentMethod

@@ -25,3 +25,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local auto-commit script state
+.claude-users/
+.claude-stats/
+.vercel
+.env*

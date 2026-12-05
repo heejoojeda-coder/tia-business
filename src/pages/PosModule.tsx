@@ -1,5 +1,11 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
+  AlertTriangle,
+  Calculator,
+  CheckCircle2,
+  Download,
+  Eye,
+  LayoutDashboard,
   Minus,
   Package,
   Pencil,
@@ -7,65 +13,170 @@ import {
   Printer,
   Receipt,
   Search,
+  Share2,
+  ShoppingBag,
   ShoppingCart,
   Trash2,
+  TrendingUp,
+  UtensilsCrossed,
+  X,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { PaymentMethod, PosCartItem, PosTransaction, Product, ProductBrand } from '../types'
-import { exportToCsv, formatDateTime, formatRupiah, getTodayISO } from '../utils/format'
 import {
-  BRAND_META,
-  computeBrandBreakdown,
-  getTransactionBrandTotals,
-  normalizeProductBrand,
-  PRODUCT_BRANDS,
-  resolveItemBrand,
-} from '../utils/brands'
-import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
+  MasterIngredient,
+  OrderType,
+  PaymentMethod,
+  PosCartItem,
+  PosTransaction,
+  Product,
+  ProductBrand,
+} from '../types'
+import {
+  DEFAULT_MASTER_INGREDIENTS,
+  getBrandBadgeStyle,
+  getProductEmoji,
+  hitungMarginAktual,
+  inferProductBrand,
+} from '../utils/fnbHpp'
+import { exportToCsv, formatDateTime, formatRupiah } from '../utils/format'
+import { MasterBahanTab } from '../components/pos/MasterBahanTab'
+import { SimulasiHppTab } from '../components/pos/SimulasiHppTab'
+import { MenuHppModal } from '../components/pos/MenuHppModal'
+import { ResepDetailModal } from '../components/pos/ResepDetailModal'
 
-type PosTab = 'cashier' | 'products' | 'history'
-type BrandFilter = 'Semua' | ProductBrand
+type PosMainTab = 'dashboard' | 'pos' | 'menu' | 'reports'
+type MenuSubTab = 'daftar' | 'bahan' | 'simulasi'
+type BrandFilter = 'ALL' | ProductBrand
+type ReportPeriod = 'hari_ini' | '7_hari' | 'bulan_ini' | 'semua'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu Debit']
+const STORAGE_INGREDIENTS_KEY = 'heejoo_master_ingredients_v1'
 
-const emptyProduct: Omit<Product, 'id'> = {
-  sku: '',
-  name: '',
-  brand: 'HEEJOO',
-  category: 'Sandwich',
-  buyPrice: 0,
-  sellPrice: 0,
-  stock: 0,
-  minStock: 5,
-  unit: 'Pcs',
-  active: true,
+interface BrandSummary {
+  omset: number
+  hpp: number
+  laba: number
+  qty: number
+  trxCount: number
 }
 
-export const PosModule: React.FC = () => {
+function computeBrandSummary(
+  transactions: PosTransaction[],
+  products: Product[],
+  targetBrand: BrandFilter
+): BrandSummary {
+  let omset = 0
+  let hpp = 0
+  let qty = 0
+  let trxCount = 0
+
+  transactions.forEach((tx) => {
+    const matchedItems = tx.items.filter((it) => {
+      const b = inferProductBrand(it)
+      return targetBrand === 'ALL' || b === targetBrand
+    })
+    if (matchedItems.length === 0) return
+    trxCount += 1
+
+    const itemSubSum = matchedItems.reduce((s, it) => s + it.subtotal, 0)
+    const discountRatio = tx.subtotal > 0 ? Math.max(0, 1 - tx.discount / tx.subtotal) : 1
+    omset += Math.round(itemSubSum * discountRatio)
+
+    matchedItems.forEach((it) => {
+      qty += it.qty
+      const prod = products.find((p) => p.id === it.productId)
+      const unitCost = it.buyPrice ?? prod?.buyPrice ?? 0
+      hpp += unitCost * it.qty
+    })
+  })
+
+  return { omset, hpp, laba: omset - hpp, qty, trxCount }
+}
+
+interface PosModuleProps {
+  activeSubPage?: string
+  onNavigateSubPage?: (subKey: string) => void
+}
+
+export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateSubPage }) => {
   const { db, session, createPosTransaction, addProduct, updateProduct, deleteProduct } = useApp()
-  const [tab, setTab] = useState<PosTab>('cashier')
 
-  // Cashier state
+  const [localMainTab, setLocalMainTab] = useState<PosMainTab>('dashboard')
+  const [localMenuSubTab, setLocalMenuSubTab] = useState<MenuSubTab>('daftar')
+
+  // Sinkronisasi tab dengan sidebar & browser history
+  const mainTab: PosMainTab = activeSubPage
+    ? activeSubPage.startsWith('menu')
+      ? 'menu'
+      : (activeSubPage as PosMainTab)
+    : localMainTab
+
+  const menuSubTab: MenuSubTab = activeSubPage?.startsWith('menu:')
+    ? (activeSubPage.split(':')[1] as MenuSubTab)
+    : localMenuSubTab
+
+  const setMainTab = (tab: PosMainTab) => {
+    setLocalMainTab(tab)
+    if (onNavigateSubPage) {
+      onNavigateSubPage(tab === 'menu' ? `menu:${menuSubTab}` : tab)
+    }
+  }
+
+  const setMenuSubTab = (sub: MenuSubTab) => {
+    setLocalMenuSubTab(sub)
+    if (onNavigateSubPage) {
+      onNavigateSubPage(`menu:${sub}`)
+    }
+  }
+
+  // Master Bahan Baku (disimpan di localStorage)
+  const [masterIngredients, setMasterIngredients] = useState<MasterIngredient[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_INGREDIENTS_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as MasterIngredient[]
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_MASTER_INGREDIENTS
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_INGREDIENTS_KEY, JSON.stringify(masterIngredients))
+    } catch {
+      // ignore
+    }
+  }, [masterIngredients])
+
+  // POS Cashier State
   const [search, setSearch] = useState('')
-  const [brandFilter, setBrandFilter] = useState<BrandFilter>('Semua')
-  const [category, setCategory] = useState('Semua')
+  const [brandFilter, setBrandFilter] = useState<BrandFilter>('ALL')
+  const [categoryFilter, setCategoryFilter] = useState('Semua')
   const [cart, setCart] = useState<PosCartItem[]>([])
+  const [orderType, setOrderType] = useState<OrderType>('Dine In')
+  const [tableNumber, setTableNumber] = useState('')
   const [customerName, setCustomerName] = useState('')
-  const [discount, setDiscount] = useState(0)
+  const [discountPercent, setDiscountPercent] = useState(0)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Tunai')
-  const [paidAmount, setPaidAmount] = useState(0)
-  const [receipt, setReceipt] = useState<PosTransaction | null>(null)
+  const [paidAmount, setPaidAmount] = useState<number>(0)
   const [checkingOut, setCheckingOut] = useState(false)
+  const [receipt, setReceipt] = useState<PosTransaction | null>(null)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
-  // Product form & filter
-  const [productBrandFilter, setProductBrandFilter] = useState<BrandFilter>('Semua')
-  const [productModal, setProductModal] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [form, setForm] = useState<Omit<Product, 'id'>>(emptyProduct)
+  // Menu Management State
+  const [menuSearch, setMenuSearch] = useState('')
+  const [menuBrandFilter, setMenuBrandFilter] = useState<BrandFilter>('ALL')
+  const [menuCatFilter, setMenuCatFilter] = useState('Semua')
+  const [showMenuModal, setShowMenuModal] = useState(false)
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  const [viewingRecipeProduct, setViewingRecipeProduct] = useState<Product | null>(null)
 
-  // History filter
-  const [historyDate, setHistoryDate] = useState('')
-  const [historyBrand, setHistoryBrand] = useState<BrandFilter>('Semua')
+  // Reports State
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('hari_ini')
+  const [reportBrandFilter, setReportBrandFilter] = useState<BrandFilter>('ALL')
 
   const categories = useMemo(() => {
     const scoped =
@@ -80,27 +191,47 @@ export const PosModule: React.FC = () => {
     [db.products]
   )
 
-  const filteredProducts = db.products.filter((p) => {
-    const pBrand = normalizeProductBrand(p.brand, p.category)
-    return (
-      p.active &&
-      (brandFilter === 'Semua' || pBrand === brandFilter) &&
-      (category === 'Semua' || p.category === category) &&
-      (p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.sku.toLowerCase().includes(search.toLowerCase()))
-    )
-  })
+  const filteredPosProducts = useMemo(() => {
+    return db.products.filter((p) => {
+      if (!p.active) return false
+      const b = inferProductBrand(p)
+      const matchBrand = brandFilter === 'ALL' || b === brandFilter
+      const matchCat = categoryFilter === 'Semua' || p.category === categoryFilter
+      const q = search.trim().toLowerCase()
+      const matchSearch =
+        !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)
+      return matchBrand && matchCat && matchSearch
+    })
+  }, [db.products, brandFilter, categoryFilter, search])
 
-  const managedProducts = db.products.filter(
-    (p) => productBrandFilter === 'Semua' || normalizeProductBrand(p.brand, p.category) === productBrandFilter
+  const filteredMenuProducts = useMemo(() => {
+    return db.products.filter((p) => {
+      const b = inferProductBrand(p)
+      const matchBrand = menuBrandFilter === 'ALL' || b === menuBrandFilter
+      const matchCat = menuCatFilter === 'Semua' || p.category === menuCatFilter
+      const q = menuSearch.trim().toLowerCase()
+      const matchSearch =
+        !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)
+      return matchBrand && matchCat && matchSearch
+    })
+  }, [db.products, menuBrandFilter, menuCatFilter, menuSearch])
+
+  // Cart Calculations
+  const cartSubtotal = useMemo(() => cart.reduce((s, i) => s + i.subtotal, 0), [cart])
+  const cartHeejooSub = useMemo(
+    () => cart.filter((i) => inferProductBrand(i) === 'HEEJOO').reduce((s, i) => s + i.subtotal, 0),
+    [cart]
   )
-
-  const subtotal = cart.reduce((s, i) => s + i.subtotal, 0)
-  const afterDiscount = Math.max(0, subtotal - discount)
+  const cartJedaSub = useMemo(
+    () => cart.filter((i) => inferProductBrand(i) === 'JEDA').reduce((s, i) => s + i.subtotal, 0),
+    [cart]
+  )
+  const discountAmount = Math.round((cartSubtotal * Number(discountPercent || 0)) / 100)
+  const afterDiscount = Math.max(0, cartSubtotal - discountAmount)
   const tax = Math.round((afterDiscount * db.settings.taxRate) / 100)
-  const total = afterDiscount + tax
-  const effectivePaid = paymentMethod === 'Tunai' ? paidAmount : total
-  const change = Math.max(0, effectivePaid - total)
+  const cartTotal = afterDiscount + tax
+  const effectivePaid = paymentMethod === 'Tunai' ? paidAmount : cartTotal
+  const changeAmount = Math.max(0, effectivePaid - cartTotal)
 
   const cartBreakdown = useMemo(
     () => computeBrandBreakdown(cart, discount, tax, total, db.products),
@@ -108,7 +239,8 @@ export const PosModule: React.FC = () => {
   )
 
   const addToCart = (p: Product) => {
-    const pBrand = normalizeProductBrand(p.brand, p.category)
+    if (p.stock <= 0) return
+    const brand = inferProductBrand(p)
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === p.id)
       const currentQty = existing?.qty ?? 0
@@ -116,7 +248,7 @@ export const PosModule: React.FC = () => {
       if (existing) {
         return prev.map((i) =>
           i.productId === p.id
-            ? { ...i, brand: pBrand, qty: i.qty + 1, subtotal: (i.qty + 1) * i.price }
+            ? { ...i, qty: i.qty + 1, subtotal: (i.qty + 1) * i.price }
             : i
         )
       }
@@ -126,807 +258,1540 @@ export const PosModule: React.FC = () => {
           productId: p.id,
           sku: p.sku,
           name: p.name,
-          brand: pBrand,
+          brand,
           price: p.sellPrice,
+          buyPrice: p.buyPrice,
           qty: 1,
           subtotal: p.sellPrice,
+          note: '',
         },
       ]
     })
   }
 
-  const changeQty = (productId: string, delta: number) => {
+  const updateCartQty = (productId: string, delta: number) => {
     const product = db.products.find((p) => p.id === productId)
     setCart((prev) =>
       prev
         .map((i) => {
           if (i.productId !== productId) return i
-          const qty = Math.min(product?.stock ?? i.qty, i.qty + delta)
-          return { ...i, qty, subtotal: qty * i.price }
+          const nextQty = Math.min(product?.stock ?? i.qty, i.qty + delta)
+          return { ...i, qty: nextQty, subtotal: nextQty * i.price }
         })
         .filter((i) => i.qty > 0)
     )
   }
 
-  const resetCart = () => {
+  const updateCartNote = (productId: string, note: string) => {
+    setCart((prev) => prev.map((i) => (i.productId === productId ? { ...i, note } : i)))
+  }
+
+  const clearCart = () => {
     setCart([])
+    setTableNumber('')
     setCustomerName('')
-    setDiscount(0)
+    setDiscountPercent(0)
     setPaidAmount(0)
     setPaymentMethod('Tunai')
   }
 
   const handleCheckout = async () => {
     if (cart.length === 0 || checkingOut) return
-    if (paymentMethod === 'Tunai' && paidAmount < total) {
-      alert('Jumlah uang dibayar kurang dari total belanja.')
+    if (paymentMethod === 'Tunai' && paidAmount < cartTotal) {
+      alert('Nominal uang tunai yang diterima masih kurang dari total bayar.')
       return
     }
     setCheckingOut(true)
     try {
-      const tx = await createPosTransaction({
+      const totalCost = cart.reduce((s, i) => s + (i.buyPrice || 0) * i.qty, 0)
+      const created = await createPosTransaction({
         cashierName: session?.user.name || 'Kasir',
         customerName: customerName.trim() || 'Pelanggan Umum',
+        orderType,
+        tableNumber: orderType === 'Dine In' ? tableNumber.trim() || '-' : '-',
         items: cart,
-        subtotal,
-        discount,
+        subtotal: cartSubtotal,
+        discount: discountAmount,
+        discountPercent: Number(discountPercent || 0),
         tax,
-        total,
+        total: cartTotal,
+        totalCost,
+        grossProfit: cartTotal - totalCost,
         paidAmount: effectivePaid,
-        changeAmount: change,
+        changeAmount,
         paymentMethod,
       })
-      setReceipt(tx)
-      resetCart()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal menyimpan transaksi.')
+      setReceipt(created)
+      setMobileCartOpen(false)
+      clearCart()
     } finally {
       setCheckingOut(false)
     }
   }
 
-  const suggestSku = (brand: ProductBrand) => {
-    const prefix = BRAND_META[brand].skuPrefix
-    const count = db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === brand).length + 1
-    return `${prefix}-${String(count).padStart(3, '0')}`
-  }
+  // Dashboard Metrics (Hari Ini)
+  const todayTransactions = useMemo(() => {
+    const todayStr = new Date().toDateString()
+    return db.posTransactions.filter((t) => new Date(t.date).toDateString() === todayStr)
+  }, [db.posTransactions])
 
-  const openProductForm = (p?: Product) => {
-    if (p) {
-      const { id, ...rest } = p
-      setEditingId(id)
-      setForm({ ...rest, brand: normalizeProductBrand(p.brand, p.category) })
-    } else {
-      const defaultBrand: ProductBrand = productBrandFilter === 'JEDA' ? 'JEDA' : 'HEEJOO'
-      setEditingId(null)
-      setForm({
-        ...emptyProduct,
-        brand: defaultBrand,
-        category: defaultBrand === 'HEEJOO' ? 'Sandwich' : 'Coffee',
-        sku: suggestSku(defaultBrand),
-      })
-    }
-    setProductModal(true)
-  }
+  const todayAll = useMemo(
+    () => computeBrandSummary(todayTransactions, db.products, 'ALL'),
+    [todayTransactions, db.products]
+  )
+  const todayHeejoo = useMemo(
+    () => computeBrandSummary(todayTransactions, db.products, 'HEEJOO'),
+    [todayTransactions, db.products]
+  )
+  const todayJeda = useMemo(
+    () => computeBrandSummary(todayTransactions, db.products, 'JEDA'),
+    [todayTransactions, db.products]
+  )
+  const lowStockProducts = useMemo(
+    () => db.products.filter((p) => p.active && p.stock <= p.minStock),
+    [db.products]
+  )
 
-  const saveProduct = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (editingId) updateProduct(editingId, form)
-    else addProduct(form)
-    setProductModal(false)
-  }
-
-  const history = useMemo(() => {
+  // Reports Filtering & Split HEEJOO vs JEDA
+  const periodTransactions = useMemo(() => {
+    const now = new Date()
     return db.posTransactions.filter((t) => {
-      if (historyDate && !t.date.startsWith(historyDate)) return false
-      if (historyBrand !== 'Semua') {
-        const totals = getTransactionBrandTotals(t, db.products)
-        if (totals[historyBrand] <= 0) return false
+      const d = new Date(t.date)
+      if (reportPeriod === 'hari_ini') return d.toDateString() === now.toDateString()
+      if (reportPeriod === '7_hari') return (now.getTime() - d.getTime()) / 86400000 <= 7
+      if (reportPeriod === 'bulan_ini') {
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
       }
       return true
     })
-  }, [db.posTransactions, db.products, historyDate, historyBrand])
+  }, [db.posTransactions, reportPeriod])
 
-  const todayTx = db.posTransactions.filter((t) => t.date.startsWith(getTodayISO()))
-  const todayBrandTotals = useMemo(() => {
-    return todayTx.reduce(
-      (acc, t) => {
-        const b = getTransactionBrandTotals(t, db.products)
-        acc.HEEJOO += b.HEEJOO
-        acc.JEDA += b.JEDA
-        return acc
-      },
-      { HEEJOO: 0, JEDA: 0 }
+  const reportAll = useMemo(
+    () => computeBrandSummary(periodTransactions, db.products, 'ALL'),
+    [periodTransactions, db.products]
+  )
+  const reportHeejoo = useMemo(
+    () => computeBrandSummary(periodTransactions, db.products, 'HEEJOO'),
+    [periodTransactions, db.products]
+  )
+  const reportJeda = useMemo(
+    () => computeBrandSummary(periodTransactions, db.products, 'JEDA'),
+    [periodTransactions, db.products]
+  )
+  const activeReportSummary =
+    reportBrandFilter === 'HEEJOO'
+      ? reportHeejoo
+      : reportBrandFilter === 'JEDA'
+      ? reportJeda
+      : reportAll
+
+  const visibleReportTransactions = useMemo(() => {
+    if (reportBrandFilter === 'ALL') return periodTransactions
+    return periodTransactions.filter((tx) =>
+      tx.items.some((it) => inferProductBrand(it) === reportBrandFilter)
     )
-  }, [todayTx, db.products])
+  }, [periodTransactions, reportBrandFilter])
 
-  const receiptGroupedItems = useMemo(() => {
-    if (!receipt) return []
-    return PRODUCT_BRANDS.map((brand) => ({
-      brand,
-      items: receipt.items.filter((i) => resolveItemBrand(i, db.products) === brand),
-    })).filter((g) => g.items.length > 0)
-  }, [receipt, db.products])
+  const bestSellers = useMemo(() => {
+    const map: Record<string, { name: string; brand: ProductBrand; qty: number; omset: number }> = {}
+    periodTransactions.forEach((tx) => {
+      tx.items.forEach((it) => {
+        const b = inferProductBrand(it)
+        if (reportBrandFilter !== 'ALL' && b !== reportBrandFilter) return
+        if (!map[it.name]) map[it.name] = { name: it.name, brand: b, qty: 0, omset: 0 }
+        map[it.name].qty += it.qty
+        map[it.name].omset += it.subtotal
+      })
+    })
+    return Object.values(map)
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5)
+  }, [periodTransactions, reportBrandFilter])
+
+  const handleExportReportCsv = () => {
+    const headers = [
+      'No Nota',
+      'Waktu',
+      'Brand',
+      'Menu',
+      'Qty',
+      'Harga Satuan',
+      'Subtotal',
+      'Total HPP',
+      'Laba Kotor',
+      'Tipe Pesanan',
+      'Meja',
+      'Metode Bayar',
+      'Kasir',
+      'Pelanggan',
+    ]
+    const rows: (string | number)[][] = []
+    visibleReportTransactions.forEach((tx) => {
+      tx.items.forEach((it) => {
+        const b = inferProductBrand(it)
+        if (reportBrandFilter !== 'ALL' && b !== reportBrandFilter) return
+        const prod = db.products.find((p) => p.id === it.productId)
+        const unitCost = it.buyPrice ?? prod?.buyPrice ?? 0
+        const totalHpp = unitCost * it.qty
+        rows.push([
+          tx.invoiceNo,
+          formatDateTime(tx.date),
+          b,
+          it.name,
+          it.qty,
+          it.price,
+          it.subtotal,
+          totalHpp,
+          it.subtotal - totalHpp,
+          tx.orderType || 'Dine In',
+          tx.tableNumber || '-',
+          tx.paymentMethod,
+          tx.cashierName,
+          tx.customerName,
+        ])
+      })
+    })
+    const label = reportBrandFilter === 'ALL' ? 'semua' : reportBrandFilter.toLowerCase()
+    exportToCsv(`laporan-kasir-${label}-${reportPeriod}.csv`, headers, rows)
+  }
+
+  const copyWhatsAppReceipt = (tx: PosTransaction) => {
+    const lines = tx.items.map(
+      (i) =>
+        `• [${inferProductBrand(i)}] ${i.name} (${i.qty}x) = ${formatRupiah(i.subtotal)}${
+          i.note ? ` _(${i.note})_` : ''
+        }`
+    )
+    const text = [
+      `*HEEJOO JEDA — ${db.settings.businessName}*`,
+      `Nota: ${tx.invoiceNo}`,
+      `Waktu: ${formatDateTime(tx.date)}`,
+      `Pesanan: ${tx.orderType || 'Dine In'}${
+        tx.tableNumber && tx.tableNumber !== '-' ? ` (Meja ${tx.tableNumber})` : ''
+      }`,
+      `Pelanggan: ${tx.customerName}`,
+      `------------------------`,
+      ...lines,
+      `------------------------`,
+      `*TOTAL: ${formatRupiah(tx.total)}* (${tx.paymentMethod})`,
+      `Terima kasih telah berkunjung!`,
+    ].join('\n')
+    navigator.clipboard.writeText(text)
+    alert('Ringkasan struk berhasil disalin! Siap ditempel ke WhatsApp.')
+  }
+
+  const heejooShareToday =
+    todayAll.omset > 0 ? Math.round((todayHeejoo.omset / todayAll.omset) * 100) : 50
+  const jedaShareToday = todayAll.omset > 0 ? 100 - heejooShareToday : 50
+
+  const heejooShareReport =
+    reportAll.omset > 0 ? Math.round((reportHeejoo.omset / reportAll.omset) * 100) : 50
+  const jedaShareReport = reportAll.omset > 0 ? 100 - heejooShareReport : 50
 
   return (
     <div className="space-y-5">
-      <TabBar
-        tabs={[
-          { key: 'cashier', label: 'Kasir', icon: <ShoppingCart className="w-4 h-4" /> },
-          { key: 'products', label: 'Produk & Stok', icon: <Package className="w-4 h-4" /> },
-          { key: 'history', label: 'Riwayat Transaksi', icon: <Receipt className="w-4 h-4" /> },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
+      {/* Top Navigation Bar Modul Kasir (Adopsi Le Manis & Co. dalam Tema MDS Flobamora) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <img
+            src="/icon-kasir.png"
+            alt="Kasir Heejoo Jeda"
+            className="w-10 h-10 object-contain shrink-0"
+          />
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-extrabold text-[#0F172A]">HEEJOO JEDA — Kasir POS</h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#D1FAE5] text-[#047857] border border-[#A7F3D0]">
+                HEEJOO
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">
+                JEDA
+              </span>
+            </div>
+            <p className="text-[11px] text-[#475569]">
+              Kasir F&amp;B, Kalkulator HPP Resep, &amp; Pelaporan Terpisah HEEJOO vs JEDA
+            </p>
+          </div>
+        </div>
 
-      {/* ===== CASHIER ===== */}
-      {tab === 'cashier' && (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-          <div className="xl:col-span-2 space-y-4">
-            {/* Brand Quick Switcher */}
-            <div className="flex flex-wrap items-center gap-2">
-              {(['Semua', ...PRODUCT_BRANDS] as BrandFilter[]).map((b) => {
-                const active = brandFilter === b
-                const activeCls =
-                  b === 'Semua' ? 'bg-slate-900 text-white border-slate-900' : BRAND_META[b].pillActiveCls
-                return (
-                  <button
-                    key={b}
-                    onClick={() => {
-                      setBrandFilter(b)
-                      setCategory('Semua')
-                    }}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      active ? activeCls : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {b === 'Semua' ? 'Semua Brand' : `${BRAND_META[b].label} • ${BRAND_META[b].shortDesc}`}
-                  </button>
-                )
-              })}
+        {/* 4 Main Tabs */}
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+          {(
+            [
+              { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+              { key: 'pos', label: 'Kasir POS', icon: ShoppingCart },
+              { key: 'menu', label: 'Menu & HPP', icon: UtensilsCrossed },
+              { key: 'reports', label: 'Laporan', icon: TrendingUp },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon
+            const active = mainTab === t.key
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setMainTab(t.key)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-gradient-to-r from-[#059669] to-[#007D85] text-white shadow-xs'
+                    : 'text-[#475569] hover:text-[#0F172A] hover:bg-white/70'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+                {t.key === 'pos' && cart.length > 0 && (
+                  <span className="mds-numeric px-1.5 py-0.2 rounded-full bg-white/25 text-[10px]">
+                    {cart.reduce((s, i) => s + i.qty, 0)}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ========================================================= */}
+      {/* TAB 1: DASHBOARD UTAMA KASIR (SPLIT HEEJOO vs JEDA) */}
+      {/* ========================================================= */}
+      {mainTab === 'dashboard' && (
+        <div className="space-y-5">
+          {/* KPI Strip Hari Ini */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+              <div className="text-[11px] font-bold uppercase text-[#64748B]">Omzet Hari Ini</div>
+              <div className="mds-numeric text-2xl font-extrabold text-[#0F172A] mt-1">
+                {formatRupiah(todayAll.omset)}
+              </div>
+              <div className="text-[11px] text-[#047857] font-semibold mt-1">
+                {todayAll.trxCount} transaksi • {todayAll.qty} item terjual
+              </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cari nama produk atau SKU..."
-                  className={`${inputCls} pl-9`}
-                />
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+              <div className="text-[11px] font-bold uppercase text-[#64748B]">
+                Laba Kotor Hari Ini
               </div>
-              <div className="flex gap-2 overflow-x-auto">
-                {categories.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setCategory(c)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                      category === c
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-white border border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
+              <div className="mds-numeric text-2xl font-extrabold text-[#047857] mt-1">
+                {formatRupiah(todayAll.laba)}
+              </div>
+              <div className="mds-numeric text-[11px] text-[#64748B] mt-1">
+                HPP: {formatRupiah(todayAll.hpp)}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-3">
-              {filteredProducts.map((p) => {
-                const out = p.stock <= 0
-                const pBrand = normalizeProductBrand(p.brand, p.category)
-                const meta = BRAND_META[pBrand]
-                return (
-                  <button
-                    key={p.id}
-                    disabled={out}
-                    onClick={() => addToCart(p)}
-                    className="text-left bg-white rounded-2xl border border-slate-200 p-4 hover:border-emerald-400 hover:shadow-sm transition disabled:opacity-50 cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold ${meta.avatarCls}`}
-                      >
-                        {p.name.charAt(0)}
-                      </div>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${meta.badgeCls}`}>
-                        {meta.label}
-                      </span>
-                    </div>
-                    <div className="text-sm font-semibold text-slate-900 leading-tight line-clamp-2">
-                      {p.name}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      {p.sku} • {p.category}
-                    </div>
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="text-sm font-bold text-emerald-600">
-                        {formatRupiah(p.sellPrice)}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          p.stock <= p.minStock
-                            ? 'bg-amber-50 text-amber-700'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {out ? 'Habis' : `Stok ${p.stock}`}
-                      </span>
-                    </div>
-                  </button>
-                )
-              })}
-              {filteredProducts.length === 0 && (
-                <p className="col-span-full text-center text-xs text-slate-400 py-10">
-                  Produk tidak ditemukan.
-                </p>
-              )}
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase text-[#047857]">
+                  Omzet HEEJOO
+                </span>
+                <span className="mds-numeric text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#047857] border border-emerald-200">
+                  {heejooShareToday}%
+                </span>
+              </div>
+              <div className="mds-numeric text-xl font-extrabold text-[#0F172A] mt-1">
+                {formatRupiah(todayHeejoo.omset)}
+              </div>
+              <div className="mds-numeric text-[11px] text-[#047857] font-semibold mt-1">
+                Laba: {formatRupiah(todayHeejoo.laba)} ({todayHeejoo.qty} porsi)
+              </div>
+            </div>
+
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase text-[#92400E]">
+                  Omzet JEDA
+                </span>
+                <span className="mds-numeric text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#92400E] border border-amber-200">
+                  {jedaShareToday}%
+                </span>
+              </div>
+              <div className="mds-numeric text-xl font-extrabold text-[#0F172A] mt-1">
+                {formatRupiah(todayJeda.omset)}
+              </div>
+              <div className="mds-numeric text-[11px] text-[#92400E] font-semibold mt-1">
+                Laba: {formatRupiah(todayJeda.laba)} ({todayJeda.qty} porsi)
+              </div>
             </div>
           </div>
 
-          {/* Cart */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 h-fit xl:sticky xl:top-20 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4 text-emerald-600" /> Keranjang
-              </h3>
-              {cart.length > 0 && (
-                <button onClick={resetCart} className="text-xs text-rose-600 hover:underline cursor-pointer">
-                  Kosongkan
-                </button>
-              )}
-            </div>
-
-            <input
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Nama pelanggan (opsional)"
-              className={inputCls}
-            />
-
-            <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-              {cart.length === 0 && (
-                <p className="text-xs text-slate-400 text-center py-8">
-                  Klik produk HEEJOO atau JEDA untuk menambahkan ke keranjang.
-                </p>
-              )}
-              {cart.map((i) => {
-                const iBrand = resolveItemBrand(i, db.products)
-                return (
-                  <div key={i.productId} className="py-2.5 flex items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${BRAND_META[iBrand].badgeCls}`}
-                        >
-                          {iBrand}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900 truncate">{i.name}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{formatRupiah(i.price)}</div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => changeQty(i.productId, -1)}
-                        className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="w-6 text-center text-xs font-bold">{i.qty}</span>
-                      <button
-                        onClick={() => changeQty(i.productId, 1)}
-                        className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                    <div className="w-20 text-right text-xs font-bold">{formatRupiah(i.subtotal)}</div>
-                  </div>
-                )
-              })}
-            </div>
-
-            {cartBreakdown.length > 0 && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 space-y-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Auto-Split Pembukuan
+          {/* Visual Split Bar HEEJOO vs JEDA + Quick Action */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F172A]">
+                    Proporsi Penjualan HEEJOO vs JEDA (Hari Ini)
+                  </h3>
+                  <p className="text-xs text-[#64748B]">
+                    Pemisahan otomatis berdasarkan label brand setiap produk.
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {cartBreakdown.map((part) => (
-                    <div
-                      key={part.brand}
-                      className={`flex-1 min-w-[110px] rounded-lg px-2.5 py-1.5 text-[11px] ${BRAND_META[part.brand].badgeCls}`}
-                    >
-                      <div className="font-bold">{part.brand}</div>
-                      <div className="font-extrabold">{formatRupiah(part.netTotal)}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-2 text-xs border-t border-slate-100 pt-3">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Subtotal</span>
-                <span className="font-semibold">{formatRupiah(subtotal)}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Diskon (Rp)</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={discount || ''}
-                  onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))}
-                  className="w-28 px-2 py-1 text-right border border-slate-300 rounded-lg"
-                />
-              </div>
-              {db.settings.taxRate > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Pajak ({db.settings.taxRate}%)</span>
-                  <span className="font-semibold">{formatRupiah(tax)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-base font-extrabold pt-1">
-                <span>Total</span>
-                <span className="text-emerald-600">{formatRupiah(total)}</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {PAYMENT_METHODS.map((m) => (
                 <button
-                  key={m}
-                  onClick={() => setPaymentMethod(m)}
-                  className={`py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                    paymentMethod === m
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-white text-slate-600 border-slate-200'
-                  }`}
+                  type="button"
+                  onClick={() => setMainTab('reports')}
+                  className="text-xs font-bold text-[#007D85] hover:underline cursor-pointer"
                 >
-                  {m}
+                  Lihat Laporan Lengkap →
                 </button>
-              ))}
+              </div>
+
+              {/* Split Progress Bar */}
+              <div className="space-y-2">
+                <div className="h-4 w-full rounded-full overflow-hidden flex bg-slate-100">
+                  <div
+                    style={{ width: `${heejooShareToday}%` }}
+                    className="bg-gradient-to-r from-[#15803D] to-[#059669] transition-all duration-500"
+                    title={`HEEJOO ${heejooShareToday}%`}
+                  />
+                  <div
+                    style={{ width: `${jedaShareToday}%` }}
+                    className="bg-gradient-to-r from-[#D97706] to-[#F59E0B] transition-all duration-500"
+                    title={`JEDA ${jedaShareToday}%`}
+                  />
+                </div>
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="text-[#047857]">
+                    HEEJOO ({heejooShareToday}%) • {formatRupiah(todayHeejoo.omset)}
+                  </span>
+                  <span className="text-[#92400E]">
+                    JEDA ({jedaShareToday}%) • {formatRupiah(todayJeda.omset)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="pt-2 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setMainTab('pos')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] text-white font-bold text-xs shadow-sm cursor-pointer"
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>Mulai Transaksi Kasir</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMainTab('menu')
+                    setMenuSubTab('simulasi')
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F172A] font-bold text-xs cursor-pointer"
+                >
+                  <Calculator className="w-4 h-4 text-[#007D85]" />
+                  <span>Buka Simulator HPP</span>
+                </button>
+              </div>
             </div>
 
-            {paymentMethod === 'Tunai' && (
-              <div className="space-y-2">
-                <Field label="Uang Diterima">
+            {/* Peringatan Stok Menipis */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+              <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2 mb-3">
+                <AlertTriangle className="w-4 h-4 text-[#D97706]" />
+                <span>Peringatan Stok ({lowStockProducts.length})</span>
+              </h3>
+              {lowStockProducts.length === 0 ? (
+                <p className="text-xs text-[#047857] bg-emerald-50 border border-emerald-200 rounded-xl p-3 font-semibold">
+                  Semua stok produk HEEJOO &amp; JEDA dalam kondisi aman.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                  {lowStockProducts.map((p) => {
+                    const b = inferProductBrand(p)
+                    return (
+                      <div
+                        key={p.id}
+                        className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0F172A] truncate">{p.name}</div>
+                          <span
+                            className={`inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-extrabold border ${getBrandBadgeStyle(
+                              b
+                            )}`}
+                          >
+                            {b}
+                          </span>
+                        </div>
+                        <span className="mds-numeric font-extrabold text-[#B91C1C] shrink-0">
+                          Sisa {p.stock} {p.unit}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* TAB 2: KASIR POS (DINE IN / TAKE AWAY + SPLIT HEEJOO/JEDA) */}
+      {/* ========================================================= */}
+      {mainTab === 'pos' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          {/* Kiri: Katalog Produk (8 Kolom) */}
+          <div className="xl:col-span-8 space-y-4">
+            {/* Search & Brand Filter Bar */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="number"
-                    min={0}
-                    value={paidAmount || ''}
-                    onChange={(e) => setPaidAmount(Math.max(0, Number(e.target.value)))}
-                    className={inputCls}
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Cari nama menu atau SKU..."
+                    className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#00A3AD]"
                   />
-                </Field>
-                <div className="flex gap-1.5 flex-wrap">
-                  {[total, 50000, 100000, 200000].map((v, idx) => (
+                </div>
+
+                {/* Brand Segmented Filter: Semua | HEEJOO | JEDA */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+                  {(
+                    [
+                      { key: 'ALL', label: 'Semua Brand' },
+                      { key: 'HEEJOO', label: 'HEEJOO' },
+                      { key: 'JEDA', label: 'JEDA' },
+                    ] as const
+                  ).map((b) => (
                     <button
-                      key={idx}
-                      onClick={() => setPaidAmount(v)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-semibold cursor-pointer"
+                      key={b.key}
+                      type="button"
+                      onClick={() => setBrandFilter(b.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        brandFilter === b.key
+                          ? b.key === 'HEEJOO'
+                            ? 'bg-[#059669] text-white shadow-xs'
+                            : b.key === 'JEDA'
+                            ? 'bg-[#D97706] text-white shadow-xs'
+                            : 'bg-[#0F172A] text-white shadow-xs'
+                          : 'text-[#475569] hover:text-[#0F172A]'
+                      }`}
                     >
-                      {idx === 0 ? 'Uang Pas' : formatRupiah(v)}
+                      {b.label}
                     </button>
                   ))}
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Kembalian</span>
-                  <span className="font-bold">{formatRupiah(change)}</span>
-                </div>
               </div>
-            )}
 
-            <button
-              onClick={handleCheckout}
-              disabled={cart.length === 0 || checkingOut}
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm disabled:opacity-50 cursor-pointer"
-            >
-              {checkingOut ? 'Menyimpan...' : `Bayar ${formatRupiah(total)}`}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ===== PRODUCTS ===== */}
-      {tab === 'products' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard
-              label="Total Produk"
-              value={`${db.products.length} (${db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === 'HEEJOO').length} HEEJOO • ${db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === 'JEDA').length} JEDA)`}
-            />
-            <StatCard
-              label="Nilai Stok (Harga Beli)"
-              value={formatRupiah(managedProducts.reduce((s, p) => s + p.buyPrice * p.stock, 0))}
-            />
-            <StatCard
-              label="Stok Menipis"
-              value={`${managedProducts.filter((p) => p.stock <= p.minStock).length} Produk`}
-              tone="text-amber-600"
-            />
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-bold text-slate-900 mr-2">Daftar Produk</h3>
-                {(['Semua', ...PRODUCT_BRANDS] as BrandFilter[]).map((b) => (
+              {/* Category Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {categories.map((cat) => (
                   <button
-                    key={b}
-                    onClick={() => setProductBrandFilter(b)}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer ${
-                      productBrandFilter === b
-                        ? b === 'Semua'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : BRAND_META[b].pillActiveCls
-                        : 'bg-white border-slate-200 text-slate-600'
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition whitespace-nowrap cursor-pointer ${
+                      categoryFilter === cat
+                        ? 'bg-[#007D85] text-white border-[#007D85]'
+                        : 'bg-slate-50 text-[#475569] border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    {b}
+                    {cat}
                   </button>
                 ))}
               </div>
-              <button onClick={() => openProductForm()} className={btnPrimary}>
-                <Plus className="w-4 h-4" /> Tambah Produk
-              </button>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
-                    <th className="py-2.5 pr-3">SKU</th>
-                    <th className="py-2.5 px-3">Brand</th>
-                    <th className="py-2.5 px-3">Nama</th>
-                    <th className="py-2.5 px-3">Kategori</th>
-                    <th className="py-2.5 px-3 text-right">Harga Beli</th>
-                    <th className="py-2.5 px-3 text-right">Harga Jual</th>
-                    <th className="py-2.5 px-3 text-right">Stok</th>
-                    <th className="py-2.5 pl-3 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {managedProducts.map((p) => {
-                    const pBrand = normalizeProductBrand(p.brand, p.category)
-                    return (
-                      <tr key={p.id}>
-                        <td className="py-2.5 pr-3 text-slate-500">{p.sku}</td>
-                        <td className="py-2.5 px-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${BRAND_META[pBrand].badgeCls}`}>
-                            {pBrand}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900">
-                          {p.name}
-                          {!p.active && <span className="ml-2 text-[10px] text-slate-400">(nonaktif)</span>}
-                        </td>
-                        <td className="py-2.5 px-3">{p.category}</td>
-                        <td className="py-2.5 px-3 text-right">{formatRupiah(p.buyPrice)}</td>
-                        <td className="py-2.5 px-3 text-right font-semibold">{formatRupiah(p.sellPrice)}</td>
-                        <td className="py-2.5 px-3 text-right">
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-semibold ${
-                              p.stock <= p.minStock ? 'bg-amber-50 text-amber-700' : 'bg-slate-100'
-                            }`}
-                          >
-                            {p.stock} {p.unit}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                          <button
-                            onClick={() => openProductForm(p)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => window.confirm(`Hapus produk ${p.name}?`) && deleteProduct(p.id)}
-                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* ===== HISTORY ===== */}
-      {tab === 'history' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard label="Transaksi Hari Ini" value={`${todayTx.length} Struk`} />
-            <StatCard
-              label="Total Omzet Hari Ini"
-              value={formatRupiah(todayTx.reduce((s, t) => s + t.total, 0))}
-              tone="text-slate-900"
-            />
-            <StatCard
-              label="Omzet HEEJOO Hari Ini"
-              value={formatRupiah(todayBrandTotals.HEEJOO)}
-              tone="text-emerald-600"
-            />
-            <StatCard
-              label="Omzet JEDA Hari Ini"
-              value={formatRupiah(todayBrandTotals.JEDA)}
-              tone="text-amber-600"
-            />
+            {/* Product Grid */}
+            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${cart.length > 0 ? 'pb-20 xl:pb-0' : ''}`}>
+              {filteredPosProducts.map((p) => {
+                const b = inferProductBrand(p)
+                const inCart = cart.find((i) => i.productId === p.id)
+                const outOfStock = p.stock <= 0
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={outOfStock}
+                    onClick={() => addToCart(p)}
+                    className={`text-left bg-white rounded-2xl border p-3.5 transition relative flex flex-col justify-between shadow-2xs ${
+                      outOfStock
+                        ? 'opacity-50 border-slate-200 cursor-not-allowed'
+                        : inCart
+                        ? 'border-[#059669] ring-1 ring-[#059669]/40 cursor-pointer'
+                        : 'border-slate-200 hover:border-[#00A3AD] hover:shadow-md cursor-pointer active:scale-[0.98]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <span className="text-2xl leading-none">{getProductEmoji(p)}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getBrandBadgeStyle(
+                            b
+                          )}`}
+                        >
+                          {b}
+                        </span>
+                      </div>
+                      <div className="text-xs sm:text-sm font-extrabold text-[#0F172A] leading-snug line-clamp-2">
+                        {p.name}
+                      </div>
+                      <div className="text-[10.5px] text-[#64748B] mt-0.5">{p.category}</div>
+                    </div>
+
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-end justify-between gap-2">
+                      <div>
+                        <div className="mds-numeric text-sm font-extrabold text-[#007D85]">
+                          {formatRupiah(p.sellPrice)}
+                        </div>
+                        <div
+                          className={`mds-numeric text-[10px] font-semibold ${
+                            p.stock <= p.minStock ? 'text-[#D97706]' : 'text-[#64748B]'
+                          }`}
+                        >
+                          Stok: {p.stock} {p.unit}
+                        </div>
+                      </div>
+                      {inCart && (
+                        <span className="mds-numeric px-2 py-0.5 rounded-full bg-[#059669] text-white text-[11px] font-extrabold">
+                          {inCart.qty}x
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <h3 className="font-bold text-slate-900">Riwayat Transaksi</h3>
-              <div className="flex flex-wrap gap-2">
-                <select
-                  value={historyBrand}
-                  onChange={(e) => setHistoryBrand(e.target.value as BrandFilter)}
-                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
-                >
-                  <option value="Semua">Semua Brand</option>
-                  <option value="HEEJOO">Memuat HEEJOO</option>
-                  <option value="JEDA">Memuat JEDA</option>
-                </select>
-                <input
-                  type="date"
-                  value={historyDate}
-                  onChange={(e) => setHistoryDate(e.target.value)}
-                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl"
-                />
+
+          {/* Kanan: Keranjang & Pembayaran (4 Kolom di Desktop, Bottom Sheet di Mobile/Tablet) */}
+          <div
+            className={
+              mobileCartOpen
+                ? 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4 xl:static xl:z-auto xl:block xl:bg-transparent xl:backdrop-blur-none xl:p-0 xl:col-span-4'
+                : 'hidden xl:block xl:col-span-4'
+            }
+            onClick={(e) => {
+              if (mobileCartOpen && e.target === e.currentTarget) setMobileCartOpen(false)
+            }}
+          >
+          <div className="w-full max-w-lg xl:max-w-none max-h-[88vh] xl:max-h-none overflow-y-auto bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl xl:shadow-sm space-y-3.5 xl:sticky xl:top-20">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#D1FAE5] text-[#047857] flex items-center justify-center">
+                  <ShoppingBag className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F172A]">Pesanan Pelanggan</h3>
+                  <span className="text-[11px] text-[#64748B]">
+                    {cart.reduce((s, i) => s + i.qty, 0)} porsi dipilih
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Kosongkan
+                  </button>
+                )}
                 <button
-                  className={btnSecondary}
-                  onClick={() =>
-                    exportToCsv(
-                      `penjualan-${historyDate || 'semua'}.csv`,
-                      [
-                        'Invoice',
-                        'Tanggal',
-                        'Kasir',
-                        'Pelanggan',
-                        'Metode',
-                        'Omzet HEEJOO',
-                        'Omzet JEDA',
-                        'Subtotal',
-                        'Diskon',
-                        'Pajak',
-                        'Total',
-                      ],
-                      history.map((t) => {
-                        const bt = getTransactionBrandTotals(t, db.products)
-                        return [
-                          t.invoiceNo,
-                          formatDateTime(t.date),
-                          t.cashierName,
-                          t.customerName,
-                          t.paymentMethod,
-                          bt.HEEJOO,
-                          bt.JEDA,
-                          t.subtotal,
-                          t.discount,
-                          t.tax,
-                          t.total,
-                        ]
-                      })
-                    )
-                  }
+                  type="button"
+                  onClick={() => setMobileCartOpen(false)}
+                  className="xl:hidden p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                  aria-label="Tutup keranjang"
                 >
-                  Export CSV
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
-                    <th className="py-2.5 pr-3">Invoice</th>
-                    <th className="py-2.5 px-3">Waktu</th>
-                    <th className="py-2.5 px-3">Pelanggan</th>
-                    <th className="py-2.5 px-3">Rincian Brand</th>
-                    <th className="py-2.5 px-3">Metode</th>
-                    <th className="py-2.5 px-3 text-right">Total</th>
-                    <th className="py-2.5 pl-3 text-right">Struk</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {history.map((t) => {
-                    const bt = getTransactionBrandTotals(t, db.products)
-                    return (
-                      <tr key={t.id}>
-                        <td className="py-2.5 pr-3 font-semibold">{t.invoiceNo}</td>
-                        <td className="py-2.5 px-3 text-slate-500">{formatDateTime(t.date)}</td>
-                        <td className="py-2.5 px-3">{t.customerName}</td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex flex-wrap gap-1.5">
-                            {bt.HEEJOO > 0 && (
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${BRAND_META.HEEJOO.badgeCls}`}>
-                                HEEJOO {formatRupiah(bt.HEEJOO)}
-                              </span>
-                            )}
-                            {bt.JEDA > 0 && (
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${BRAND_META.JEDA.badgeCls}`}>
-                                JEDA {formatRupiah(bt.JEDA)}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3">{t.paymentMethod}</td>
-                        <td className="py-2.5 px-3 text-right font-bold text-emerald-600">
-                          {formatRupiah(t.total)}
-                        </td>
-                        <td className="py-2.5 pl-3 text-right">
-                          <button
-                            onClick={() => setReceipt(t)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  {history.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="text-center text-slate-400 py-8">
-                        Tidak ada transaksi.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+
+            {/* Dine In vs Take Away */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
+              {(['Dine In', 'Take Away'] as OrderType[]).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setOrderType(type)}
+                  className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    orderType === type
+                      ? 'bg-[#007D85] text-white shadow-xs'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {type === 'Dine In' ? '🍽️ Dine In' : '🛍️ Take Away'}
+                </button>
+              ))}
             </div>
+
+            {/* No Meja & Nama Pelanggan */}
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {orderType === 'Dine In' && (
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-[#64748B] mb-1">
+                    No. Meja
+                  </label>
+                  <input
+                    type="text"
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value)}
+                    placeholder="05"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl font-bold focus:outline-none focus:border-[#00A3AD]"
+                  />
+                </div>
+              )}
+              <div className={orderType === 'Take Away' ? 'col-span-2' : ''}>
+                <label className="block text-[10px] font-bold uppercase text-[#64748B] mb-1">
+                  Pelanggan
+                </label>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Pelanggan Umum"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-xl focus:outline-none focus:border-[#00A3AD]"
+                />
+              </div>
+            </div>
+
+            {/* Daftar Item di Keranjang */}
+            <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+              {cart.length === 0 ? (
+                <div className="text-center py-8 px-4 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 text-xs text-[#64748B]">
+                  Klik produk di sebelah kiri untuk menambahkan ke pesanan.
+                </div>
+              ) : (
+                cart.map((item) => {
+                  const b = inferProductBrand(item)
+                  return (
+                    <div
+                      key={item.productId}
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[9px] font-extrabold border shrink-0 ${getBrandBadgeStyle(
+                                b
+                              )}`}
+                            >
+                              {b}
+                            </span>
+                            <span className="text-xs font-bold text-[#0F172A] truncate">
+                              {item.name}
+                            </span>
+                          </div>
+                          <div className="mds-numeric text-[11px] font-bold text-[#007D85] mt-0.5">
+                            {formatRupiah(item.subtotal)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.productId, -1)}
+                            className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="mds-numeric text-xs font-extrabold px-1.5">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.productId, 1)}
+                            className="w-6 h-6 rounded-lg bg-[#059669] text-white flex items-center justify-center hover:bg-[#047857] cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        value={item.note || ''}
+                        onChange={(e) => updateCartNote(item.productId, e.target.value)}
+                        placeholder="Catatan: less ice / manis / pedas..."
+                        className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-[10.5px] text-[#334155] focus:outline-none focus:border-[#00A3AD]"
+                      />
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Ringkasan & Pembayaran */}
+            {cart.length > 0 && (
+              <div className="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+                {/* Split Brand Preview */}
+                <div className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
+                  <span className="font-bold text-[#047857]">
+                    HEEJOO: <span className="mds-numeric">{formatRupiah(cartHeejooSub)}</span>
+                  </span>
+                  <span className="font-bold text-[#92400E]">
+                    JEDA: <span className="mds-numeric">{formatRupiah(cartJedaSub)}</span>
+                  </span>
+                </div>
+
+                <div className="flex justify-between text-[#475569]">
+                  <span>Subtotal</span>
+                  <span className="mds-numeric font-bold">{formatRupiah(cartSubtotal)}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-[#475569]">
+                  <span>Diskon (%)</span>
+                  <div className="flex items-center gap-1 w-20">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={discountPercent}
+                      onChange={(e) => setDiscountPercent(Number(e.target.value) || 0)}
+                      className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg mds-numeric font-bold text-[#0F172A]"
+                    />
+                    <span className="font-bold">%</span>
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
+                  <span className="font-extrabold text-sm text-[#0F172A]">Total Bayar</span>
+                  <span className="mds-numeric text-lg font-extrabold text-[#047857]">
+                    {formatRupiah(cartTotal)}
+                  </span>
+                </div>
+
+                {/* Metode Pembayaran */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PAYMENT_METHODS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setPaymentMethod(m)}
+                      className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                        paymentMethod === m
+                          ? 'bg-[#007D85] text-white border-[#007D85]'
+                          : 'bg-white text-[#475569] border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Uang Tunai + Quick Chips */}
+                {paymentMethod === 'Tunai' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#475569]">Uang Diterima</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={paidAmount || ''}
+                        onChange={(e) => setPaidAmount(Number(e.target.value) || 0)}
+                        placeholder="Nominal Rp"
+                        className="w-32 text-right px-2.5 py-1.5 border border-slate-300 rounded-xl mds-numeric font-bold text-[#0F172A]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-4 gap-1 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setPaidAmount(cartTotal)}
+                        className="py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[#047857] hover:bg-emerald-100 cursor-pointer"
+                      >
+                        Pas
+                      </button>
+                      {[20000, 50000, 100000].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setPaidAmount(val)}
+                          className="py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#334155] mds-numeric cursor-pointer"
+                        >
+                          {val / 1000}k
+                        </button>
+                      ))}
+                    </div>
+                    {paidAmount > 0 && (
+                      <div className="flex justify-between p-2 rounded-xl bg-emerald-50 border border-emerald-200 font-bold">
+                        <span className="text-[#475569]">Kembalian</span>
+                        <span className="mds-numeric text-[#047857]">
+                          {formatRupiah(changeAmount)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={checkingOut}
+                  onClick={handleCheckout}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:opacity-95 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{checkingOut ? 'Memproses...' : `Bayar ${formatRupiah(cartTotal)}`}</span>
+                </button>
+              </div>
+            )}
           </div>
+          </div>
+
+          {/* Floating Cart Bar khusus Mobile & Tablet (< xl) */}
+          {cart.length > 0 && !mobileCartOpen && (
+            <div className="xl:hidden fixed bottom-[68px] lg:bottom-4 inset-x-3 sm:inset-x-6 z-30 no-print">
+              <button
+                type="button"
+                onClick={() => setMobileCartOpen(true)}
+                className="w-full max-w-xl mx-auto flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] text-white shadow-xl shadow-emerald-900/25 active:scale-[0.99] transition cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <ShoppingBag className="w-4 h-4" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="text-xs font-extrabold leading-tight">
+                      {cart.reduce((s, i) => s + i.qty, 0)} porsi di keranjang
+                    </div>
+                    <div className="mds-numeric text-sm font-extrabold text-emerald-100 leading-tight mt-0.5">
+                      {formatRupiah(cartTotal)}
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3.5 py-2 rounded-xl bg-white text-[#047857] text-xs font-extrabold shrink-0">
+                  Bayar →
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Product Modal */}
-      <Modal
-        open={productModal}
-        title={editingId ? 'Edit Produk' : 'Tambah Produk'}
-        onClose={() => setProductModal(false)}
-      >
-        <form onSubmit={saveProduct} className="grid grid-cols-2 gap-3">
-          <div className="col-span-2">
-            <Field label="Brand / Unit Usaha">
-              <div className="grid grid-cols-2 gap-2">
-                {PRODUCT_BRANDS.map((b) => (
+      {/* ========================================================= */}
+      {/* TAB 3: KELOLA MENU & HPP (3 SUB-TAB SEPERTI LE MANIS) */}
+      {/* ========================================================= */}
+      {mainTab === 'menu' && (
+        <div className="space-y-4">
+          {/* Sub-Tab Selector */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {(
+              [
+                { key: 'daftar', label: 'Daftar Menu & HPP', icon: UtensilsCrossed },
+                { key: 'bahan', label: 'Master Bahan Baku', icon: Package },
+                { key: 'simulasi', label: 'Simulator HPP & Harga Jual', icon: Calculator },
+              ] as const
+            ).map((st) => {
+              const Icon = st.icon
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  onClick={() => setMenuSubTab(st.key)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    menuSubTab === st.key
+                      ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                      : 'bg-white text-[#475569] border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{st.label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {menuSubTab === 'daftar' && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={menuSearch}
+                      onChange={(e) => setMenuSearch(e.target.value)}
+                      placeholder="Cari menu HEEJOO / JEDA..."
+                      className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#00A3AD]"
+                    />
+                  </div>
+                  <select
+                    value={menuBrandFilter}
+                    onChange={(e) => setMenuBrandFilter(e.target.value as BrandFilter)}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-[#0F172A]"
+                  >
+                    <option value="ALL">Semua Brand</option>
+                    <option value="HEEJOO">Khusus HEEJOO</option>
+                    <option value="JEDA">Khusus JEDA</option>
+                  </select>
+                  <select
+                    value={menuCatFilter}
+                    onChange={(e) => setMenuCatFilter(e.target.value)}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-[#475569]"
+                  >
+                    {categories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null)
+                    setShowMenuModal(true)
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah Menu &amp; HPP</span>
+                </button>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[#475569] uppercase text-[11px] border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-3 font-bold">Menu &amp; SKU</th>
+                        <th className="px-4 py-3 font-bold">Brand</th>
+                        <th className="px-4 py-3 font-bold">HPP / Modal</th>
+                        <th className="px-4 py-3 font-bold">Harga Jual</th>
+                        <th className="px-4 py-3 font-bold">Laba &amp; Margin</th>
+                        <th className="px-4 py-3 font-bold">Stok</th>
+                        <th className="px-4 py-3 text-right font-bold">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredMenuProducts.map((p) => {
+                        const b = inferProductBrand(p)
+                        const m = hitungMarginAktual(p.sellPrice, p.buyPrice)
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3">
+                              <div className="font-bold text-[#0F172A]">{p.name}</div>
+                              <div className="mds-numeric text-[10px] text-[#64748B]">
+                                {p.sku} • {p.category}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getBrandBadgeStyle(
+                                  b
+                                )}`}
+                              >
+                                {b}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 mds-numeric font-semibold text-[#475569]">
+                              {formatRupiah(p.buyPrice)}
+                            </td>
+                            <td className="px-4 py-3 mds-numeric font-extrabold text-[#007D85]">
+                              {formatRupiah(p.sellPrice)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="mds-numeric font-extrabold text-[#047857]">
+                                +{formatRupiah(m.labaRp)}
+                              </div>
+                              <div className="mds-numeric text-[10px] text-[#64748B]">
+                                Margin {m.marginPersen}%
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 mds-numeric font-bold text-[#0F172A]">
+                              {p.stock} {p.unit}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingRecipeProduct(p)}
+                                  className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] cursor-pointer"
+                                  title="Lihat Rincian Resep & HPP"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingProduct(p)
+                                    setShowMenuModal(true)
+                                  }}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#475569] cursor-pointer"
+                                  title="Edit Menu & HPP"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (confirm(`Hapus menu "${p.name}"?`)) {
+                                      void deleteProduct(p.id)
+                                    }
+                                  }}
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                                  title="Hapus Menu"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {menuSubTab === 'bahan' && (
+            <MasterBahanTab
+              ingredients={masterIngredients}
+              onAddIngredient={(item) => setMasterIngredients((prev) => [item, ...prev])}
+              onUpdateIngredient={(id, data) =>
+                setMasterIngredients((prev) =>
+                  prev.map((m) => (m.id === id ? { ...m, ...data } : m))
+                )
+              }
+              onDeleteIngredient={(id) =>
+                setMasterIngredients((prev) => prev.filter((m) => m.id !== id))
+              }
+            />
+          )}
+
+          {menuSubTab === 'simulasi' && (
+            <SimulasiHppTab
+              masterIngredients={masterIngredients}
+              onSaveAsProduct={async (prod) => {
+                await addProduct(prod)
+                setMenuSubTab('daftar')
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* TAB 4: LAPORAN & RIWAYAT (TERPISAH HEEJOO vs JEDA) */}
+      {/* ========================================================= */}
+      {mainTab === 'reports' && (
+        <div className="space-y-5">
+          {/* Filter Bar Periode & Brand */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                {(
+                  [
+                    { key: 'hari_ini', label: 'Hari Ini' },
+                    { key: '7_hari', label: '7 Hari' },
+                    { key: 'bulan_ini', label: 'Bulan Ini' },
+                    { key: 'semua', label: 'Semua' },
+                  ] as const
+                ).map((p) => (
                   <button
+                    key={p.key}
                     type="button"
-                    key={b}
-                    onClick={() => {
-                      setForm((prev) => ({
-                        ...prev,
-                        brand: b,
-                        sku: editingId ? prev.sku : suggestSku(b),
-                      }))
-                    }}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      form.brand === b
-                        ? BRAND_META[b].pillActiveCls
-                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    onClick={() => setReportPeriod(p.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      reportPeriod === p.key
+                        ? 'bg-[#0F172A] text-white'
+                        : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
-                    {BRAND_META[b].label} • {BRAND_META[b].shortDesc}
+                    {p.label}
                   </button>
                 ))}
               </div>
-            </Field>
-          </div>
-          <Field label="SKU">
-            <input required value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} className={inputCls} />
-          </Field>
-          <Field label="Kategori">
-            <input
-              required
-              list="pos-categories"
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className={inputCls}
-            />
-            <datalist id="pos-categories">
-              {allCategories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </Field>
-          <div className="col-span-2">
-            <Field label="Nama Produk">
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} />
-            </Field>
-          </div>
-          <Field label="Harga Beli">
-            <input type="number" min={0} value={form.buyPrice} onChange={(e) => setForm({ ...form, buyPrice: Number(e.target.value) })} className={inputCls} />
-          </Field>
-          <Field label="Harga Jual">
-            <input type="number" min={0} required value={form.sellPrice} onChange={(e) => setForm({ ...form, sellPrice: Number(e.target.value) })} className={inputCls} />
-          </Field>
-          <Field label="Stok">
-            <input type="number" min={0} value={form.stock} onChange={(e) => setForm({ ...form, stock: Number(e.target.value) })} className={inputCls} />
-          </Field>
-          <Field label="Stok Minimum">
-            <input type="number" min={0} value={form.minStock} onChange={(e) => setForm({ ...form, minStock: Number(e.target.value) })} className={inputCls} />
-          </Field>
-          <Field label="Satuan">
-            <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} />
-          </Field>
-          <label className="flex items-center gap-2 text-xs font-medium mt-6">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
-            Tampilkan di kasir
-          </label>
-          <div className="col-span-2 flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setProductModal(false)} className={btnSecondary}>
-              Batal
-            </button>
-            <button type="submit" className={btnPrimary}>
-              Simpan
-            </button>
-          </div>
-        </form>
-      </Modal>
 
-      {/* Receipt */}
-      {receipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-900/50 no-print" onClick={() => setReceipt(null)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xs p-5 receipt-print">
-            <div className="text-center mb-3">
-              <div className="font-extrabold text-sm">{db.settings.businessName}</div>
-              <div className="text-[10px] text-slate-500">{db.settings.businessAddress}</div>
-              <div className="text-[10px] text-slate-500">{db.settings.businessPhone}</div>
+              {/* Filter Laporan Terpisah: Gabungan | HEEJOO | JEDA */}
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                {(
+                  [
+                    { key: 'ALL', label: 'Gabungan' },
+                    { key: 'HEEJOO', label: 'Khusus HEEJOO' },
+                    { key: 'JEDA', label: 'Khusus JEDA' },
+                  ] as const
+                ).map((b) => (
+                  <button
+                    key={b.key}
+                    type="button"
+                    onClick={() => setReportBrandFilter(b.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                      reportBrandFilter === b.key
+                        ? b.key === 'HEEJOO'
+                          ? 'bg-[#059669] text-white'
+                          : b.key === 'JEDA'
+                          ? 'bg-[#D97706] text-white'
+                          : 'bg-[#007D85] text-white'
+                        : 'text-[#475569] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="border-t border-dashed border-slate-300 py-2 text-[10px] text-slate-600 space-y-0.5">
-              <div className="flex justify-between"><span>No</span><span>{receipt.invoiceNo}</span></div>
-              <div className="flex justify-between"><span>Waktu</span><span>{formatDateTime(receipt.date)}</span></div>
-              <div className="flex justify-between"><span>Kasir</span><span>{receipt.cashierName}</span></div>
-              <div className="flex justify-between"><span>Pelanggan</span><span>{receipt.customerName}</span></div>
-            </div>
-            <div className="border-t border-dashed border-slate-300 py-2 space-y-2">
-              {receiptGroupedItems.map((group) => (
-                <div key={group.brand} className="space-y-1">
-                  <div className="text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
-                    — {group.brand} ({BRAND_META[group.brand].shortDesc}) —
+
+            <button
+              type="button"
+              onClick={handleExportReportCsv}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              <span>
+                Export CSV ({reportBrandFilter === 'ALL' ? 'Semua' : reportBrandFilter})
+              </span>
+            </button>
+          </div>
+
+          {/* Kartu Pelaporan Terpisah HEEJOO vs JEDA */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#059669] text-white">
+                  LAPORAN BRAND HEEJOO
+                </span>
+                <span className="mds-numeric text-xs font-extrabold text-[#047857]">
+                  Kontribusi {heejooShareReport}%
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-[#475569]">Omzet</div>
+                  <div className="mds-numeric text-base font-extrabold text-[#0F172A]">
+                    {formatRupiah(reportHeejoo.omset)}
                   </div>
-                  {group.items.map((i) => (
-                    <div key={i.productId} className="text-[11px]">
-                      <div className="font-semibold">{i.name}</div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>
-                          {i.qty} x {formatRupiah(i.price)}
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-[#475569]">Total HPP</div>
+                  <div className="mds-numeric text-base font-bold text-[#475569]">
+                    {formatRupiah(reportHeejoo.hpp)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-[#047857]">Laba Kotor</div>
+                  <div className="mds-numeric text-base font-extrabold text-[#047857]">
+                    {formatRupiah(reportHeejoo.laba)}
+                  </div>
+                </div>
+              </div>
+              <div className="text-[11px] text-[#047857] font-semibold">
+                {reportHeejoo.qty} porsi terjual dalam {reportHeejoo.trxCount} transaksi
+              </div>
+            </div>
+
+            <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#D97706] text-white">
+                  LAPORAN BRAND JEDA
+                </span>
+                <span className="mds-numeric text-xs font-extrabold text-[#92400E]">
+                  Kontribusi {jedaShareReport}%
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-[#475569]">Omzet</div>
+                  <div className="mds-numeric text-base font-extrabold text-[#0F172A]">
+                    {formatRupiah(reportJeda.omset)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-[#475569]">Total HPP</div>
+                  <div className="mds-numeric text-base font-bold text-[#475569]">
+                    {formatRupiah(reportJeda.hpp)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-[#92400E]">Laba Kotor</div>
+                  <div className="mds-numeric text-base font-extrabold text-[#92400E]">
+                    {formatRupiah(reportJeda.laba)}
+                  </div>
+                </div>
+              </div>
+              <div className="text-[11px] text-[#92400E] font-semibold">
+                {reportJeda.qty} porsi terjual dalam {reportJeda.trxCount} transaksi
+              </div>
+            </div>
+          </div>
+
+          {/* Top 5 Menu Terlaris & Riwayat Transaksi */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
+              <h4 className="text-sm font-extrabold text-[#0F172A]">
+                Top 5 Terlaris ({reportBrandFilter === 'ALL' ? 'Semua' : reportBrandFilter})
+              </h4>
+              {bestSellers.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">Belum ada data penjualan.</p>
+              ) : (
+                <div className="space-y-2">
+                  {bestSellers.map((item, idx) => (
+                    <div
+                      key={item.name}
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="mds-numeric w-6 h-6 rounded-lg bg-[#0F172A] text-white font-bold flex items-center justify-center shrink-0">
+                          {idx + 1}
                         </span>
-                        <span>{formatRupiah(i.subtotal)}</span>
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0F172A] truncate">{item.name}</div>
+                          <span
+                            className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-extrabold border ${getBrandBadgeStyle(
+                              item.brand
+                            )}`}
+                          >
+                            {item.brand}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="mds-numeric font-extrabold text-[#047857]">
+                          {item.qty} pcs
+                        </div>
+                        <div className="mds-numeric text-[10px] text-[#64748B]">
+                          {formatRupiah(item.omset)}
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
-              ))}
-            </div>
-            <div className="border-t border-dashed border-slate-300 pt-2 text-[11px] space-y-0.5">
-              <div className="flex justify-between"><span>Subtotal</span><span>{formatRupiah(receipt.subtotal)}</span></div>
-              {receipt.discount > 0 && (
-                <div className="flex justify-between"><span>Diskon</span><span>-{formatRupiah(receipt.discount)}</span></div>
               )}
-              {receipt.tax > 0 && (
-                <div className="flex justify-between"><span>Pajak</span><span>{formatRupiah(receipt.tax)}</span></div>
-              )}
-              <div className="flex justify-between font-extrabold text-sm"><span>TOTAL</span><span>{formatRupiah(receipt.total)}</span></div>
-              <div className="flex justify-between"><span>{receipt.paymentMethod}</span><span>{formatRupiah(receipt.paidAmount)}</span></div>
-              <div className="flex justify-between"><span>Kembali</span><span>{formatRupiah(receipt.changeAmount)}</span></div>
             </div>
-            <div className="text-center text-[10px] text-slate-500 mt-3">Terima kasih atas kunjungan Anda!</div>
-            <div className="flex gap-2 mt-4 no-print">
-              <button onClick={() => window.print()} className={`${btnPrimary} flex-1`}>
-                <Printer className="w-4 h-4" /> Cetak
+
+            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <h4 className="text-sm font-extrabold text-[#0F172A]">
+                  Riwayat Transaksi ({visibleReportTransactions.length})
+                </h4>
+                <span className="mds-numeric text-xs font-extrabold text-[#047857]">
+                  Total: {formatRupiah(activeReportSummary.omset)}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[#475569] uppercase text-[10px] border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-2.5">Nota &amp; Waktu</th>
+                      <th className="px-4 py-2.5">Brand</th>
+                      <th className="px-4 py-2.5">Metode</th>
+                      <th className="px-4 py-2.5 text-right">Total</th>
+                      <th className="px-4 py-2.5 text-right">Struk</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {visibleReportTransactions.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="text-center py-8 text-slate-400">
+                          Belum ada transaksi pada periode &amp; brand ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleReportTransactions.map((tx) => {
+                        const brandsInTx = Array.from(
+                          new Set(tx.items.map((it) => inferProductBrand(it)))
+                        )
+                        return (
+                          <tr key={tx.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-2.5">
+                              <div className="mds-numeric font-bold text-[#0F172A]">
+                                {tx.invoiceNo}
+                              </div>
+                              <div className="text-[10px] text-[#64748B]">
+                                {formatDateTime(tx.date)} • {tx.customerName}
+                              </div>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {brandsInTx.map((b) => (
+                                  <span
+                                    key={b}
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${getBrandBadgeStyle(
+                                      b
+                                    )}`}
+                                  >
+                                    {b}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="px-4 py-2.5 text-[#475569] font-semibold">
+                              {tx.paymentMethod}
+                            </td>
+                            <td className="px-4 py-2.5 text-right mds-numeric font-extrabold text-[#047857]">
+                              {formatRupiah(tx.total)}
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setReceipt(tx)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[#0F172A] hover:text-[#047857] font-bold text-[11px] cursor-pointer"
+                              >
+                                <Receipt className="w-3 h-3" />
+                                <span>Nota</span>
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL STRUK PEMBAYARAN + CETAK + SALIN WHATSAPP */}
+      {/* ========================================================= */}
+      {receipt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+          <div className="bg-white text-slate-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl relative text-xs receipt-print">
+            <button
+              type="button"
+              onClick={() => setReceipt(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 no-print cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="text-center space-y-1 mds-numeric">
+              <h3 className="text-base font-extrabold uppercase tracking-tight px-6">
+                HEEJOO JEDA — {db.settings.businessName}
+              </h3>
+              <p className="text-[10px] text-slate-500">
+                {db.settings.businessAddress} • {db.settings.businessPhone}
+              </p>
+              <div className="border-b border-dashed border-slate-300 my-2" />
+
+              <div className="text-left text-[11px] text-slate-700 space-y-0.5">
+                <div className="flex justify-between">
+                  <span>No. Nota:</span>
+                  <span className="font-bold">{receipt.invoiceNo}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Waktu:</span>
+                  <span>{formatDateTime(receipt.date)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tipe / Meja:</span>
+                  <span>
+                    {receipt.orderType || 'Dine In'}{' '}
+                    {receipt.tableNumber && receipt.tableNumber !== '-'
+                      ? `(Meja ${receipt.tableNumber})`
+                      : ''}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Pelanggan:</span>
+                  <span>{receipt.customerName}</span>
+                </div>
+              </div>
+
+              <div className="border-b border-dashed border-slate-300 my-2" />
+
+              <div className="space-y-1.5 text-left text-[11px]">
+                {receipt.items.map((item, idx) => (
+                  <div key={idx} className="flex justify-between gap-2">
+                    <div>
+                      <span className="font-bold block">
+                        [{inferProductBrand(item)}] {item.name}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        {item.qty} x {formatRupiah(item.price)}
+                        {item.note ? ` (${item.note})` : ''}
+                      </span>
+                    </div>
+                    <span className="font-bold shrink-0">{formatRupiah(item.subtotal)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-b border-dashed border-slate-300 my-2" />
+
+              <div className="space-y-0.5 text-left text-[11px]">
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span>{formatRupiah(receipt.subtotal)}</span>
+                </div>
+                {receipt.discount > 0 && (
+                  <div className="flex justify-between text-rose-600">
+                    <span>Diskon:</span>
+                    <span>-{formatRupiah(receipt.discount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-200">
+                  <span>TOTAL:</span>
+                  <span>{formatRupiah(receipt.total)}</span>
+                </div>
+                <div className="flex justify-between pt-1">
+                  <span>Metode Bayar:</span>
+                  <span>{receipt.paymentMethod}</span>
+                </div>
+                {receipt.paymentMethod === 'Tunai' && (
+                  <>
+                    <div className="flex justify-between">
+                      <span>Tunai:</span>
+                      <span>{formatRupiah(receipt.paidAmount)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold">
+                      <span>Kembalian:</span>
+                      <span>{formatRupiah(receipt.changeAmount)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="border-b border-dashed border-slate-300 my-3" />
+              <p className="text-[10px] text-slate-500">
+                Terima kasih telah berkunjung ke HEEJOO JEDA!
+              </p>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-2 no-print">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="py-2.5 px-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cetak Struk</span>
               </button>
-              <button onClick={() => setReceipt(null)} className={`${btnSecondary} flex-1`}>
-                Tutup
+              <button
+                type="button"
+                onClick={() => copyWhatsAppReceipt(receipt)}
+                className="py-2.5 px-3 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Salin WA</span>
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modals Menu & Resep */}
+      {showMenuModal && (
+        <MenuHppModal
+          editingProduct={editingProduct}
+          masterIngredients={masterIngredients}
+          onClose={() => setShowMenuModal(false)}
+          onSave={async (data) => {
+            if (editingProduct) {
+              await updateProduct(editingProduct.id, data)
+            } else {
+              await addProduct(data)
+            }
+          }}
+        />
+      )}
+
+      {viewingRecipeProduct && (
+        <ResepDetailModal
+          product={viewingRecipeProduct}
+          onClose={() => setViewingRecipeProduct(null)}
+          onEdit={(prod) => {
+            setViewingRecipeProduct(null)
+            setEditingProduct(prod)
+            setShowMenuModal(true)
+          }}
+        />
       )}
     </div>
   )
