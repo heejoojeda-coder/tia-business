@@ -14,6 +14,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+migrasi-*.json
+apps-script/.clasp.json
 
 # Editor directories and files
 .vscode/*
