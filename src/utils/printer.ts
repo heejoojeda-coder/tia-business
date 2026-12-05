@@ -1,7 +1,55 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { DEFAULT_PRINTER_SETTINGS, DEFAULT_RECEIPT_SETTINGS } from '../data/seedData'
 import { PortalSettings, PosTransaction, PrinterSettings, ReceiptSettings } from '../types'
 import { inferProductBrand } from './fnbHpp'
 import { formatDateTime, formatRupiah } from './format'
+
+export interface PairedBluetoothDevice {
+  name: string
+  address: string
+}
+
+interface NativeBtPlugin {
+  listPairedDevices: () => Promise<{ devices: PairedBluetoothDevice[] }>
+  connect: (opts: { address: string }) => Promise<{ connected: boolean; name: string; address: string }>
+  printBase64: (opts: { data: string; address?: string }) => Promise<{ ok: boolean; name: string }>
+  getStatus: () => Promise<{ connected: boolean; name: string | null; address: string | null }>
+  disconnect: () => Promise<{ disconnected: boolean }>
+}
+
+const BluetoothClassicPrinter = registerPlugin<NativeBtPlugin>('BluetoothClassicPrinter')
+
+export function isNativeAndroidApp(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+  } catch {
+    return false
+  }
+}
+
+let nativeConnectedName: string | null = null
+let nativeConnectedAddress: string | null = null
+
+export async function listNativeBluetoothPrinters(): Promise<PairedBluetoothDevice[]> {
+  if (!isNativeAndroidApp()) return []
+  const res = await BluetoothClassicPrinter.listPairedDevices()
+  return res.devices || []
+}
+
+export async function connectNativeBluetoothPrinter(address: string): Promise<{ name: string; address: string }> {
+  const res = await BluetoothClassicPrinter.connect({ address })
+  nativeConnectedName = res.name || 'Printer Thermal'
+  nativeConnectedAddress = res.address || address
+  return { name: nativeConnectedName, address: nativeConnectedAddress }
+}
+
+export async function disconnectNativeBluetoothPrinter(): Promise<void> {
+  if (isNativeAndroidApp()) {
+    await BluetoothClassicPrinter.disconnect().catch(() => {})
+  }
+  nativeConnectedName = null
+  nativeConnectedAddress = null
+}
 
 // Web Bluetooth thermal printer state (persists while tab is open)
 interface BtCharacteristicLike {
@@ -76,6 +124,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 }
 
 export function getConnectedBluetoothPrinterName(): string | null {
+  if (isNativeAndroidApp() && nativeConnectedName) {
+    return nativeConnectedName
+  }
   if (btDevice?.gatt?.connected && btCharacteristic) {
     return btDevice.name || 'Printer Bluetooth'
   }
@@ -171,6 +222,9 @@ export async function connectBluetoothPrinter(): Promise<string> {
 }
 
 export function disconnectBluetoothPrinter() {
+  if (isNativeAndroidApp()) {
+    disconnectNativeBluetoothPrinter()
+  }
   if (btDevice?.gatt?.connected) {
     btDevice.gatt.disconnect()
   }
@@ -515,9 +569,22 @@ export async function printReceipt(tx: PosTransaction, settings: PortalSettings)
   }
 
   if (p.connectionType === 'bluetooth') {
-    const bytes = buildEscPosBytes(tx, settings)
+    const single = buildEscPosBytes(tx, settings)
+    if (isNativeAndroidApp()) {
+      const combined = new Uint8Array(single.length * copies)
+      for (let i = 0; i < copies; i++) {
+        combined.set(single, i * single.length)
+      }
+      const targetAddress = p.printerAddress || nativeConnectedAddress || undefined
+      const res = await BluetoothClassicPrinter.printBase64({
+        data: uint8ToBase64(combined),
+        address: targetAddress,
+      })
+      if (res?.name) nativeConnectedName = res.name
+      return
+    }
     for (let i = 0; i < copies; i++) {
-      await sendBluetoothBytes(bytes)
+      await sendBluetoothBytes(single)
     }
     return
   }

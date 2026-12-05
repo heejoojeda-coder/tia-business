@@ -33,10 +33,14 @@ import { PortalUser, PrinterSettings, ReceiptSettings, RolePermissions, UserRole
 import { formatDateTime, formatRupiah } from '../utils/format'
 import {
   connectBluetoothPrinter,
+  connectNativeBluetoothPrinter,
   createSampleReceipt,
   disconnectBluetoothPrinter,
   getConnectedBluetoothPrinterName,
+  isNativeAndroidApp,
   isWebBluetoothSupported,
+  listNativeBluetoothPrinters,
+  PairedBluetoothDevice,
   printReceipt,
 } from '../utils/printer'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard } from '../components/ui'
@@ -116,6 +120,9 @@ export const SettingsPage: React.FC = () => {
   )
   const [btConnecting, setBtConnecting] = useState(false)
   const [testingPrint, setTestingPrint] = useState(false)
+  const [nativeDevices, setNativeDevices] = useState<PairedBluetoothDevice[]>([])
+  const [loadingNativeDevices, setLoadingNativeDevices] = useState(false)
+  const nativeAndroid = isNativeAndroidApp()
 
   // User Management state
   const [userSearch, setUserSearch] = useState('')
@@ -361,6 +368,50 @@ export const SettingsPage: React.FC = () => {
         err instanceof Error ? err.message : 'Gagal menyimpan pengaturan printer.',
         'error'
       )
+    }
+  }
+
+  const handleLoadNativePrinters = async () => {
+    setLoadingNativeDevices(true)
+    try {
+      const devices = await listNativeBluetoothPrinters()
+      setNativeDevices(devices)
+      if (devices.length === 0) {
+        flashNotice(
+          'Belum ada perangkat Bluetooth terpasang. Pair printer WOYA di Pengaturan Bluetooth HP Anda terlebih dahulu.',
+          'error'
+        )
+      }
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Gagal membaca daftar Bluetooth.', 'error')
+    } finally {
+      setLoadingNativeDevices(false)
+    }
+  }
+
+  const handleConnectNativePrinter = async (dev: PairedBluetoothDevice) => {
+    setBtConnecting(true)
+    try {
+      const res = await connectNativeBluetoothPrinter(dev.address)
+      setBtConnectedName(res.name)
+      const next: PrinterSettings = {
+        ...printerForm,
+        connectionType: 'bluetooth',
+        printerName: res.name,
+        printerAddress: res.address,
+      }
+      setPrinterForm(next)
+      try {
+        localStorage.setItem('yulitiani_hub_printer_v1', JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      await updateSettings({ printerSettings: next })
+      flashNotice(`Printer Bluetooth "${res.name}" berhasil terhubung!`)
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Gagal menghubungkan printer.', 'error')
+    } finally {
+      setBtConnecting(false)
     }
   }
 
@@ -1146,11 +1197,24 @@ export const SettingsPage: React.FC = () => {
                 >
                   <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
                     <Bluetooth className="w-4 h-4 text-sky-600 shrink-0" />
-                    <span>Web Bluetooth (BLE)</span>
+                    <span>
+                      {nativeAndroid
+                        ? 'Bluetooth Classic Native (Langsung WOYA)'
+                        : 'Web Bluetooth (BLE)'}
+                    </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Khusus printer thermal yang mendukung <strong>BLE (Dual-Mode)</strong> via Chrome
-                    Android / Windows (tidak didukung Safari iPhone).
+                    {nativeAndroid ? (
+                      <>
+                        <strong>Mode APK Native.</strong> Konek langsung ke printer Bluetooth Classic
+                        (WOYA 58mm, RPP02N, Eppos, Xprinter) tanpa RawBT.
+                      </>
+                    ) : (
+                      <>
+                        Khusus printer thermal yang mendukung <strong>BLE (Dual-Mode)</strong> via
+                        Chrome Android / Windows (tidak didukung Safari iPhone).
+                      </>
+                    )}
                   </p>
                 </button>
 
@@ -1198,13 +1262,13 @@ export const SettingsPage: React.FC = () => {
               </div>
             )}
 
-            {/* Panel Koneksi Bluetooth BLE */}
+            {/* Panel Koneksi Bluetooth (Native Android Classic / Web BLE) */}
             {printerForm.connectionType === 'bluetooth' && (
               <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-sky-950">
-                      Status Printer Bluetooth BLE:{' '}
+                      Status Printer Bluetooth{nativeAndroid ? ' Classic Native' : ' BLE'}:{' '}
                       {btConnectedName ? (
                         <span className="text-emerald-700">Terhubung ({btConnectedName})</span>
                       ) : (
@@ -1214,21 +1278,37 @@ export const SettingsPage: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[11px] text-sky-900/80 mt-0.5">
-                      {isWebBluetoothSupported()
-                        ? 'Pastikan Bluetooth & Lokasi (GPS) HP aktif. Jika printer tidak muncul saat scan, berarti printer bertipe Bluetooth Classic — gunakan mode RawBT Android.'
+                      {nativeAndroid
+                        ? 'Pastikan printer WOYA sudah di-pair di Pengaturan Bluetooth HP, lalu pilih dari daftar di bawah.'
+                        : isWebBluetoothSupported()
+                        ? 'Pastikan Bluetooth & Lokasi (GPS) HP aktif. Jika printer tidak muncul saat scan, berarti printer bertipe Bluetooth Classic — gunakan mode RawBT Android atau versi APK.'
                         : 'Browser ini tidak mendukung Web Bluetooth (Safari/Chrome iPhone memblokir Web Bluetooth). Gunakan mode Dialog Print Browser atau RawBT di Android.'}
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={btConnecting || !isWebBluetoothSupported()}
-                      onClick={handleConnectBluetooth}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      <Bluetooth className="w-3.5 h-3.5" />
-                      <span>{btConnecting ? 'Mencari...' : 'Hubungkan Printer'}</span>
-                    </button>
+                    {nativeAndroid ? (
+                      <button
+                        type="button"
+                        disabled={loadingNativeDevices || btConnecting}
+                        onClick={handleLoadNativePrinters}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Bluetooth className="w-3.5 h-3.5" />
+                        <span>
+                          {loadingNativeDevices ? 'Memuat...' : 'Pilih Printer Terpasang'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={btConnecting || !isWebBluetoothSupported()}
+                        onClick={handleConnectBluetooth}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Bluetooth className="w-3.5 h-3.5" />
+                        <span>{btConnecting ? 'Mencari...' : 'Hubungkan Printer'}</span>
+                      </button>
+                    )}
                     {btConnectedName && (
                       <button
                         type="button"
@@ -1240,6 +1320,42 @@ export const SettingsPage: React.FC = () => {
                     )}
                   </div>
                 </div>
+
+                {nativeAndroid && nativeDevices.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-sky-200">
+                    <div className="text-[11px] font-bold text-sky-950">
+                      Perangkat Bluetooth Terpasang di HP ({nativeDevices.length}):
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {nativeDevices.map((dev) => {
+                        const isSelected = printerForm.printerAddress === dev.address
+                        return (
+                          <button
+                            key={dev.address}
+                            type="button"
+                            disabled={btConnecting}
+                            onClick={() => handleConnectNativePrinter(dev)}
+                            className={`text-left p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer transition ${
+                              isSelected
+                                ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                                : 'bg-white border-sky-200 hover:bg-sky-50 text-slate-800'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold truncate">{dev.name}</div>
+                              <div className="text-[10px] text-slate-500 font-mono">
+                                {dev.address}
+                              </div>
+                            </div>
+                            <span className="px-2 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-bold shrink-0">
+                              {btConnecting ? '...' : 'Hubungkan'}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

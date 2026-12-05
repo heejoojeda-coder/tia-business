@@ -268,6 +268,7 @@ export interface PrinterSettings {
   autoPrint: boolean
   copies: number
   printerName: string
+  printerAddress?: string
 }
 
 export interface PortalSettings {
