@@ -36,7 +36,9 @@ const SCHEMA = {
   ],
   budgets: ['id', 'category', 'monthlyLimit'],
   employees: [
-    'id', 'nip', 'name', 'email', 'phone', 'department', 'position', 'joinDate', 'baseSalary', 'allowance', 'status',
+    'id', 'nip', 'nik', 'name', 'birthPlace', 'birthDate', 'gender', 'address', 'religion',
+    'maritalStatus', 'email', 'linkedUserId', 'phone', 'department', 'position', 'joinDate',
+    'baseSalary', 'allowance', 'status',
   ],
   attendance: ['id', 'employeeId', 'date', 'checkIn', 'checkOut', 'status', 'notes'],
   payrolls: [

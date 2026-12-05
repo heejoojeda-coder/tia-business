@@ -142,8 +142,16 @@ export type EmployeeStatus = 'Aktif' | 'Cuti' | 'Nonaktif'
 export interface Employee {
   id: string
   nip: string
+  nik?: string
   name: string
+  birthPlace?: string
+  birthDate?: string // YYYY-MM-DD
+  gender?: string
+  address?: string
+  religion?: string
+  maritalStatus?: string
   email: string
+  linkedUserId?: string // Email / User ID akun login portal
   phone: string
   department: string
   position: string
