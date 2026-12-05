@@ -19,16 +19,17 @@ const OWNER_EMAIL = 'heejoojeda@gmail.com';
 const GOOGLE_CLIENT_ID = '765910205001-jcg2trtcv6ghhnf63bi5i4dgc17d92b4.apps.googleusercontent.com';
 // ===============================================================
 
+// ATURAN: Jika menambah kolom baru di masa depan, WAJIB tambahkan di paling belakang agar tidak menggeser data lama.
 const SCHEMA = {
   users: ['id', 'name', 'email', 'username', 'passwordHash', 'role', 'active', 'lastLogin'],
   products: [
-    'id', 'sku', 'name', 'brand', 'category', 'description', 'buyPrice', 'sellPrice', 'stock',
-    'minStock', 'unit', 'active', 'recipeIngredients', 'overheadCost', 'targetMargin',
+    'id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active',
+    'brand', 'description', 'recipeIngredients', 'overheadCost', 'targetMargin',
   ],
   posTransactions: [
-    'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'orderType', 'tableNumber', 'items',
-    'subtotal', 'discount', 'discountPercent', 'tax', 'total', 'totalCost', 'grossProfit',
-    'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
+    'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
+    'tax', 'total', 'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
+    'orderType', 'tableNumber', 'discountPercent', 'totalCost', 'grossProfit',
   ],
   financeAccounts: ['id', 'name', 'type', 'accountNumber', 'initialBalance'],
   financeTransactions: [
@@ -633,9 +634,12 @@ function sheet_(coll) {
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
     sh.setFrozenRows(1);
   } else {
-    // Pastikan header kolom selalu sinkron dengan SCHEMA terbaru
     const existingCols = sh.getLastColumn();
-    if (existingCols < cols.length) {
+    const curHeader = existingCols > 0 ? sh.getRange(1, 1, 1, Math.min(existingCols, cols.length)).getValues()[0] : [];
+    const headerMismatch =
+      existingCols < cols.length ||
+      cols.some(function (c, i) { return curHeader[i] !== c; });
+    if (headerMismatch) {
       sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
     }
   }
