@@ -145,6 +145,14 @@ export function normalizeWhatsAppPhone(phone?: string): string {
   return digits
 }
 
+const SHIFT_CLOSING_QUOTES = [
+  'Kerja keras hari ini adalah langkah kecil menuju hasil besar esok hari. Selamat beristirahat!',
+  'Setiap senyum dan pelayanan tulus hari ini membawa berkah untuk kita semua. Selamat pulang!',
+  'Terima kasih atas dedikasi dan semangatnya hari ini. Istirahat yang cukup untuk hari esok yang lebih baik!',
+  'Hasil terbaik selalu lahir dari kerja tim yang solid dan penuh ketulusan. Sampai jumpa di shift berikutnya!',
+  'Satu hari hebat telah tuntas dengan baik. Tetap jaga kesehatan dan semangat!',
+]
+
 export function buildShiftWhatsAppText(params: {
   businessName: string
   employeeName: string
@@ -187,8 +195,14 @@ export function buildShiftWhatsAppText(params: {
     })
   }
 
+  const quoteIndex =
+    (dateISO.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) +
+      employeeName.length) %
+    SHIFT_CLOSING_QUOTES.length
+
   lines.push('--------------------------------')
-  lines.push('_Dikirim otomatis dari TIA BUSINESS HUB_')
+  lines.push('*Terima Kasih*')
+  lines.push(`_"${SHIFT_CLOSING_QUOTES[quoteIndex]}"_`)
   return lines.join('\n')
 }
 
