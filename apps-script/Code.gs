@@ -16,7 +16,7 @@
 
 // ========================= KONFIGURASI =========================
 const OWNER_EMAIL = 'heejoojeda@gmail.com';
-const GOOGLE_CLIENT_ID = 'TEMPEL_CLIENT_ID_ANDA.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = '765910205001-jcg2trtcv6ghhnf63bi5i4dgc17d92b4.apps.googleusercontent.com';
 // ===============================================================
 
 const SCHEMA = {
