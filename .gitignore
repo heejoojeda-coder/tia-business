@@ -29,3 +29,5 @@ dist-ssr
 # Local auto-commit script state
 .claude-users/
 .claude-stats/
+.vercel
+.env*
