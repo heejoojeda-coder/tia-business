@@ -121,7 +121,6 @@ export interface FinanceTransaction {
   id: string
   date: string // YYYY-MM-DD
   type: FinanceTxType
-  brand?: FinanceUnit
   category: string
   accountId: string
   amount: number

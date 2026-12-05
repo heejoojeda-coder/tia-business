@@ -27,7 +27,6 @@ import {
   UserRole,
 } from '../types'
 import { generateId, getTodayISO } from '../utils/format'
-import { computeBrandBreakdown, normalizeFinanceUnit, normalizeProductBrand } from '../utils/brands'
 
 const STORAGE_DB_KEY = 'yulitiani_hub_db_v1'
 const STORAGE_SESSION_KEY = 'yulitiani_hub_session_v1'
@@ -130,20 +129,6 @@ function loadConnectionConfig(): ConnectionConfig {
     // ignore
   }
   return { googleClientId: envClient, appsScriptUrl: envUrl }
-}
-
-function normalizeProducts(list: Product[]): Product[] {
-  return list.map((p) => ({
-    ...p,
-    brand: normalizeProductBrand(p.brand, p.category),
-  }))
-}
-
-function normalizeFinanceTransactions(list: FinanceTransaction[]): FinanceTransaction[] {
-  return list.map((t) => ({
-    ...t,
-    brand: normalizeFinanceUnit(t.brand),
-  }))
 }
 
 function loadLocalDb(): DatabaseState {
@@ -278,12 +263,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           version: 1,
           updatedAt: new Date().toISOString(),
           users: remoteDb.users ?? prev.users,
-          products: remoteDb.products ? normalizeProducts(remoteDb.products) : prev.products,
+          products: remoteDb.products ?? prev.products,
           posTransactions: remoteDb.posTransactions ?? prev.posTransactions,
           financeAccounts: remoteDb.financeAccounts ?? prev.financeAccounts,
-          financeTransactions: remoteDb.financeTransactions
-            ? normalizeFinanceTransactions(remoteDb.financeTransactions)
-            : prev.financeTransactions,
+          financeTransactions: remoteDb.financeTransactions ?? prev.financeTransactions,
           budgets: remoteDb.budgets ?? prev.budgets,
           employees: remoteDb.employees ?? prev.employees,
           attendance: remoteDb.attendance ?? prev.attendance,
@@ -639,16 +622,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const seq = String(db.posTransactions.length + 1).padStart(4, '0')
     const year = new Date().getFullYear()
-    const enrichedItems = tx.items.map((item) => {
-      const prod = db.products.find((p) => p.id === item.productId)
-      return {
-        ...item,
-        brand: item.brand || (prod ? normalizeProductBrand(prod.brand, prod.category) : 'HEEJOO'),
-      }
-    })
     const newTx: PosTransaction = {
       ...tx,
-      items: enrichedItems,
       id: generateId('pos'),
       invoiceNo: `INV-${year}-${seq}`,
       date: new Date().toISOString(),
@@ -664,29 +639,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       db.financeAccounts[0]?.id ||
       'acc-cash'
 
-    const brandParts = computeBrandBreakdown(
-      newTx.items,
-      newTx.discount,
-      newTx.tax,
-      newTx.total,
-      db.products
-    )
-
-    const financeEntries: FinanceTransaction[] = brandParts
-      .filter((part) => part.netTotal > 0)
-      .map((part) => ({
-        id: generateId('fin'),
-        date: getTodayISO(),
-        type: 'income',
-        brand: part.brand,
-        category: 'Penjualan POS',
-        accountId: targetAccountId,
-        amount: part.netTotal,
-        description: `Penjualan POS [${part.brand}] ${newTx.invoiceNo} (${newTx.customerName || 'Umum'})`,
-        reference: newTx.invoiceNo,
-        source: 'pos',
-        createdBy: newTx.cashierName,
-      }))
+    const financeEntry: FinanceTransaction = {
+      id: generateId('fin'),
+      date: getTodayISO(),
+      type: 'income',
+      category: 'Penjualan POS',
+      accountId: targetAccountId,
+      amount: newTx.total,
+      description: `Penjualan Kasir ${newTx.invoiceNo} (${newTx.customerName || 'Umum'})`,
+      reference: newTx.invoiceNo,
+      source: 'pos',
+      createdBy: newTx.cashierName,
+    }
 
     mutateLocal((prev) => ({
       ...prev,
@@ -696,7 +660,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...prod, stock: Math.max(0, prod.stock - bought.qty) }
       }),
       posTransactions: [newTx, ...prev.posTransactions],
-      financeTransactions: [...financeEntries, ...prev.financeTransactions],
+      financeTransactions: [financeEntry, ...prev.financeTransactions],
     }))
 
     return newTx
@@ -1093,7 +1057,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: finId,
       date: getTodayISO(),
       type: 'expense',
-      brand: 'OUTLET',
       category: 'Gaji & Tunjangan',
       accountId,
       amount: target.netSalary,

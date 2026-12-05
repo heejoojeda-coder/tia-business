@@ -1278,6 +1278,13 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
+      {/* TAB: IZIN PERANGKAT */}
+      {tab === 'permissions' && (
+        <div className="max-w-3xl bg-white rounded-2xl border border-slate-200 p-5">
+          <DevicePermissionsPanel />
+        </div>
+      )}
+
       {/* TAB 5: GOOGLE SHEETS */}
       {tab === 'sheets' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

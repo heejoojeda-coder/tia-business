@@ -183,16 +183,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('hari_ini')
   const [reportBrandFilter, setReportBrandFilter] = useState<BrandFilter>('ALL')
 
-  const categories = useMemo(() => {
-    const scoped =
-      brandFilter === 'Semua'
-        ? db.products
-        : db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === brandFilter)
-    return ['Semua', ...Array.from(new Set(scoped.map((p) => p.category)))]
-  }, [db.products, brandFilter])
-
-  const allCategories = useMemo(
-    () => Array.from(new Set(db.products.map((p) => p.category))),
+  const categories = useMemo(
+    () => ['Semua', ...Array.from(new Set(db.products.map((p) => p.category)))],
     [db.products]
   )
 
@@ -237,11 +229,6 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const cartTotal = afterDiscount + tax
   const effectivePaid = paymentMethod === 'Tunai' ? paidAmount : cartTotal
   const changeAmount = Math.max(0, effectivePaid - cartTotal)
-
-  const cartBreakdown = useMemo(
-    () => computeBrandBreakdown(cart, discount, tax, total, db.products),
-    [cart, discount, tax, total, db.products]
-  )
 
   const addToCart = (p: Product) => {
     if (p.stock <= 0) return
