@@ -91,6 +91,11 @@ export const SettingsPage: React.FC = () => {
   const [savingUser, setSavingUser] = useState(false)
 
   const [notice, setNotice] = useState<{ type: 'info' | 'error'; text: string } | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [importStatus, setImportStatus] = useState<{
+    type: 'info' | 'success' | 'error'
+    text: string
+  } | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const flashNotice = (text: string, type: 'info' | 'error' = 'info') => {
@@ -311,14 +316,31 @@ export const SettingsPage: React.FC = () => {
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    setImporting(true)
+    setImportStatus({
+      type: 'info',
+      text: `Membaca & mengimpor "${file.name}" (${(file.size / 1024).toFixed(0)} KB)... Mohon tunggu beberapa detik.`,
+    })
     const reader = new FileReader()
     reader.onload = async () => {
       try {
-        await importDatabaseJson(String(reader.result || ''))
-        flashNotice('Backup JSON berhasil diimpor!')
+        const raw = String(reader.result || '')
+        const preview = JSON.parse(raw)
+        await importDatabaseJson(raw)
+        const summary = `Berhasil diimpor! ${preview.products?.length ?? 0} menu, ${preview.posTransactions?.length ?? 0} transaksi kasir, ${preview.financeTransactions?.length ?? 0} mutasi keuangan.`
+        setImportStatus({ type: 'success', text: summary })
+        flashNotice(summary)
       } catch (err) {
-        flashNotice(err instanceof Error ? err.message : 'Gagal membaca file backup.', 'error')
+        const msg = err instanceof Error ? err.message : 'Gagal membaca file backup.'
+        setImportStatus({ type: 'error', text: `Import gagal: ${msg}` })
+        flashNotice(msg, 'error')
+      } finally {
+        setImporting(false)
       }
+    }
+    reader.onerror = () => {
+      setImporting(false)
+      setImportStatus({ type: 'error', text: 'Gagal membaca file dari komputer.' })
     }
     reader.readAsText(file)
     e.target.value = ''
@@ -874,15 +896,16 @@ export const SettingsPage: React.FC = () => {
                 </button>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer"
+                  disabled={importing}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>Import Database (.json)</span>
+                  <span>{importing ? 'Sedang Mengimpor...' : 'Import Database (.json)'}</span>
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/json"
+                  accept=".json,application/json"
                   onChange={handleImportFile}
                   className="hidden"
                 />
@@ -901,6 +924,19 @@ export const SettingsPage: React.FC = () => {
                   </button>
                 )}
               </div>
+              {importStatus && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-medium border ${
+                    importStatus.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : importStatus.type === 'error'
+                      ? 'bg-rose-50 border-rose-200 text-rose-800'
+                      : 'bg-sky-50 border-sky-200 text-sky-800'
+                  }`}
+                >
+                  {importStatus.text}
+                </div>
+              )}
             </div>
           </div>
 
