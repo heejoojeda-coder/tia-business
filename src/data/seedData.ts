@@ -1,4 +1,22 @@
-import { DatabaseState, RolePermissions, UserRole } from '../types'
+import { DatabaseState, PrinterSettings, ReceiptSettings, RolePermissions, UserRole } from '../types'
+
+export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
+  showLogo: true,
+  headerText: 'Fresh Salad & Artisan Coffee',
+  footerText: 'Terima kasih telah berkunjung ke HEEJOO X JEDA!',
+  extraInfo: '',
+  showCashier: true,
+  showOrderInfo: true,
+  showItemNotes: true,
+}
+
+export const DEFAULT_PRINTER_SETTINGS: PrinterSettings = {
+  connectionType: 'browser',
+  paperWidth: '58mm',
+  autoPrint: false,
+  copies: 1,
+  printerName: '',
+}
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
   owner: { pos: true, finance: true, hr: true, settings: true },
@@ -111,6 +129,8 @@ export function createSeedDatabase(): DatabaseState {
       googleClientId: envClientId,
       appsScriptUrl: envScriptUrl,
       rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+      receiptSettings: DEFAULT_RECEIPT_SETTINGS,
+      printerSettings: DEFAULT_PRINTER_SETTINGS,
     },
   }
 }

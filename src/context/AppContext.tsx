@@ -809,6 +809,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (partial.taxRate !== undefined) serverFields.taxRate = partial.taxRate
       if (partial.rolePermissions !== undefined)
         serverFields.rolePermissions = partial.rolePermissions
+      if (partial.receiptSettings !== undefined)
+        serverFields.receiptSettings = partial.receiptSettings
+      if (partial.printerSettings !== undefined)
+        serverFields.printerSettings = partial.printerSettings
       if (Object.keys(serverFields).length > 0) {
         await runCloudAction('updateSettings', { settings: serverFields })
       }

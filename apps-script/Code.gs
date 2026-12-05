@@ -577,6 +577,8 @@ function updateSettings_(partial, user) {
     rp.owner = { pos: true, finance: true, hr: true, settings: true };
     setSetting_('rolePermissions', rp);
   }
+  if (partial.receiptSettings) setSetting_('receiptSettings', partial.receiptSettings);
+  if (partial.printerSettings) setSetting_('printerSettings', partial.printerSettings);
   return publicSettings_();
 }
 
@@ -764,6 +766,8 @@ function publicSettings_() {
     businessPhone: s.businessPhone,
     taxRate: Number(s.taxRate) || 0,
     rolePermissions: s.rolePermissions,
+    receiptSettings: s.receiptSettings || null,
+    printerSettings: s.printerSettings || null,
   };
 }
 

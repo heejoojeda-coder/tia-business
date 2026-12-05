@@ -188,6 +188,24 @@ export interface PayrollRecord {
 }
 
 // ===== PORTAL SETTINGS & DATABASE =====
+export interface ReceiptSettings {
+  showLogo: boolean
+  headerText: string
+  footerText: string
+  extraInfo: string
+  showCashier: boolean
+  showOrderInfo: boolean
+  showItemNotes: boolean
+}
+
+export interface PrinterSettings {
+  connectionType: 'browser' | 'bluetooth'
+  paperWidth: '58mm' | '80mm' | 'a4'
+  autoPrint: boolean
+  copies: number
+  printerName: string
+}
+
 export interface PortalSettings {
   businessName: string
   businessAddress: string
@@ -197,6 +215,8 @@ export interface PortalSettings {
   appsScriptUrl: string
   spreadsheetUrl?: string
   rolePermissions: Record<UserRole, RolePermissions>
+  receiptSettings?: ReceiptSettings
+  printerSettings?: PrinterSettings
 }
 
 export interface DatabaseState {

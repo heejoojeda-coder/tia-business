@@ -1,0 +1,402 @@
+import { DEFAULT_PRINTER_SETTINGS, DEFAULT_RECEIPT_SETTINGS } from '../data/seedData'
+import { PortalSettings, PosTransaction, PrinterSettings, ReceiptSettings } from '../types'
+import { inferProductBrand } from './fnbHpp'
+import { formatDateTime, formatRupiah } from './format'
+
+// Web Bluetooth thermal printer state (persists while tab is open)
+interface BtCharacteristicLike {
+  writeValue: (data: BufferSource) => Promise<void>
+  writeValueWithoutResponse?: (data: BufferSource) => Promise<void>
+  properties?: { write?: boolean; writeWithoutResponse?: boolean }
+}
+
+interface BtDeviceLike {
+  name?: string
+  gatt?: {
+    connected?: boolean
+    connect: () => Promise<{
+      getPrimaryServices: () => Promise<
+        { getCharacteristics: () => Promise<BtCharacteristicLike[]> }[]
+      >
+    }>
+    disconnect: () => void
+  }
+}
+
+let btDevice: BtDeviceLike | null = null
+let btCharacteristic: BtCharacteristicLike | null = null
+
+const COMMON_PRINTER_SERVICES = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+]
+
+export function isWebBluetoothSupported(): boolean {
+  return typeof navigator !== 'undefined' && 'bluetooth' in navigator
+}
+
+export function getConnectedBluetoothPrinterName(): string | null {
+  if (btDevice?.gatt?.connected && btCharacteristic) {
+    return btDevice.name || 'Printer Bluetooth'
+  }
+  return null
+}
+
+export async function connectBluetoothPrinter(): Promise<string> {
+  if (!isWebBluetoothSupported()) {
+    throw new Error(
+      'Browser ini tidak mendukung Web Bluetooth. Gunakan Google Chrome di Android/Windows atau pilih mode Dialog Print Browser.'
+    )
+  }
+
+  const nav = navigator as unknown as {
+    bluetooth: {
+      requestDevice: (opts: {
+        acceptAllDevices: boolean
+        optionalServices: string[]
+      }) => Promise<BtDeviceLike>
+    }
+  }
+
+  const device = await nav.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: COMMON_PRINTER_SERVICES,
+  })
+
+  if (!device.gatt) {
+    throw new Error('Perangkat Bluetooth tidak mendukung GATT.')
+  }
+
+  const server = await device.gatt.connect()
+  const services = await server.getPrimaryServices()
+  let writable: BtCharacteristicLike | null = null
+
+  for (const svc of services) {
+    try {
+      const chars = await svc.getCharacteristics()
+      for (const ch of chars) {
+        if (ch.properties?.write || ch.properties?.writeWithoutResponse) {
+          writable = ch
+          break
+        }
+      }
+      if (writable) break
+    } catch {
+      // skip unreadable service
+    }
+  }
+
+  if (!writable) {
+    device.gatt.disconnect()
+    throw new Error(
+      'Printer terhubung, tetapi tidak ditemukan channel cetak ESC/POS yang kompatibel.'
+    )
+  }
+
+  btDevice = device
+  btCharacteristic = writable
+  return device.name || 'Printer Thermal Bluetooth'
+}
+
+export function disconnectBluetoothPrinter() {
+  if (btDevice?.gatt?.connected) {
+    btDevice.gatt.disconnect()
+  }
+  btDevice = null
+  btCharacteristic = null
+}
+
+export function getEffectiveReceiptSettings(settings: PortalSettings): ReceiptSettings {
+  return { ...DEFAULT_RECEIPT_SETTINGS, ...(settings.receiptSettings || {}) }
+}
+
+export function getEffectivePrinterSettings(settings: PortalSettings): PrinterSettings {
+  return { ...DEFAULT_PRINTER_SETTINGS, ...(settings.printerSettings || {}) }
+}
+
+function padLine(left: string, right: string, width: number): string {
+  const maxLeft = Math.max(1, width - right.length - 1)
+  const l = left.length > maxLeft ? left.slice(0, maxLeft) : left
+  const spaces = Math.max(1, width - l.length - right.length)
+  return l + ' '.repeat(spaces) + right
+}
+
+function buildEscPosBytes(tx: PosTransaction, settings: PortalSettings): Uint8Array {
+  const r = getEffectiveReceiptSettings(settings)
+  const p = getEffectivePrinterSettings(settings)
+  const width = p.paperWidth === '80mm' ? 48 : 32
+  const divider = '-'.repeat(width)
+
+  const lines: number[] = []
+  const pushBytes = (...arr: number[]) => lines.push(...arr)
+  const encoder = new TextEncoder()
+  const pushText = (text: string) => {
+    const clean = text.replace(/[^\x20-\x7E\n]/g, ' ')
+    lines.push(...encoder.encode(clean + '\n'))
+  }
+
+  // Init ESC @
+  pushBytes(0x1b, 0x40)
+  // Center + Bold
+  pushBytes(0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01)
+  pushText((settings.businessName || 'HEEJOO X JEDA').toUpperCase())
+  pushBytes(0x1b, 0x45, 0x00)
+  if (r.headerText) pushText(r.headerText)
+  if (settings.businessAddress) pushText(settings.businessAddress)
+  if (settings.businessPhone) pushText(settings.businessPhone)
+
+  // Left align
+  pushBytes(0x1b, 0x61, 0x00)
+  pushText(divider)
+  pushText(padLine('Nota:', tx.invoiceNo, width))
+  pushText(padLine('Waktu:', formatDateTime(tx.date), width))
+  if (r.showCashier) pushText(padLine('Kasir:', tx.cashierName || '-', width))
+  if (r.showOrderInfo) {
+    const meja = tx.tableNumber && tx.tableNumber !== '-' ? ` (Meja ${tx.tableNumber})` : ''
+    pushText(padLine('Tipe:', `${tx.orderType || 'Dine In'}${meja}`, width))
+  }
+  pushText(padLine('Plg:', tx.customerName || 'Pelanggan Umum', width))
+  pushText(divider)
+
+  for (const item of tx.items) {
+    const brand = inferProductBrand(item)
+    pushText(`[${brand}] ${item.name}`)
+    pushText(
+      padLine(`  ${item.qty} x ${formatRupiah(item.price)}`, formatRupiah(item.subtotal), width)
+    )
+    if (r.showItemNotes && item.note) {
+      pushText(`  Cat: ${item.note}`)
+    }
+  }
+
+  pushText(divider)
+  pushText(padLine('Subtotal', formatRupiah(tx.subtotal), width))
+  if (tx.discount > 0) pushText(padLine('Diskon', `-${formatRupiah(tx.discount)}`, width))
+  if (tx.tax > 0) pushText(padLine('Pajak', formatRupiah(tx.tax), width))
+  pushBytes(0x1b, 0x45, 0x01)
+  pushText(padLine('TOTAL', formatRupiah(tx.total), width))
+  pushBytes(0x1b, 0x45, 0x00)
+  pushText(padLine('Bayar', tx.paymentMethod, width))
+  if (tx.paymentMethod === 'Tunai') {
+    pushText(padLine('Tunai', formatRupiah(tx.paidAmount), width))
+    pushText(padLine('Kembali', formatRupiah(tx.changeAmount), width))
+  }
+  pushText(divider)
+
+  // Footer center
+  pushBytes(0x1b, 0x61, 0x01)
+  if (r.footerText) pushText(r.footerText)
+  if (r.extraInfo) pushText(r.extraInfo)
+  pushText('\n\n')
+  // Cut paper (GS V 66 0)
+  pushBytes(0x1d, 0x56, 0x42, 0x00)
+
+  return new Uint8Array(lines)
+}
+
+async function sendBluetoothBytes(data: Uint8Array) {
+  if (!btDevice?.gatt?.connected || !btCharacteristic) {
+    await connectBluetoothPrinter()
+  }
+  if (!btCharacteristic) {
+    throw new Error('Printer Bluetooth belum terhubung.')
+  }
+  const chunkSize = 100
+  for (let i = 0; i < data.length; i += chunkSize) {
+    const chunk = data.slice(i, i + chunkSize)
+    if (btCharacteristic.writeValueWithoutResponse && btCharacteristic.properties?.writeWithoutResponse) {
+      await btCharacteristic.writeValueWithoutResponse(chunk)
+    } else {
+      await btCharacteristic.writeValue(chunk)
+    }
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function buildReceiptHtml(tx: PosTransaction, settings: PortalSettings): string {
+  const r = getEffectiveReceiptSettings(settings)
+  const p = getEffectivePrinterSettings(settings)
+  const pageWidth = p.paperWidth === '80mm' ? '80mm' : p.paperWidth === 'a4' ? '210mm' : '58mm'
+  const bodyWidth = p.paperWidth === '80mm' ? '72mm' : p.paperWidth === 'a4' ? '90mm' : '50mm'
+
+  const itemsHtml = tx.items
+    .map((item) => {
+      const brand = inferProductBrand(item)
+      const noteHtml =
+        r.showItemNotes && item.note
+          ? `<div style="font-size:10px;color:#555;">Cat: ${escapeHtml(item.note)}</div>`
+          : ''
+      return `
+        <div style="margin-bottom:5px;">
+          <div style="font-weight:700;">[${brand}] ${escapeHtml(item.name)}</div>
+          <div style="display:flex;justify-content:space-between;">
+            <span>${item.qty} x ${formatRupiah(item.price)}</span>
+            <span style="font-weight:700;">${formatRupiah(item.subtotal)}</span>
+          </div>
+          ${noteHtml}
+        </div>
+      `
+    })
+    .join('')
+
+  const singleReceipt = `
+    <div class="receipt-copy">
+      <div style="text-align:center;">
+        ${
+          r.showLogo
+            ? `<img src="${window.location.origin}/icon-heejoo-jeda.png" alt="Logo" style="width:42px;height:42px;object-fit:contain;margin:0 auto 4px;" />`
+            : ''
+        }
+        <div style="font-size:14px;font-weight:800;text-transform:uppercase;">${escapeHtml(
+          settings.businessName || 'HEEJOO X JEDA'
+        )}</div>
+        ${r.headerText ? `<div style="font-size:10px;color:#444;">${escapeHtml(r.headerText)}</div>` : ''}
+        <div style="font-size:10px;color:#555;margin-top:2px;">
+          ${escapeHtml(settings.businessAddress || '')}${
+            settings.businessPhone ? ` • ${escapeHtml(settings.businessPhone)}` : ''
+          }
+        </div>
+      </div>
+      <div class="dash"></div>
+      <div class="row"><span>No. Nota</span><strong>${escapeHtml(tx.invoiceNo)}</strong></div>
+      <div class="row"><span>Waktu</span><span>${escapeHtml(formatDateTime(tx.date))}</span></div>
+      ${r.showCashier ? `<div class="row"><span>Kasir</span><span>${escapeHtml(tx.cashierName || '-')}</span></div>` : ''}
+      ${
+        r.showOrderInfo
+          ? `<div class="row"><span>Tipe</span><span>${escapeHtml(tx.orderType || 'Dine In')}${
+              tx.tableNumber && tx.tableNumber !== '-' ? ` (Meja ${escapeHtml(tx.tableNumber)})` : ''
+            }</span></div>`
+          : ''
+      }
+      <div class="row"><span>Pelanggan</span><span>${escapeHtml(tx.customerName || 'Umum')}</span></div>
+      <div class="dash"></div>
+      ${itemsHtml}
+      <div class="dash"></div>
+      <div class="row"><span>Subtotal</span><span>${formatRupiah(tx.subtotal)}</span></div>
+      ${tx.discount > 0 ? `<div class="row"><span>Diskon</span><span>-${formatRupiah(tx.discount)}</span></div>` : ''}
+      ${tx.tax > 0 ? `<div class="row"><span>Pajak</span><span>${formatRupiah(tx.tax)}</span></div>` : ''}
+      <div class="row" style="font-size:13px;font-weight:800;margin-top:4px;padding-top:4px;border-top:1px solid #000;">
+        <span>TOTAL</span><span>${formatRupiah(tx.total)}</span>
+      </div>
+      <div class="row" style="margin-top:3px;"><span>Bayar</span><span>${escapeHtml(tx.paymentMethod)}</span></div>
+      ${
+        tx.paymentMethod === 'Tunai'
+          ? `<div class="row"><span>Tunai</span><span>${formatRupiah(tx.paidAmount)}</span></div>
+             <div class="row"><strong>Kembalian</strong><strong>${formatRupiah(tx.changeAmount)}</strong></div>`
+          : ''
+      }
+      <div class="dash"></div>
+      <div style="text-align:center;font-size:10px;color:#333;">
+        ${r.footerText ? `<div>${escapeHtml(r.footerText)}</div>` : ''}
+        ${r.extraInfo ? `<div style="margin-top:3px;white-space:pre-line;">${escapeHtml(r.extraInfo)}</div>` : ''}
+      </div>
+    </div>
+  `
+
+  const copies = Math.max(1, Math.min(3, Number(p.copies) || 1))
+  const allCopies = Array.from({ length: copies }, () => singleReceipt).join(
+    '<div style="page-break-after:always;height:12px;"></div>'
+  )
+
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Struk ${escapeHtml(tx.invoiceNo)}</title>
+  <style>
+    @page { size: ${pageWidth} auto; margin: 2mm; }
+    body {
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      color: #000;
+      margin: 0 auto;
+      padding: 4px;
+      width: ${bodyWidth};
+    }
+    .row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0; }
+    .dash { border-top: 1px dashed #000; margin: 6px 0; }
+  </style>
+</head>
+<body>
+  ${allCopies}
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); window.close(); }, 250);
+    };
+  </script>
+</body>
+</html>`
+}
+
+export async function printReceipt(tx: PosTransaction, settings: PortalSettings): Promise<void> {
+  const p = getEffectivePrinterSettings(settings)
+  if (p.connectionType === 'bluetooth') {
+    const copies = Math.max(1, Math.min(3, Number(p.copies) || 1))
+    const bytes = buildEscPosBytes(tx, settings)
+    for (let i = 0; i < copies; i++) {
+      await sendBluetoothBytes(bytes)
+    }
+    return
+  }
+
+  // Browser print with exact thermal paper width
+  const win = window.open('', '_blank', 'width=420,height=680')
+  if (!win) {
+    // Fallback if popup blocked
+    window.print()
+    return
+  }
+  win.document.open()
+  win.document.write(buildReceiptHtml(tx, settings))
+  win.document.close()
+}
+
+export function createSampleReceipt(settings: PortalSettings): PosTransaction {
+  return {
+    id: 'test-print',
+    invoiceNo: 'TEST-0001',
+    date: new Date().toISOString(),
+    cashierName: 'TIA (Owner)',
+    customerName: 'Tes Cetak Struk',
+    orderType: 'Dine In',
+    tableNumber: '01',
+    items: [
+      {
+        productId: 'sample-1',
+        sku: 'HJ-001',
+        name: 'HEEJOO ROLL',
+        brand: 'HEEJOO',
+        price: 40000,
+        qty: 1,
+        subtotal: 40000,
+        note: 'Saus terpisah',
+      },
+      {
+        productId: 'sample-2',
+        sku: 'JD-003',
+        name: 'ES TEH',
+        brand: 'JEDA',
+        price: 8000,
+        qty: 2,
+        subtotal: 16000,
+        note: 'Less ice',
+      },
+    ],
+    subtotal: 56000,
+    discount: 0,
+    tax: settings.taxRate ? Math.round((56000 * settings.taxRate) / 100) : 0,
+    total: 56000 + (settings.taxRate ? Math.round((56000 * settings.taxRate) / 100) : 0),
+    paidAmount: 100000,
+    changeAmount: 44000 - (settings.taxRate ? Math.round((56000 * settings.taxRate) / 100) : 0),
+    paymentMethod: 'Tunai',
+  }
+}
