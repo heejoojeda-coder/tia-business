@@ -159,3 +159,43 @@ export async function callSheetsApi<T = unknown>(
   }
   return data
 }
+
+export async function loginWithPasswordApi(
+  appsScriptUrl: string,
+  identifier: string,
+  password: string
+): Promise<SheetsApiResponse<{ sessionToken: string; expiresAt: number }>> {
+  const url = appsScriptUrl.trim()
+  if (!url) {
+    throw new Error('URL Web App Google Apps Script belum dikonfigurasi.')
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'loginPassword',
+      payload: {
+        identifier: identifier.trim(),
+        password,
+      },
+    }),
+  })
+
+  if (!res.ok) {
+    throw new Error(`Server merespons error HTTP ${res.status}. Pastikan deployment Web App aktif.`)
+  }
+
+  const data = (await res.json()) as SheetsApiResponse<{
+    sessionToken: string
+    expiresAt: number
+  }>
+  if (!data.ok) {
+    const err = new Error(data.error || 'Username/email atau password salah.') as Error & {
+      code?: string
+    }
+    err.code = data.code
+    throw err
+  }
+  return data
+}

@@ -20,7 +20,7 @@ const GOOGLE_CLIENT_ID = 'TEMPEL_CLIENT_ID_ANDA.apps.googleusercontent.com';
 // ===============================================================
 
 const SCHEMA = {
-  users: ['id', 'name', 'email', 'role', 'active', 'lastLogin'],
+  users: ['id', 'name', 'email', 'username', 'passwordHash', 'role', 'active', 'lastLogin'],
   products: [
     'id', 'sku', 'name', 'brand', 'category', 'description', 'buyPrice', 'sellPrice', 'stock',
     'minStock', 'unit', 'active', 'recipeIngredients', 'overheadCost', 'targetMargin',
@@ -113,6 +113,26 @@ function doGet() {
 function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+
+    // Login dengan Username / Email + Password (belum punya token)
+    if (body.action === 'loginPassword') {
+      const lockLogin = LockService.getScriptLock();
+      if (!lockLogin.tryLock(25000)) throw new Error('Server sedang sibuk, silakan coba lagi beberapa detik lagi.');
+      try {
+        ensureSetup_();
+        const loginRes = loginPassword_(body.payload || {});
+        return json_({
+          ok: true,
+          result: { sessionToken: loginRes.sessionToken, expiresAt: loginRes.expiresAt },
+          me: sanitizeUser_(loginRes.user),
+          db: snapshot_(loginRes.user),
+          meta: meta_(loginRes.user),
+        });
+      } finally {
+        lockLogin.releaseLock();
+      }
+    }
+
     const auth = authenticate_(body.token);
 
     const lock = LockService.getScriptLock();
@@ -125,7 +145,7 @@ function doPost(e) {
       return json_({
         ok: true,
         result: result === undefined ? null : result,
-        me: me,
+        me: sanitizeUser_(me),
         db: snapshot_(me),
         meta: meta_(me),
       });
@@ -182,9 +202,72 @@ function authError_(msg) {
   return e;
 }
 
+function sha256_(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text || ''), Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+function sanitizeUser_(u) {
+  if (!u) return null;
+  const copy = Object.assign({}, u);
+  delete copy.passwordHash;
+  delete copy.password;
+  return copy;
+}
+
+function loginPassword_(p) {
+  const identifier = String(p.identifier || '').trim().toLowerCase();
+  const password = String(p.password || '');
+  if (!identifier || !password) {
+    throw authError_('Username/Email dan Password wajib diisi.');
+  }
+
+  const users = readAll_('users');
+  const u = users.find(function (x) {
+    return (
+      String(x.email || '').trim().toLowerCase() === identifier ||
+      (x.username && String(x.username).trim().toLowerCase() === identifier)
+    );
+  });
+
+  if (!u) {
+    throw authError_('Username atau email tidak ditemukan.');
+  }
+  if (!u.active) {
+    throw authError_('Akun Anda sedang dinonaktifkan oleh Owner.');
+  }
+  if (!u.passwordHash) {
+    throw authError_('Password belum diatur untuk akun ini. Silakan login dengan Google atau minta Owner mengatur password di menu Pengaturan.');
+  }
+  if (u.passwordHash !== sha256_(password)) {
+    throw authError_('Password salah. Silakan coba lagi.');
+  }
+
+  u.lastLogin = new Date().toISOString();
+  upsertRow_('users', u);
+
+  const sessionToken = 'ses_' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  const ttlSec = 21600; // 6 jam
+  CacheService.getScriptCache().put('sess_' + sessionToken, JSON.stringify({ email: String(u.email).toLowerCase() }), ttlSec);
+
+  return {
+    user: u,
+    sessionToken: sessionToken,
+    expiresAt: Date.now() + ttlSec * 1000,
+  };
+}
+
 function authenticate_(token) {
   if (!token) throw authError_('Token login tidak ditemukan. Silakan login ulang.');
   const cache = CacheService.getScriptCache();
+
+  // Sesi dari login Username & Password
+  if (String(token).indexOf('ses_') === 0) {
+    const sessRaw = cache.get('sess_' + token);
+    if (!sessRaw) throw authError_('Sesi login telah berakhir. Silakan login kembali.');
+    return JSON.parse(sessRaw);
+  }
+
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token);
   const key = 'tok_' + Utilities.base64EncodeWebSafe(digest);
   const hit = cache.get(key);
@@ -251,7 +334,8 @@ function snapshot_(user) {
   const out = {};
   Object.keys(READ_ACCESS).forEach(function (coll) {
     const allowed = READ_ACCESS[coll].some(function (m) { return p[m]; });
-    out[coll] = allowed ? readAll_(coll) : [];
+    const rows = allowed ? readAll_(coll) : [];
+    out[coll] = coll === 'users' ? rows.map(sanitizeUser_) : rows;
   });
   out.settings = publicSettings_();
   return out;
@@ -282,17 +366,31 @@ function upsertGeneric_(coll, record, user) {
   }
   if (coll === 'users') {
     rec.email = String(rec.email || '').trim().toLowerCase();
+    rec.username = String(rec.username || '').trim().toLowerCase();
     if (!rec.email) throw new Error('Email pengguna wajib diisi.');
     if (ROLES.indexOf(rec.role) < 0) rec.role = 'kasir';
     if (rec.email === OWNER_EMAIL.toLowerCase()) {
       rec.role = 'owner';
       rec.active = true;
     }
-    const dup = readAll_('users').find(function (u) { return u.email === rec.email && u.id !== rec.id; });
+    const allUsers = readAll_('users');
+    const dup = allUsers.find(function (u) { return u.email === rec.email && u.id !== rec.id; });
     if (dup) throw new Error('Email ' + rec.email + ' sudah terdaftar.');
+    if (rec.username) {
+      const dupUser = allUsers.find(function (u) {
+        return u.username && String(u.username).toLowerCase() === rec.username && u.id !== rec.id;
+      });
+      if (dupUser) throw new Error('Username "' + rec.username + '" sudah dipakai pengguna lain.');
+    }
+    if (record.password && String(record.password).trim() !== '') {
+      rec.passwordHash = sha256_(String(record.password));
+    } else if (existing && existing.passwordHash) {
+      rec.passwordHash = existing.passwordHash;
+    }
+    delete rec.password;
   }
   upsertRow_(coll, rec);
-  return rec;
+  return coll === 'users' ? sanitizeUser_(rec) : rec;
 }
 
 function deleteGeneric_(coll, id, user) {

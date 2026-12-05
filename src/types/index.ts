@@ -13,6 +13,8 @@ export interface PortalUser {
   id: string
   name: string
   email: string
+  username?: string
+  password?: string // hanya dikirim saat membuat/mengubah password (tidak pernah dikembalikan server)
   role: UserRole
   avatar?: string
   active: boolean
@@ -21,7 +23,7 @@ export interface PortalUser {
 
 export interface AuthSession {
   user: PortalUser
-  mode: 'google' | 'demo'
+  mode: 'google' | 'password' | 'demo'
   accessToken?: string
   tokenExpiresAt?: number
 }

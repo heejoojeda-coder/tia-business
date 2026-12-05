@@ -1,6 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { createSeedDatabase } from '../data/seedData'
-import { callSheetsApi, revokeGoogleToken, signInWithGoogle } from '../services/sheetsApi'
+import {
+  callSheetsApi,
+  loginWithPasswordApi,
+  revokeGoogleToken,
+  signInWithGoogle,
+} from '../services/sheetsApi'
 import {
   AttendanceRecord,
   AuthSession,
@@ -39,6 +44,7 @@ interface AppContextValue {
   // Auth
   loginDemo: (role: UserRole) => void
   loginGoogle: (clientIdOverride?: string, scriptUrlOverride?: string) => Promise<void>
+  loginPassword: (identifier: string, password: string) => Promise<void>
   logout: () => void
   switchDemoRole: (role: UserRole) => void
 
@@ -132,7 +138,11 @@ function loadLocalSession(): AuthSession | null {
     const raw = localStorage.getItem(STORAGE_SESSION_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as AuthSession
-      if (parsed.mode === 'google' && parsed.tokenExpiresAt && Date.now() > parsed.tokenExpiresAt) {
+      if (
+        (parsed.mode === 'google' || parsed.mode === 'password') &&
+        parsed.tokenExpiresAt &&
+        Date.now() > parsed.tokenExpiresAt
+      ) {
         return null
       }
       return parsed
@@ -147,13 +157,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [db, setDb] = useState<DatabaseState>(() => loadLocalDb())
   const [session, setSession] = useState<AuthSession | null>(() => loadLocalSession())
   const [activeModule, setActiveModuleState] = useState<ModuleKey>('hub')
-  const [syncStatus, setSyncStatus] = useState<DriveSyncStatus>(() =>
-    loadLocalSession()?.mode === 'google' ? 'idle' : 'local'
-  )
+  const [syncStatus, setSyncStatus] = useState<DriveSyncStatus>(() => {
+    const s = loadLocalSession()
+    return s && (s.mode === 'google' || s.mode === 'password') ? 'idle' : 'local'
+  })
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
 
-  const isCloud = Boolean(session && session.mode === 'google' && session.accessToken)
+  const isCloud = Boolean(
+    session && (session.mode === 'google' || session.mode === 'password') && session.accessToken
+  )
 
   // Persist DB to localStorage (cache in cloud mode, primary in demo mode)
   useEffect(() => {
@@ -243,7 +256,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const runCloudAction = useCallback(
     async <T = unknown,>(action: string, payload: Record<string, unknown> = {}): Promise<T> => {
-      if (!session || session.mode !== 'google' || !session.accessToken) {
+      if (
+        !session ||
+        (session.mode !== 'google' && session.mode !== 'password') ||
+        !session.accessToken
+      ) {
         throw new Error('Tidak terhubung ke Google Sheets.')
       }
       setSyncStatus('syncing')
@@ -389,6 +406,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err) {
       setSyncStatus('error')
       const msg = err instanceof Error ? err.message : 'Gagal terhubung ke Google Sheets.'
+      setSyncError(msg)
+      throw err
+    }
+  }
+
+  const loginPassword = async (identifier: string, password: string) => {
+    const scriptUrl = db.settings.appsScriptUrl.trim()
+    if (!scriptUrl) {
+      throw new Error('URL Web App Google Apps Script belum dikonfigurasi.')
+    }
+    setSyncStatus('syncing')
+    setSyncError(null)
+    try {
+      const res = await loginWithPasswordApi(scriptUrl, identifier, password)
+      const token = res.result?.sessionToken
+      const expiresAt = res.result?.expiresAt || Date.now() + 6 * 3600 * 1000
+      if (!token || !res.me) {
+        throw new Error('Respons login tidak valid. Pastikan Code.gs sudah diperbarui ke versi terbaru.')
+      }
+      applyServerSnapshot(res.db, res.me, res.meta)
+      setSession({
+        user: res.me,
+        mode: 'password',
+        accessToken: token,
+        tokenExpiresAt: expiresAt,
+      })
+      setSyncStatus('synced')
+      setLastSyncedAt(new Date().toISOString())
+      setActiveModuleState('hub')
+    } catch (err) {
+      setSyncStatus('error')
+      const msg = err instanceof Error ? err.message : 'Gagal login.'
       setSyncError(msg)
       throw err
     }
@@ -850,6 +899,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       canAccess,
       loginDemo,
       loginGoogle,
+      loginPassword,
       logout,
       switchDemoRole,
       syncStatus,
