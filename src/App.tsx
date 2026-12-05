@@ -16,14 +16,14 @@ function AppContent() {
 
   useEffect(() => {
     const titles: Record<string, string> = {
-      login: 'HEEJOO JEDA — Masuk ke Portal Hub',
-      hub: 'HEEJOO JEDA — Portal Hub Terpadu',
-      pos: 'Kasir Penjualan — HEEJOO JEDA',
-      finance: 'Manajemen Keuangan — HEEJOO JEDA',
-      hr: 'Manajemen HRD — HEEJOO JEDA',
-      settings: 'Pengaturan — HEEJOO JEDA',
+      login: 'TIA BUSINESS HUB — Masuk ke Portal',
+      hub: 'TIA BUSINESS HUB',
+      pos: 'Kasir — TIA BUSINESS HUB',
+      finance: 'Manajemen Keuangan — TIA BUSINESS HUB',
+      hr: 'Manajemen HRD — TIA BUSINESS HUB',
+      settings: 'Pengaturan — TIA BUSINESS HUB',
     }
-    setBrowserTabBrand(titles[mod] || 'HEEJOO JEDA — Portal Hub', '/icon-heejoo-jeda.jpg')
+    setBrowserTabBrand(titles[mod] || 'TIA BUSINESS HUB', '/icon-heejoo-jeda.jpg')
   }, [mod])
 
   if (!session) return <LoginPage />

@@ -72,7 +72,7 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setBrowserTabBrand('HEEJOO JEDA — Masuk ke Portal Hub', '/icon-heejoo-jeda.jpg')
+    setBrowserTabBrand('TIA BUSINESS HUB — Masuk ke Portal', '/icon-heejoo-jeda.jpg')
   }, [])
 
   const handleGoogleLogin = async (e?: React.FormEvent) => {
@@ -131,10 +131,10 @@ export const LoginPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs sm:text-sm font-black tracking-wider text-emerald-400 uppercase">
-                HEEJOO JEDA
+                TIA BUSINESS HUB
               </span>
               <span className="hidden md:inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {db.settings.businessName}
+                HEEJOO JEDA
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-slate-300 font-medium">
@@ -186,7 +186,7 @@ export const LoginPage: React.FC = () => {
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)]">
                 Selamat Datang di <br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-teal-200 to-lime-200 drop-shadow-[0_3px_10px_rgba(0,0,0,0.8)]">
-                  HEEJOO JEDA
+                  TIA BUSINESS HUB
                 </span>
               </h1>
               <p className="text-xs sm:text-sm text-white font-medium leading-relaxed max-w-xl drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
@@ -433,7 +433,7 @@ export const LoginPage: React.FC = () => {
       {/* 4. FOOTER */}
       <footer className="relative z-10 w-full px-4 sm:px-8 py-3.5 border-t border-white/10 bg-slate-950/60 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-xs text-slate-400">
         <div className="flex items-center gap-2">
-          <span>&copy; {new Date().getFullYear()} HEEJOO JEDA • Portal Bisnis Terpadu.</span>
+          <span>&copy; {new Date().getFullYear()} TIA BUSINESS HUB • Portal Bisnis Terpadu.</span>
           <span className="hidden sm:inline">•</span>
           <span className="hidden sm:inline">Hak Cipta Dilindungi.</span>
         </div>
