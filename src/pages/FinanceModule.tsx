@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
   BarChart3,
@@ -8,6 +9,7 @@ import {
   PiggyBank,
   Plus,
   Trash2,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import {
@@ -102,6 +104,60 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
   const monthTx = db.financeTransactions.filter((t) => t.date.startsWith(month))
   const monthIncome = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const monthExpense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+  const monthNet = monthIncome - monthExpense
+  const netMarginPct = monthIncome > 0 ? Math.round((monthNet / monthIncome) * 100) : 0
+
+  // Perbandingan bulan sebelumnya
+  const prevMonthKey = useMemo(() => {
+    const [y, m] = month.split('-').map(Number)
+    const d = new Date(y, m - 2, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  }, [month])
+
+  const prevMonthTx = db.financeTransactions.filter((t) => t.date.startsWith(prevMonthKey))
+  const prevMonthIncome = prevMonthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const prevMonthExpense = prevMonthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+
+  const incomeDeltaPct =
+    prevMonthIncome > 0 ? Math.round(((monthIncome - prevMonthIncome) / prevMonthIncome) * 100) : null
+  const expenseDeltaPct =
+    prevMonthExpense > 0 ? Math.round(((monthExpense - prevMonthExpense) / prevMonthExpense) * 100) : null
+
+  // Arus kas hari ini & gaji belum dibayar periode ini
+  const todayISO = getTodayISO()
+  const todayFinTx = db.financeTransactions.filter((t) => t.date === todayISO)
+  const todayFinIncome = todayFinTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const todayFinExpense = todayFinTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+  const unpaidPayrollTotal = db.payrolls
+    .filter((p) => p.period === month && p.status === 'Draft')
+    .reduce((s, p) => s + p.netSalary, 0)
+
+  const topExpenseCategories = useMemo(() => {
+    const map = new Map<string, number>()
+    monthTx
+      .filter((t) => t.type === 'expense')
+      .forEach((t) => map.set(t.category, (map.get(t.category) || 0) + t.amount))
+    return Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+  }, [monthTx])
+
+  const budgetAlerts = useMemo(() => {
+    return db.budgets
+      .map((b) => {
+        const spent = monthTx
+          .filter((t) => t.type === 'expense' && t.category === b.category)
+          .reduce((s, t) => s + t.amount, 0)
+        const pct = b.monthlyLimit > 0 ? Math.round((spent / b.monthlyLimit) * 100) : 0
+        return { ...b, spent, pct }
+      })
+      .sort((a, b) => b.pct - a.pct)
+  }, [db.budgets, monthTx])
+
+  const recentFinanceTx = useMemo(
+    () => [...monthTx].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+    [monthTx]
+  )
 
   // 6-month chart
   const chartData = useMemo(() => {
@@ -200,14 +256,57 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
       {tab === 'dashboard' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard label="Total Saldo" value={formatRupiah(totalBalance)} icon={<Wallet className="w-4 h-4 text-indigo-600" />} />
-            <StatCard label="Pemasukan Bulan Ini" value={formatRupiah(monthIncome)} tone="text-emerald-600" icon={<ArrowDownCircle className="w-4 h-4 text-emerald-600" />} />
-            <StatCard label="Pengeluaran Bulan Ini" value={formatRupiah(monthExpense)} tone="text-rose-600" icon={<ArrowUpCircle className="w-4 h-4 text-rose-600" />} />
             <StatCard
-              label="Laba / Rugi Bulan Ini"
-              value={formatRupiah(monthIncome - monthExpense)}
-              tone={monthIncome - monthExpense >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+              label="Total Saldo Likuid"
+              value={formatRupiah(totalBalance)}
+              hint={`${db.financeAccounts.length} akun kas/bank aktif`}
+              icon={<Wallet className="w-4 h-4 text-indigo-600" />}
             />
+            <StatCard
+              label="Pemasukan Bulan Ini"
+              value={formatRupiah(monthIncome)}
+              hint={
+                incomeDeltaPct !== null
+                  ? `${incomeDeltaPct >= 0 ? '+' : ''}${incomeDeltaPct}% vs bulan lalu`
+                  : `Hari ini: ${formatRupiah(todayFinIncome)}`
+              }
+              tone="text-emerald-600"
+              icon={<ArrowDownCircle className="w-4 h-4 text-emerald-600" />}
+            />
+            <StatCard
+              label="Pengeluaran Bulan Ini"
+              value={formatRupiah(monthExpense)}
+              hint={
+                expenseDeltaPct !== null
+                  ? `${expenseDeltaPct >= 0 ? '+' : ''}${expenseDeltaPct}% vs bulan lalu`
+                  : `Hari ini: ${formatRupiah(todayFinExpense)}`
+              }
+              tone="text-rose-600"
+              icon={<ArrowUpCircle className="w-4 h-4 text-rose-600" />}
+            />
+            <StatCard
+              label="Laba / Rugi Bersih"
+              value={formatRupiah(monthNet)}
+              hint={`Margin Bersih ${netMarginPct}%${unpaidPayrollTotal > 0 ? ` • Gaji Draft: ${formatRupiah(unpaidPayrollTotal)}` : ''}`}
+              tone={monthNet >= 0 ? 'text-emerald-600' : 'text-rose-600'}
+              icon={<TrendingUp className="w-4 h-4 text-emerald-600" />}
+            />
+          </div>
+
+          {/* Ringkasan Cepat Hari Ini & Kewajiban Gaji */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between text-xs">
+              <span className="font-semibold text-emerald-900">Kas Masuk Hari Ini</span>
+              <span className="font-extrabold text-emerald-700">{formatRupiah(todayFinIncome)}</span>
+            </div>
+            <div className="bg-rose-50/70 border border-rose-200 rounded-2xl p-3.5 flex items-center justify-between text-xs">
+              <span className="font-semibold text-rose-900">Kas Keluar Hari Ini</span>
+              <span className="font-extrabold text-rose-700">{formatRupiah(todayFinExpense)}</span>
+            </div>
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between text-xs">
+              <span className="font-semibold text-amber-900">Gaji Belum Dibayar ({month})</span>
+              <span className="font-extrabold text-amber-800">{formatRupiah(unpaidPayrollTotal)}</span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -240,6 +339,141 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+
+          {/* Insight Tambahan: Top Pengeluaran, Budget Watch, & Mutasi Terbaru */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Top 5 Kategori Pengeluaran */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Pos Pengeluaran Terbesar</h3>
+                <p className="text-[11px] text-slate-500">Top 5 kategori biaya periode {month}.</p>
+              </div>
+              {topExpenseCategories.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  Belum ada pengeluaran pada periode ini.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {topExpenseCategories.map(([cat, amt]) => {
+                    const pct = monthExpense > 0 ? Math.round((amt / monthExpense) * 100) : 0
+                    return (
+                      <div key={cat} className="space-y-1 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span className="font-semibold text-slate-800 truncate">{cat}</span>
+                          <span className="font-bold text-rose-700 shrink-0">
+                            {formatRupiah(amt)} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-rose-500 rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Monitoring Anggaran (Budget Watch) */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-500" />
+                    <span>Kontrol Anggaran</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">Serapan anggaran bulanan per pos biaya.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('budget')}
+                  className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  Atur →
+                </button>
+              </div>
+              {budgetAlerts.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  Belum ada anggaran bulanan diatur.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {budgetAlerts.slice(0, 5).map((b) => {
+                    const over = b.pct > 100
+                    const warn = b.pct >= 75 && b.pct <= 100
+                    return (
+                      <div key={b.id} className="space-y-1 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span className="font-semibold text-slate-800 truncate">{b.category}</span>
+                          <span
+                            className={`font-bold shrink-0 ${
+                              over ? 'text-rose-600' : warn ? 'text-amber-600' : 'text-emerald-600'
+                            }`}
+                          >
+                            {b.pct}% ({formatRupiah(b.spent)})
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              over ? 'bg-rose-500' : warn ? 'bg-amber-500' : 'bg-emerald-500'
+                            }`}
+                            style={{ width: `${Math.min(100, b.pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 5 Mutasi Transaksi Terakhir */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Mutasi Terbaru</h3>
+                  <p className="text-[11px] text-slate-500">5 transaksi kas terakhir bulan ini.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('transactions')}
+                  className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  Semua →
+                </button>
+              </div>
+              {recentFinanceTx.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  Belum ada mutasi kas bulan ini.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {recentFinanceTx.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">{tx.category}</div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {tx.date} • {tx.source.toUpperCase()} • {accountName(tx.accountId)}
+                        </div>
+                      </div>
+                      <span
+                        className={`font-extrabold shrink-0 ${
+                          tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
+                        }`}
+                      >
+                        {tx.type === 'income' ? '+' : '-'}
+                        {formatRupiah(tx.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
