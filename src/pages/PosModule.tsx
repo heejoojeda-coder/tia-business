@@ -44,6 +44,7 @@ import {
   getEffectivePrinterSettings,
   getEffectiveReceiptSettings,
   printReceipt,
+  shareReceiptToApp,
 } from '../utils/printer'
 import { MasterBahanTab } from '../components/pos/MasterBahanTab'
 import { SimulasiHppTab } from '../components/pos/SimulasiHppTab'
@@ -2026,6 +2027,22 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Salin WA</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  shareReceiptToApp(receipt, db.settings)
+                    .then((res) => {
+                      if (res === 'copied') alert('Teks struk tersalin! Tempel di aplikasi printer thermal Anda.')
+                    })
+                    .catch(() => {
+                      // dibatalkan oleh user
+                    })
+                }
+                className="col-span-2 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Bagikan ke App Printer (iOS / Android)</span>
               </button>
             </div>
           </div>
