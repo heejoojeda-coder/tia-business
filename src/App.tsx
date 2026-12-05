@@ -41,7 +41,7 @@ function entryToHash(e: NavHistoryEntry): string {
 }
 
 function AppContent() {
-  const { session, activeModule, setActiveModule, canAccess } = useApp()
+  const { session, activeModule, setActiveModule, canAccess, needsClockInForPos } = useApp()
 
   const [navState, setNavState] = useState<NavHistoryEntry>({
     view: 'hub',
@@ -50,6 +50,7 @@ function AppContent() {
     targetModule: null,
   })
   const [deniedModule, setDeniedModule] = useState<ModuleKey | null>(null)
+  const [clockInGateForPos, setClockInGateForPos] = useState(false)
   const historyDepthRef = useRef(0)
 
   const pushNav = useCallback(
@@ -109,6 +110,11 @@ function AppContent() {
       const target = navState.targetModule
       if (target && target !== 'hub') {
         if (canAccess(target)) {
+          if (target === 'pos' && needsClockInForPos) {
+            setClockInGateForPos(true)
+            pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
+            return
+          }
           pushNav(
             {
               view: 'module',
@@ -126,7 +132,7 @@ function AppContent() {
         pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
       }
     }
-  }, [session, navState.view, navState.targetModule, canAccess, pushNav])
+  }, [session, navState.view, navState.targetModule, canAccess, needsClockInForPos, pushNav])
 
   // Jika user logout saat berada di dalam modul -> kembali ke Portal Hub
   useEffect(() => {
@@ -140,8 +146,11 @@ function AppContent() {
     if (session && navState.view === 'module' && !canAccess(navState.module)) {
       setDeniedModule(navState.module)
       pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
+    } else if (session && navState.view === 'module' && navState.module === 'pos' && needsClockInForPos) {
+      setClockInGateForPos(true)
+      pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
     }
-  }, [session, navState.view, navState.module, canAccess, pushNav])
+  }, [session, navState.view, navState.module, canAccess, needsClockInForPos, pushNav])
 
   const effectiveView =
     !session && navState.view === 'login'
@@ -178,6 +187,10 @@ function AppContent() {
     }
     if (!canAccess(mod)) {
       setDeniedModule(mod)
+      return
+    }
+    if (mod === 'pos' && needsClockInForPos) {
+      setClockInGateForPos(true)
       return
     }
     pushNav({
@@ -221,6 +234,17 @@ function AppContent() {
         onOpenModule={handleOpenModule}
         deniedModule={deniedModule}
         onClearDenied={() => setDeniedModule(null)}
+        clockInGateForPos={clockInGateForPos}
+        onCompleteClockInGate={() => {
+          setClockInGateForPos(false)
+          pushNav({
+            view: 'module',
+            module: 'pos',
+            subPage: getDefaultSubPage('pos'),
+            targetModule: null,
+          })
+        }}
+        onCancelClockInGate={() => setClockInGateForPos(false)}
       />
     )
   }
