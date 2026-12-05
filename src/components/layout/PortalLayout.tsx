@@ -434,23 +434,38 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
 
         {/* Mobile Bottom Navigation Bar */}
         <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-1 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] no-print">
-          <div
-            className="grid gap-1 max-w-lg mx-auto"
-            style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(0, 1fr))` }}
-          >
-            {visibleNav.map((item) => {
-              const active = activeModule === item.key
+          <div className="flex items-stretch justify-around gap-0.5 max-w-xl mx-auto overflow-x-auto">
+            <button
+              type="button"
+              onClick={onBackToHub}
+              className="flex-1 min-w-[56px] flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-slate-500 hover:text-[#007D85] transition cursor-pointer"
+            >
+              <LayoutGrid className="w-4 h-4 shrink-0" />
+              <span className="text-[10px] font-semibold leading-tight truncate max-w-full">
+                Hub
+              </span>
+            </button>
+            {meta.menus.map((item) => {
+              const isActive =
+                activeSubPage === item.key ||
+                Boolean(item.children?.some((c) => c.key === activeSubPage))
+              const shortLabel = item.label.split(' ')[0]
               return (
                 <button
                   key={item.key}
-                  onClick={() => setActiveModule(item.key)}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition cursor-pointer ${
-                    active ? 'text-[#007D85] bg-emerald-50/90 font-bold' : 'text-slate-500'
+                  type="button"
+                  onClick={() =>
+                    onSelectSubPage(item.children ? item.children[0].key : item.key)
+                  }
+                  className={`flex-1 min-w-[56px] flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition cursor-pointer ${
+                    isActive
+                      ? 'text-[#007D85] bg-emerald-50/90 font-bold'
+                      : 'text-slate-500 hover:text-[#007D85]'
                   }`}
                 >
-                  <span className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</span>
+                  <span className="shrink-0">{item.icon}</span>
                   <span className="text-[10px] leading-tight truncate max-w-full">
-                    {item.shortLabel}
+                    {shortLabel}
                   </span>
                 </button>
               )
