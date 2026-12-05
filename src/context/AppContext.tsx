@@ -26,7 +26,12 @@ import {
   Product,
   UserRole,
 } from '../types'
-import { generateId, getTodayISO } from '../utils/format'
+import { formatRupiah, generateId, getTodayISO } from '../utils/format'
+import {
+  AppNotificationItem,
+  AppNotificationKind,
+  triggerBrowserNotification,
+} from '../utils/notifications'
 
 const STORAGE_DB_KEY = 'yulitiani_hub_db_v1'
 const STORAGE_SESSION_KEY = 'yulitiani_hub_session_v1'
@@ -46,6 +51,11 @@ interface AppContextValue {
   myEmployee: Employee | null
   myTodayAttendance: AttendanceRecord | null
   needsClockInForPos: boolean
+
+  // App Notifications
+  notifications: AppNotificationItem[]
+  pushNotification: (kind: AppNotificationKind, title: string, message: string) => void
+  dismissNotification: (id: string) => void
 
   // Auth
   loginDemo: (role: UserRole) => void
@@ -203,6 +213,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   })
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
+  const [notifications, setNotifications] = useState<AppNotificationItem[]>([])
+
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id))
+  }, [])
+
+  const pushNotification = useCallback(
+    (kind: AppNotificationKind, title: string, message: string) => {
+      const id = generateId('ntf')
+      const timestamp = new Date().toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+      setNotifications((prev) => [{ id, kind, title, message, timestamp }, ...prev].slice(0, 5))
+      triggerBrowserNotification(title, message)
+      window.setTimeout(() => {
+        setNotifications((prev) => prev.filter((n) => n.id !== id))
+      }, 6500)
+    },
+    []
+  )
 
   const isCloud = Boolean(
     session && (session.mode === 'google' || session.mode === 'password') && session.accessToken
@@ -614,10 +645,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     tx: Omit<PosTransaction, 'id' | 'invoiceNo' | 'date'>
   ): Promise<PosTransaction> => {
     if (isCloud) {
-      return await runCloudAction<PosTransaction>('posCheckout', {
+      const created = await runCloudAction<PosTransaction>('posCheckout', {
         ...tx,
         localDate: getTodayISO(),
       })
+      pushNotification(
+        'transaction',
+        `Transaksi Berhasil • ${created.invoiceNo}`,
+        `${formatRupiah(created.total)} (${created.paymentMethod}) • ${created.customerName} • Kasir: ${created.cashierName}`
+      )
+      return created
     }
 
     const seq = String(db.posTransactions.length + 1).padStart(4, '0')
@@ -662,6 +699,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       posTransactions: [newTx, ...prev.posTransactions],
       financeTransactions: [financeEntry, ...prev.financeTransactions],
     }))
+
+    pushNotification(
+      'transaction',
+      `Transaksi Berhasil • ${newTx.invoiceNo}`,
+      `${formatRupiah(newTx.total)} (${newTx.paymentMethod}) • ${newTx.customerName} • Kasir: ${newTx.cashierName}`
+    )
 
     return newTx
   }
@@ -768,24 +811,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   const upsertAttendance = async (rec: Omit<AttendanceRecord, 'id'>) => {
+    const prevRec = db.attendance.find(
+      (a) => a.employeeId === rec.employeeId && a.date === rec.date
+    )
+    const empName =
+      db.employees.find((e) => e.id === rec.employeeId)?.name || session?.user.name || 'Karyawan'
+    const isNewClockOut = Boolean(!prevRec?.checkOut && rec.checkOut)
+    const isNewClockIn = Boolean(!prevRec?.checkIn && rec.checkIn)
+
     if (isCloud) {
       await runCloudAction('upsertAttendance', { record: rec })
-      return
+    } else {
+      mutateLocal((prev) => {
+        const idx = prev.attendance.findIndex(
+          (a) => a.employeeId === rec.employeeId && a.date === rec.date
+        )
+        if (idx >= 0) {
+          const updated = [...prev.attendance]
+          updated[idx] = { ...updated[idx], ...rec }
+          return { ...prev, attendance: updated }
+        }
+        return {
+          ...prev,
+          attendance: [{ ...rec, id: generateId('att') }, ...prev.attendance],
+        }
+      })
     }
-    mutateLocal((prev) => {
-      const idx = prev.attendance.findIndex(
-        (a) => a.employeeId === rec.employeeId && a.date === rec.date
+
+    if (isNewClockOut) {
+      pushNotification(
+        'clock_out',
+        'Clock Out Berhasil',
+        `${empName} selesai shift pukul ${rec.checkOut}. Laporan penjualan shift siap dikirim ke WA.`
       )
-      if (idx >= 0) {
-        const updated = [...prev.attendance]
-        updated[idx] = { ...updated[idx], ...rec }
-        return { ...prev, attendance: updated }
-      }
-      return {
-        ...prev,
-        attendance: [{ ...rec, id: generateId('att') }, ...prev.attendance],
-      }
-    })
+    } else if (isNewClockIn) {
+      pushNotification(
+        'clock_in',
+        'Clock In Berhasil',
+        `${empName} masuk pukul ${rec.checkIn} (${rec.status}). Selamat bekerja!`
+      )
+    }
   }
 
   const enumerateDateRange = (startDate: string, endDate: string): string[] => {
@@ -1205,6 +1270,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       myEmployee,
       myTodayAttendance,
       needsClockInForPos,
+      notifications,
+      pushNotification,
+      dismissNotification,
       loginDemo,
       loginGoogle,
       loginPassword,
@@ -1245,7 +1313,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateUser,
       deleteUser,
     }),
-    [db, session, activeModule, syncStatus, lastSyncedAt, syncError, myEmployee, myTodayAttendance, needsClockInForPos]
+    [db, session, activeModule, syncStatus, lastSyncedAt, syncError, myEmployee, myTodayAttendance, needsClockInForPos, notifications]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

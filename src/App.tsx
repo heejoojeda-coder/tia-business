@@ -7,6 +7,7 @@ import { PosModule } from './pages/PosModule'
 import { FinanceModule } from './pages/FinanceModule'
 import { HrModule } from './pages/HrModule'
 import { SettingsPage } from './pages/SettingsPage'
+import { AppToastStack } from './components/AppToastStack'
 import { ModuleKey } from './types'
 import { setBrowserTabBrand } from './utils/tabBrandHelper'
 
@@ -286,6 +287,7 @@ export default function App() {
   return (
     <AppProvider>
       <AppContent />
+      <AppToastStack />
     </AppProvider>
   )
 }
