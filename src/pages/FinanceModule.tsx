@@ -39,7 +39,12 @@ const EXPENSE_CATEGORIES = [
   'Biaya Lain-lain',
 ]
 
-export const FinanceModule: React.FC = () => {
+interface FinanceModuleProps {
+  activeSubPage?: string
+  onNavigateSubPage?: (subKey: string) => void
+}
+
+export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onNavigateSubPage }) => {
   const {
     db,
     session,
@@ -49,7 +54,12 @@ export const FinanceModule: React.FC = () => {
     updateBudget,
     deleteBudget,
   } = useApp()
-  const [tab, setTab] = useState<FinTab>('dashboard')
+  const [localTab, setLocalTab] = useState<FinTab>('dashboard')
+  const tab: FinTab = (activeSubPage as FinTab) || localTab
+  const setTab = (next: FinTab) => {
+    setLocalTab(next)
+    onNavigateSubPage?.(next)
+  }
   const [month, setMonth] = useState(getCurrentMonthISO())
 
   // Tx form
