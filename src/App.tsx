@@ -152,12 +152,12 @@ function AppContent() {
 
   useEffect(() => {
     const titles: Record<string, string> = {
-      login: 'TIA BUSINESS HUB — Masuk ke Portal',
+      login: 'TIA BUSINESS HUB | Masuk ke Portal',
       hub: 'TIA BUSINESS HUB',
-      pos: 'Kasir — TIA BUSINESS HUB',
-      finance: 'Manajemen Keuangan — TIA BUSINESS HUB',
-      hr: 'Manajemen HRD — TIA BUSINESS HUB',
-      settings: 'Pengaturan — TIA BUSINESS HUB',
+      pos: 'Kasir | TIA BUSINESS HUB',
+      finance: 'Manajemen Keuangan | TIA BUSINESS HUB',
+      hr: 'Manajemen HRD | TIA BUSINESS HUB',
+      settings: 'Pengaturan | TIA BUSINESS HUB',
     }
     setBrowserTabBrand(titles[effectiveView] || 'TIA BUSINESS HUB', '/icon-heejoo-jeda.png')
   }, [effectiveView])

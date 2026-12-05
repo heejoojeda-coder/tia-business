@@ -87,7 +87,7 @@ interface ModuleLoginTheme {
 
 const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
   pos: {
-    tabTitle: 'Masuk Kasir (POS) — TIA BUSINESS HUB',
+    tabTitle: 'Masuk Kasir (POS) | TIA BUSINESS HUB',
     headerTitle: 'HEEJOO JEDA KASIR',
     headerBadge: 'POS & PENJUALAN',
     headerSubtitle: 'Point of Sale, Cetak Struk & Sinkronisasi Stok Otomatis',
@@ -107,7 +107,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     ],
   },
   finance: {
-    tabTitle: 'Masuk Manajemen Keuangan — TIA BUSINESS HUB',
+    tabTitle: 'Masuk Manajemen Keuangan | TIA BUSINESS HUB',
     headerTitle: 'MANAJEMEN KEUANGAN',
     headerBadge: 'FINANCE & KAS',
     headerSubtitle: 'Arus Kas, Multi Rekening, Anggaran & Laporan Laba Rugi',
@@ -127,7 +127,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     ],
   },
   hr: {
-    tabTitle: 'Masuk Manajemen HRD — TIA BUSINESS HUB',
+    tabTitle: 'Masuk Manajemen HRD | TIA BUSINESS HUB',
     headerTitle: 'MANAJEMEN HRD',
     headerBadge: 'KEPEGAWAIAN',
     headerSubtitle: 'Database Pegawai, Absensi Harian & Penggajian Terintegrasi',
@@ -147,7 +147,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     ],
   },
   hub: {
-    tabTitle: 'TIA BUSINESS HUB — Masuk ke Portal',
+    tabTitle: 'TIA BUSINESS HUB | Masuk ke Portal',
     headerTitle: 'TIA BUSINESS HUB',
     headerBadge: 'HEEJOO JEDA',
     headerSubtitle: 'Portal Bisnis Terpadu • Kasir, Manajemen Keuangan & HRD',
@@ -167,7 +167,7 @@ const MODULE_LOGIN_THEMES: Record<ModuleKey, ModuleLoginTheme> = {
     ],
   },
   settings: {
-    tabTitle: 'Pengaturan — TIA BUSINESS HUB',
+    tabTitle: 'Pengaturan | TIA BUSINESS HUB',
     headerTitle: 'TIA BUSINESS HUB',
     headerBadge: 'PENGATURAN',
     headerSubtitle: 'Pengaturan Bisnis, Hak Akses & Sinkronisasi Google Sheets',
