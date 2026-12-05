@@ -12,6 +12,7 @@ interface BtCharacteristicLike {
 
 interface BtDeviceLike {
   name?: string
+  addEventListener?: (event: string, cb: () => void) => void
   gatt?: {
     connected?: boolean
     connect: () => Promise<{
@@ -26,15 +27,52 @@ interface BtDeviceLike {
 let btDevice: BtDeviceLike | null = null
 let btCharacteristic: BtCharacteristicLike | null = null
 
+// Daftar lengkap Service UUID yang dipakai printer thermal BLE (Xprinter, Eppos, Kassen, Panda, VSC, Rongta, Zjiang, Goojprt, PeriPage, Nordic UART)
 const COMMON_PRINTER_SERVICES = [
   '000018f0-0000-1000-8000-00805f9b34fb',
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
   '49535343-fe7d-4ae5-8fa9-9fafd205e455',
   '0000ff00-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '0000ae30-0000-1000-8000-00805f9b34fb',
+  '0000af30-0000-1000-8000-00805f9b34fb',
+  '0000fee7-0000-1000-8000-00805f9b34fb',
+  'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+  '00001101-0000-1000-8000-00805f9b34fb',
 ]
+
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return (
+    /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
+}
+
+export function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Android/i.test(navigator.userAgent)
+}
 
 export function isWebBluetoothSupported(): boolean {
   return typeof navigator !== 'undefined' && 'bluetooth' in navigator
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms)
+    promise
+      .then((val) => {
+        window.clearTimeout(timer)
+        resolve(val)
+      })
+      .catch((err) => {
+        window.clearTimeout(timer)
+        reject(err)
+      })
+  })
 }
 
 export function getConnectedBluetoothPrinterName(): string | null {
@@ -45,9 +83,14 @@ export function getConnectedBluetoothPrinterName(): string | null {
 }
 
 export async function connectBluetoothPrinter(): Promise<string> {
+  if (isIosDevice() && !isWebBluetoothSupported()) {
+    throw new Error(
+      'Safari & Chrome di iPhone tidak mendukung Web Bluetooth. Gunakan mode "Dialog Print Browser" atau tombol "Bagikan ke App Printer iOS" (atau buka lewat aplikasi Bluefy Browser jika printer mendukung BLE).'
+    )
+  }
   if (!isWebBluetoothSupported()) {
     throw new Error(
-      'Browser ini tidak mendukung Web Bluetooth. Gunakan Google Chrome di Android/Windows atau pilih mode Dialog Print Browser.'
+      'Browser ini tidak mendukung Web Bluetooth. Di Android gunakan mode "RawBT (Bluetooth Classic)" untuk semua printer thermal, atau Google Chrome untuk printer BLE.'
     )
   }
 
@@ -60,24 +103,47 @@ export async function connectBluetoothPrinter(): Promise<string> {
     }
   }
 
-  const device = await nav.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: COMMON_PRINTER_SERVICES,
-  })
-
-  if (!device.gatt) {
-    throw new Error('Perangkat Bluetooth tidak mendukung GATT.')
+  let device: BtDeviceLike
+  try {
+    device = await nav.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: COMMON_PRINTER_SERVICES,
+    })
+  } catch (err) {
+    const name = err instanceof DOMException ? err.name : ''
+    if (name === 'NotFoundError') {
+      throw new Error(
+        'Pencarian dibatalkan atau printer tidak muncul. Jika printer Anda tidak muncul di daftar scan, berarti printer menggunakan Bluetooth Classic (SPP) — silakan pilih mode "RawBT Android" di atas.'
+      )
+    }
+    throw err instanceof Error
+      ? err
+      : new Error('Gagal membuka pemindai Bluetooth. Pastikan Bluetooth & Lokasi GPS HP aktif.')
   }
 
-  const server = await device.gatt.connect()
-  const services = await server.getPrimaryServices()
+  if (!device.gatt) {
+    throw new Error('Perangkat Bluetooth ini tidak mendukung koneksi GATT (BLE). Gunakan mode RawBT Android.')
+  }
+
+  const server = await withTimeout(
+    device.gatt.connect(),
+    20000,
+    'Waktu koneksi Bluetooth habis (timeout 20 detik). Pastikan printer menyala, tidak terhubung ke HP lain, dan coba lagi atau gunakan mode RawBT Android.'
+  )
+
+  const services = await withTimeout(
+    server.getPrimaryServices(),
+    15000,
+    'Printer terhubung, namun tidak merespons layanan cetak BLE. Kemungkinan printer hanya mendukung Bluetooth Classic — gunakan mode RawBT Android.'
+  )
+
   let writable: BtCharacteristicLike | null = null
 
   for (const svc of services) {
     try {
       const chars = await svc.getCharacteristics()
       for (const ch of chars) {
-        if (ch.properties?.write || ch.properties?.writeWithoutResponse) {
+        if (ch.properties?.writeWithoutResponse || ch.properties?.write) {
           writable = ch
           break
         }
@@ -91,9 +157,13 @@ export async function connectBluetoothPrinter(): Promise<string> {
   if (!writable) {
     device.gatt.disconnect()
     throw new Error(
-      'Printer terhubung, tetapi tidak ditemukan channel cetak ESC/POS yang kompatibel.'
+      'Printer terhubung, tetapi tidak ditemukan channel cetak BLE ESC/POS. Gunakan mode "RawBT (Bluetooth Classic Android)" agar kompatibel dengan printer ini.'
     )
   }
+
+  device.addEventListener?.('gattserverdisconnected', () => {
+    btCharacteristic = null
+  })
 
   btDevice = device
   btCharacteristic = writable
@@ -203,6 +273,21 @@ function buildEscPosBytes(tx: PosTransaction, settings: PortalSettings): Uint8Ar
   return new Uint8Array(lines)
 }
 
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const step = 0x8000
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step))
+  }
+  return btoa(binary)
+}
+
+function sendViaRawBt(bytes: Uint8Array) {
+  const base64 = uint8ToBase64(bytes)
+  const url = `rawbt:base64,${base64}`
+  window.location.href = url
+}
+
 async function sendBluetoothBytes(data: Uint8Array) {
   if (!btDevice?.gatt?.connected || !btCharacteristic) {
     await connectBluetoothPrinter()
@@ -210,15 +295,88 @@ async function sendBluetoothBytes(data: Uint8Array) {
   if (!btCharacteristic) {
     throw new Error('Printer Bluetooth belum terhubung.')
   }
-  const chunkSize = 100
+  // MTU default BLE printer thermal adalah 20 byte; kirim bertahap dengan jeda kecil agar tidak terpotong
+  const chunkSize = 20
   for (let i = 0; i < data.length; i += chunkSize) {
     const chunk = data.slice(i, i + chunkSize)
-    if (btCharacteristic.writeValueWithoutResponse && btCharacteristic.properties?.writeWithoutResponse) {
+    if (
+      btCharacteristic.writeValueWithoutResponse &&
+      btCharacteristic.properties?.writeWithoutResponse
+    ) {
       await btCharacteristic.writeValueWithoutResponse(chunk)
     } else {
       await btCharacteristic.writeValue(chunk)
     }
+    await new Promise((resolve) => window.setTimeout(resolve, 20))
   }
+}
+
+export function buildPlainReceiptText(tx: PosTransaction, settings: PortalSettings): string {
+  const r = getEffectiveReceiptSettings(settings)
+  const p = getEffectivePrinterSettings(settings)
+  const width = p.paperWidth === '80mm' ? 42 : 32
+  const divider = '-'.repeat(width)
+  const out: string[] = [
+    'HEEJOO JEDA',
+    ...(r.headerText ? [r.headerText] : []),
+    ...(settings.businessAddress ? [settings.businessAddress] : []),
+    ...(settings.businessPhone ? [settings.businessPhone] : []),
+    divider,
+    padLine('Nota:', tx.invoiceNo, width),
+    padLine('Waktu:', formatDateTime(tx.date), width),
+    ...(r.showCashier ? [padLine('Kasir:', tx.cashierName || '-', width)] : []),
+    ...(r.showOrderInfo
+      ? [
+          padLine(
+            'Tipe:',
+            `${tx.orderType || 'Dine In'}${tx.tableNumber && tx.tableNumber !== '-' ? ` (Meja ${tx.tableNumber})` : ''}`,
+            width
+          ),
+        ]
+      : []),
+    padLine('Plg:', tx.customerName || 'Pelanggan Umum', width),
+    divider,
+  ]
+
+  for (const item of tx.items) {
+    const brand = inferProductBrand(item)
+    out.push(`[${brand}] ${item.name}`)
+    out.push(
+      padLine(`  ${item.qty} x ${formatRupiah(item.price)}`, formatRupiah(item.subtotal), width)
+    )
+    if (r.showItemNotes && item.note) out.push(`  Cat: ${item.note}`)
+  }
+
+  out.push(divider)
+  out.push(padLine('Subtotal', formatRupiah(tx.subtotal), width))
+  if (tx.discount > 0) out.push(padLine('Diskon', `-${formatRupiah(tx.discount)}`, width))
+  if (tx.tax > 0) out.push(padLine('Pajak', formatRupiah(tx.tax), width))
+  out.push(padLine('TOTAL', formatRupiah(tx.total), width))
+  out.push(padLine('Bayar', tx.paymentMethod, width))
+  if (tx.paymentMethod === 'Tunai') {
+    out.push(padLine('Tunai', formatRupiah(tx.paidAmount), width))
+    out.push(padLine('Kembali', formatRupiah(tx.changeAmount), width))
+  }
+  out.push(divider)
+  if (r.footerText) out.push(r.footerText)
+  if (r.extraInfo) out.push(r.extraInfo)
+  return out.join('\n')
+}
+
+export async function shareReceiptToApp(
+  tx: PosTransaction,
+  settings: PortalSettings
+): Promise<'shared' | 'copied'> {
+  const text = buildPlainReceiptText(tx, settings)
+  if (typeof navigator !== 'undefined' && navigator.share) {
+    await navigator.share({
+      title: `Struk ${tx.invoiceNo}`,
+      text,
+    })
+    return 'shared'
+  }
+  await navigator.clipboard.writeText(text)
+  return 'copied'
 }
 
 function escapeHtml(s: string): string {
@@ -344,8 +502,19 @@ function buildReceiptHtml(tx: PosTransaction, settings: PortalSettings): string 
 
 export async function printReceipt(tx: PosTransaction, settings: PortalSettings): Promise<void> {
   const p = getEffectivePrinterSettings(settings)
+  const copies = Math.max(1, Math.min(3, Number(p.copies) || 1))
+
+  if (p.connectionType === 'rawbt') {
+    const single = buildEscPosBytes(tx, settings)
+    const combined = new Uint8Array(single.length * copies)
+    for (let i = 0; i < copies; i++) {
+      combined.set(single, i * single.length)
+    }
+    sendViaRawBt(combined)
+    return
+  }
+
   if (p.connectionType === 'bluetooth') {
-    const copies = Math.max(1, Math.min(3, Number(p.copies) || 1))
     const bytes = buildEscPosBytes(tx, settings)
     for (let i = 0; i < copies; i++) {
       await sendBluetoothBytes(bytes)
@@ -353,16 +522,36 @@ export async function printReceipt(tx: PosTransaction, settings: PortalSettings)
     return
   }
 
-  // Browser print with exact thermal paper width
+  // Browser print with exact thermal paper width (iframe fallback jika popup diblokir di iOS/Android)
+  const html = buildReceiptHtml(tx, settings)
   const win = window.open('', '_blank', 'width=420,height=680')
-  if (!win) {
-    // Fallback if popup blocked
-    window.print()
+  if (win) {
+    win.document.open()
+    win.document.write(html)
+    win.document.close()
     return
   }
-  win.document.open()
-  win.document.write(buildReceiptHtml(tx, settings))
-  win.document.close()
+
+  const iframe = document.createElement('iframe')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  document.body.appendChild(iframe)
+  const doc = iframe.contentWindow?.document
+  if (doc) {
+    doc.open()
+    doc.write(html)
+    doc.close()
+    window.setTimeout(() => {
+      document.body.removeChild(iframe)
+    }, 8000)
+  } else {
+    document.body.removeChild(iframe)
+    window.print()
+  }
 }
 
 export function createSampleReceipt(settings: PortalSettings): PosTransaction {

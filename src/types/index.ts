@@ -263,7 +263,7 @@ export interface ReceiptSettings {
 }
 
 export interface PrinterSettings {
-  connectionType: 'browser' | 'bluetooth'
+  connectionType: 'browser' | 'rawbt' | 'bluetooth'
   paperWidth: '58mm' | '80mm' | 'a4'
   autoPrint: boolean
   copies: number
