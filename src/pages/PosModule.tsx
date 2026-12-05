@@ -39,7 +39,7 @@ import {
   hitungMarginAktual,
   inferProductBrand,
 } from '../utils/fnbHpp'
-import { exportToCsv, formatDateTime, formatRupiah } from '../utils/format'
+import { exportToCsv, formatDate, formatDateTime, formatRupiah, getTodayISO } from '../utils/format'
 import {
   getEffectivePrinterSettings,
   getEffectiveReceiptSettings,
@@ -55,7 +55,7 @@ import { ResepDetailModal } from '../components/pos/ResepDetailModal'
 type PosMainTab = 'dashboard' | 'pos' | 'menu' | 'reports'
 type MenuSubTab = 'daftar' | 'bahan' | 'simulasi'
 type BrandFilter = 'ALL' | ProductBrand
-type ReportPeriod = 'hari_ini' | '7_hari' | 'bulan_ini' | 'semua'
+type ReportPeriod = 'hari_ini' | 'tanggal' | '7_hari' | 'bulan_ini' | 'semua'
 
 const PAYMENT_METHODS: PaymentMethod[] = [
   'Tunai',
@@ -193,6 +193,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
 
   // Reports State
   const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('hari_ini')
+  const [reportDate, setReportDate] = useState<string>(() => getTodayISO())
   const [reportBrandFilter, setReportBrandFilter] = useState<BrandFilter>('ALL')
 
   const categories = useMemo(
@@ -429,18 +430,155 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   )
 
   // Reports Filtering & Split HEEJOO vs JEDA
+  const toLocalYmd = (dateInput: string | Date) => {
+    const d = new Date(dateInput)
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  }
+
   const periodTransactions = useMemo(() => {
     const now = new Date()
+    const todayYmd = toLocalYmd(now)
     return db.posTransactions.filter((t) => {
       const d = new Date(t.date)
-      if (reportPeriod === 'hari_ini') return d.toDateString() === now.toDateString()
+      if (reportPeriod === 'hari_ini') return toLocalYmd(d) === todayYmd
+      if (reportPeriod === 'tanggal') return toLocalYmd(d) === reportDate
       if (reportPeriod === '7_hari') return (now.getTime() - d.getTime()) / 86400000 <= 7
       if (reportPeriod === 'bulan_ini') {
         return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
       }
       return true
     })
-  }, [db.posTransactions, reportPeriod])
+  }, [db.posTransactions, reportPeriod, reportDate])
+
+  const reportPaymentBreakdown = useMemo(() => {
+    const list =
+      reportBrandFilter === 'ALL'
+        ? periodTransactions
+        : periodTransactions.filter((tx) =>
+            tx.items.some((it) => inferProductBrand(it) === reportBrandFilter)
+          )
+    const map = new Map<string, { method: string; count: number; total: number }>()
+    PAYMENT_METHODS.forEach((m) => map.set(m, { method: m, count: 0, total: 0 }))
+    list.forEach((tx) => {
+      const key = tx.paymentMethod || 'Tunai'
+      const cur = map.get(key) || { method: key, count: 0, total: 0 }
+      cur.count += 1
+      cur.total += tx.total
+      map.set(key, cur)
+    })
+    return Array.from(map.values()).filter(
+      (x) => x.count > 0 || x.method === 'Tunai' || x.method === 'QRIS'
+    )
+  }, [periodTransactions, reportBrandFilter])
+
+  const reportPeriodLabel =
+    reportPeriod === 'hari_ini'
+      ? `Hari Ini (${formatDate(getTodayISO())})`
+      : reportPeriod === 'tanggal'
+      ? `Tanggal ${formatDate(reportDate)}`
+      : reportPeriod === '7_hari'
+      ? '7 Hari Terakhir'
+      : reportPeriod === 'bulan_ini'
+      ? 'Bulan Ini'
+      : 'Semua Periode'
+
+  const copyWhatsAppDailyReport = () => {
+    const pmLines = reportPaymentBreakdown
+      .filter((p) => p.count > 0)
+      .map((p) => `• ${p.method}: ${formatRupiah(p.total)} (${p.count} nota)`)
+    const topLines = bestSellers.map(
+      (b, idx) => `${idx + 1}. [${b.brand}] ${b.name} — ${b.qty} porsi (${formatRupiah(b.omset)})`
+    )
+    const text = [
+      `*DAILY REPORT PENJUALAN — Heejoo Jeda*`,
+      `Periode: ${reportPeriodLabel}`,
+      `Filter Brand: ${reportBrandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : reportBrandFilter}`,
+      `----------------------------`,
+      `Total Transaksi: ${activeReportSummary.trxCount} nota (${activeReportSummary.qty} porsi)`,
+      `*Total Omzet: ${formatRupiah(activeReportSummary.omset)}*`,
+      `• HEEJOO: ${formatRupiah(reportHeejoo.omset)} (${heejooShareReport}%)`,
+      `• JEDA: ${formatRupiah(reportJeda.omset)} (${jedaShareReport}%)`,
+      `Total HPP: ${formatRupiah(activeReportSummary.hpp)}`,
+      `*Laba Kotor: ${formatRupiah(activeReportSummary.laba)}*`,
+      `----------------------------`,
+      `*Rekap Metode Pembayaran:*`,
+      ...(pmLines.length > 0 ? pmLines : ['• Belum ada transaksi']),
+      ...(topLines.length > 0
+        ? [`----------------------------`, `*Menu Terlaris:*`, ...topLines]
+        : []),
+    ].join('\n')
+    navigator.clipboard.writeText(text)
+    alert('Daily Report berhasil disalin! Siap ditempel ke WhatsApp.')
+  }
+
+  const printDailyReport = () => {
+    const pSet = getEffectivePrinterSettings(db.settings)
+    const pageWidth = pSet.paperWidth === '80mm' ? '80mm' : pSet.paperWidth === 'a4' ? '210mm' : '58mm'
+    const bodyWidth = pSet.paperWidth === '80mm' ? '72mm' : pSet.paperWidth === 'a4' ? '120mm' : '50mm'
+    const pmRows = reportPaymentBreakdown
+      .filter((p) => p.count > 0)
+      .map(
+        (p) =>
+          `<div class="row"><span>${p.method} (${p.count})</span><strong>${formatRupiah(p.total)}</strong></div>`
+      )
+      .join('')
+    const topRows = bestSellers
+      .map(
+        (b, i) =>
+          `<div class="row"><span>${i + 1}. ${b.name} (${b.qty}x)</span><span>${formatRupiah(b.omset)}</span></div>`
+      )
+      .join('')
+
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Daily Report — ${reportPeriodLabel}</title>
+  <style>
+    @page { size: ${pageWidth} auto; margin: 3mm; }
+    body { font-family: 'Courier New', monospace; font-size: 11px; color: #000; width: ${bodyWidth}; margin: 0 auto; padding: 4px; }
+    .center { text-align: center; }
+    .row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0; }
+    .dash { border-top: 1px dashed #000; margin: 6px 0; }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div style="font-size:14px;font-weight:800;">Heejoo Jeda</div>
+    <div style="font-weight:700;">DAILY REPORT PENJUALAN</div>
+    <div style="font-size:10px;">${reportPeriodLabel}</div>
+  </div>
+  <div class="dash"></div>
+  <div class="row"><span>Transaksi</span><strong>${activeReportSummary.trxCount} nota</strong></div>
+  <div class="row"><span>Total Porsi</span><strong>${activeReportSummary.qty} porsi</strong></div>
+  <div class="row"><span>HEEJOO (${heejooShareReport}%)</span><span>${formatRupiah(reportHeejoo.omset)}</span></div>
+  <div class="row"><span>JEDA (${jedaShareReport}%)</span><span>${formatRupiah(reportJeda.omset)}</span></div>
+  <div class="row" style="font-size:13px;font-weight:800;border-top:1px solid #000;padding-top:3px;margin-top:3px;">
+    <span>TOTAL OMZET</span><span>${formatRupiah(activeReportSummary.omset)}</span>
+  </div>
+  <div class="row"><span>Total HPP</span><span>${formatRupiah(activeReportSummary.hpp)}</span></div>
+  <div class="row"><strong>Laba Kotor</strong><strong>${formatRupiah(activeReportSummary.laba)}</strong></div>
+  <div class="dash"></div>
+  <div style="font-weight:700;margin-bottom:3px;">REKAP METODE BAYAR</div>
+  ${pmRows || '<div>Belum ada transaksi</div>'}
+  ${topRows ? `<div class="dash"></div><div style="font-weight:700;margin-bottom:3px;">MENU TERLARIS</div>${topRows}` : ''}
+  <div class="dash"></div>
+  <div class="center" style="font-size:10px;">Dicetak: ${formatDateTime(new Date().toISOString())}</div>
+  <script>window.onload=function(){setTimeout(function(){window.print();window.close();},250);};</script>
+</body>
+</html>`
+    const win = window.open('', '_blank', 'width=440,height=700')
+    if (!win) {
+      window.print()
+      return
+    }
+    win.document.open()
+    win.document.write(html)
+    win.document.close()
+  }
 
   const reportAll = useMemo(
     () => computeBrandSummary(periodTransactions, db.products, 'ALL'),
@@ -1615,10 +1753,11 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
           {/* Filter Bar Periode & Brand */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 {(
                   [
                     { key: 'hari_ini', label: 'Hari Ini' },
+                    { key: 'tanggal', label: 'Pilih Tanggal' },
                     { key: '7_hari', label: '7 Hari' },
                     { key: 'bulan_ini', label: 'Bulan Ini' },
                     { key: 'semua', label: 'Semua' },
@@ -1638,6 +1777,28 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   </button>
                 ))}
               </div>
+
+              {reportPeriod === 'tanggal' && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={reportDate}
+                    onChange={(e) => setReportDate(e.target.value || getTodayISO())}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#007D85]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const y = new Date()
+                      y.setDate(y.getDate() - 1)
+                      setReportDate(toLocalYmd(y))
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#334155] cursor-pointer"
+                  >
+                    Kemarin
+                  </button>
+                </div>
+              )}
 
               {/* Filter Laporan Terpisah: Gabungan | HEEJOO | JEDA */}
               <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
@@ -1668,16 +1829,66 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleExportReportCsv}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold text-xs shadow-xs cursor-pointer shrink-0"
-            >
-              <Download className="w-4 h-4" />
-              <span>
-                Export CSV ({reportBrandFilter === 'ALL' ? 'Semua' : reportBrandFilter})
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={copyWhatsAppDailyReport}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs shadow-xs cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Salin WA</span>
+              </button>
+              <button
+                type="button"
+                onClick={printDailyReport}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs shadow-xs cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cetak Report</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportReportCsv}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold text-xs shadow-xs cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Rekap Tutup Kasir per Metode Pembayaran */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
+                  Rekap Metode Pembayaran (Tutup Kasir)
+                </h4>
+                <p className="text-[11px] text-[#64748B]">{reportPeriodLabel}</p>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-[#64748B] block">
+                  Total Omzet ({activeReportSummary.trxCount} Nota)
+                </span>
+                <span className="mds-numeric text-base font-extrabold text-[#047857]">
+                  {formatRupiah(activeReportSummary.omset)}
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {reportPaymentBreakdown.map((pm) => (
+                <div
+                  key={pm.method}
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/80"
+                >
+                  <div className="text-[11px] font-bold text-[#475569]">{pm.method}</div>
+                  <div className="mds-numeric text-sm font-extrabold text-[#0F172A] mt-1">
+                    {formatRupiah(pm.total)}
+                  </div>
+                  <div className="text-[10px] text-[#64748B] mt-0.5">{pm.count} transaksi</div>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Kartu Pelaporan Terpisah HEEJOO vs JEDA */}
