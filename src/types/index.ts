@@ -80,7 +80,14 @@ export interface PosCartItem {
   note?: string
 }
 
-export type PaymentMethod = 'Tunai' | 'QRIS' | 'Transfer Bank' | 'Kartu Debit'
+export type PaymentMethod =
+  | 'Tunai'
+  | 'QRIS'
+  | 'Grab'
+  | 'Gojek'
+  | 'E-Wallet'
+  | 'Transfer Bank'
+  | 'Kartu Debit'
 export type OrderType = 'Dine In' | 'Take Away'
 
 export interface PosTransaction {

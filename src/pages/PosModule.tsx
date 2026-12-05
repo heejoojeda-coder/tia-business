@@ -54,7 +54,15 @@ type MenuSubTab = 'daftar' | 'bahan' | 'simulasi'
 type BrandFilter = 'ALL' | ProductBrand
 type ReportPeriod = 'hari_ini' | '7_hari' | 'bulan_ini' | 'semua'
 
-const PAYMENT_METHODS: PaymentMethod[] = ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu Debit']
+const PAYMENT_METHODS: PaymentMethod[] = [
+  'Tunai',
+  'QRIS',
+  'Grab',
+  'Gojek',
+  'E-Wallet',
+  'Transfer Bank',
+  'Kartu Debit',
+]
 const STORAGE_INGREDIENTS_KEY = 'heejoo_master_ingredients_v1'
 
 interface BrandSummary {
@@ -383,8 +391,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   }, [todayTransactions])
 
   const todayPaymentBreakdown = useMemo(() => {
-    const methods: PaymentMethod[] = ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu Debit']
-    return methods.map((m) => {
+    return PAYMENT_METHODS.map((m) => {
       const list = todayTransactions.filter((t) => t.paymentMethod === m)
       return {
         method: m,
@@ -1278,7 +1285,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 </div>
 
                 {/* Metode Pembayaran */}
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   {PAYMENT_METHODS.map((m) => (
                     <button
                       key={m}

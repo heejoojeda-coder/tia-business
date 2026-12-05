@@ -530,7 +530,11 @@ function posCheckout_(p, user) {
   const pick = function (t) { const a = accounts.find(function (x) { return x.type === t; }); return a ? a.id : ''; };
   const accId =
     p.financeAccountId ||
-    (p.paymentMethod === 'Tunai' ? pick('cash') : p.paymentMethod === 'QRIS' ? pick('ewallet') : pick('bank')) ||
+    (p.paymentMethod === 'Tunai'
+      ? pick('cash')
+      : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].indexOf(p.paymentMethod) >= 0
+      ? pick('ewallet')
+      : pick('bank')) ||
     (accounts[0] ? accounts[0].id : '');
 
   const tx = {

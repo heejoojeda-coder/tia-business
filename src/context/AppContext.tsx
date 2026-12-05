@@ -633,7 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       tx.financeAccountId ||
       (tx.paymentMethod === 'Tunai'
         ? db.financeAccounts.find((a) => a.type === 'cash')?.id
-        : tx.paymentMethod === 'QRIS'
+        : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].includes(tx.paymentMethod)
         ? db.financeAccounts.find((a) => a.type === 'ewallet')?.id
         : db.financeAccounts.find((a) => a.type === 'bank')?.id) ||
       db.financeAccounts[0]?.id ||
