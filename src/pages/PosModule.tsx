@@ -3,8 +3,9 @@ import {
   AlertTriangle,
   Calculator,
   CheckCircle2,
-  Download,
   Eye,
+  FileSpreadsheet,
+  FileText,
   LayoutDashboard,
   MessageCircle,
   Minus,
@@ -39,7 +40,8 @@ import {
   hitungMarginAktual,
   inferProductBrand,
 } from '../utils/fnbHpp'
-import { exportToCsv, formatDate, formatDateTime, formatRupiah, getTodayISO } from '../utils/format'
+import { formatDate, formatDateTime, formatRupiah, getTodayISO } from '../utils/format'
+import { exportPosReportExcel, exportPosReportPdfA4 } from '../utils/posReportExport'
 import {
   getEffectivePrinterSettings,
   getEffectiveReceiptSettings,
@@ -622,51 +624,29 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       .slice(0, 5)
   }, [periodTransactions, reportBrandFilter])
 
-  const handleExportReportCsv = () => {
-    const headers = [
-      'No Nota',
-      'Waktu',
-      'Brand',
-      'Menu',
-      'Qty',
-      'Harga Satuan',
-      'Subtotal',
-      'Total HPP',
-      'Laba Kotor',
-      'Tipe Pesanan',
-      'Meja',
-      'Metode Bayar',
-      'Kasir',
-      'Pelanggan',
-    ]
-    const rows: (string | number)[][] = []
-    visibleReportTransactions.forEach((tx) => {
-      tx.items.forEach((it) => {
-        const b = inferProductBrand(it)
-        if (reportBrandFilter !== 'ALL' && b !== reportBrandFilter) return
-        const prod = db.products.find((p) => p.id === it.productId)
-        const unitCost = it.buyPrice ?? prod?.buyPrice ?? 0
-        const totalHpp = unitCost * it.qty
-        rows.push([
-          tx.invoiceNo,
-          formatDateTime(tx.date),
-          b,
-          it.name,
-          it.qty,
-          it.price,
-          it.subtotal,
-          totalHpp,
-          it.subtotal - totalHpp,
-          tx.orderType || 'Dine In',
-          tx.tableNumber || '-',
-          tx.paymentMethod,
-          tx.cashierName,
-          tx.customerName,
-        ])
-      })
-    })
-    const label = reportBrandFilter === 'ALL' ? 'semua' : reportBrandFilter.toLowerCase()
-    exportToCsv(`laporan-kasir-${label}-${reportPeriod}.csv`, headers, rows)
+  const buildReportExportParams = () => ({
+    settings: db.settings,
+    periodLabel: reportPeriodLabel,
+    periodSlug: reportPeriod === 'tanggal' ? reportDate : reportPeriod,
+    brandFilter: reportBrandFilter,
+    preparedBy: session?.user.name || 'Kasir',
+    summary: activeReportSummary,
+    heejooSummary: reportHeejoo,
+    jedaSummary: reportJeda,
+    heejooShare: heejooShareReport,
+    jedaShare: jedaShareReport,
+    paymentBreakdown: reportPaymentBreakdown,
+    bestSellers,
+    transactions: visibleReportTransactions,
+    products: db.products,
+  })
+
+  const handleExportReportExcel = () => {
+    exportPosReportExcel(buildReportExportParams())
+  }
+
+  const handleExportReportPdf = () => {
+    exportPosReportPdfA4(buildReportExportParams())
   }
 
   const copyWhatsAppReceipt = (tx: PosTransaction) => {
@@ -1848,11 +1828,21 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               </button>
               <button
                 type="button"
-                onClick={handleExportReportCsv}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold text-xs shadow-xs cursor-pointer"
+                onClick={handleExportReportPdf}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                title="Export Laporan Penjualan PDF Format A4 Profesional"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
+                <FileText className="w-3.5 h-3.5" />
+                <span>Export PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportReportExcel}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs shadow-xs cursor-pointer"
+                title="Export Laporan Penjualan Excel (.xlsx)"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Export Excel</span>
               </button>
             </div>
           </div>
