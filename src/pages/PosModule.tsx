@@ -349,6 +349,74 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     [db.products]
   )
 
+  const yesterdayTransactions = useMemo(() => {
+    const y = new Date()
+    y.setDate(y.getDate() - 1)
+    const yStr = y.toDateString()
+    return db.posTransactions.filter((t) => new Date(t.date).toDateString() === yStr)
+  }, [db.posTransactions])
+
+  const yesterdayOmset = useMemo(
+    () => yesterdayTransactions.reduce((s, t) => s + t.total, 0),
+    [yesterdayTransactions]
+  )
+
+  const omsetDeltaPct =
+    yesterdayOmset > 0
+      ? Math.round(((todayAll.omset - yesterdayOmset) / yesterdayOmset) * 100)
+      : todayAll.omset > 0
+      ? 100
+      : 0
+
+  const todayAvgOrder = todayAll.trxCount > 0 ? Math.round(todayAll.omset / todayAll.trxCount) : 0
+  const todayGrossMarginPct =
+    todayAll.omset > 0 ? Math.round((todayAll.laba / todayAll.omset) * 100) : 0
+
+  const todayOrderTypeStats = useMemo(() => {
+    let dineIn = 0
+    let takeAway = 0
+    todayTransactions.forEach((t) => {
+      if (t.orderType === 'Take Away') takeAway += 1
+      else dineIn += 1
+    })
+    return { dineIn, takeAway }
+  }, [todayTransactions])
+
+  const todayPaymentBreakdown = useMemo(() => {
+    const methods: PaymentMethod[] = ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu Debit']
+    return methods.map((m) => {
+      const list = todayTransactions.filter((t) => t.paymentMethod === m)
+      return {
+        method: m,
+        count: list.length,
+        total: list.reduce((s, t) => s + t.total, 0),
+      }
+    })
+  }, [todayTransactions])
+
+  const todayTopMenus = useMemo(() => {
+    const map: Record<string, { name: string; brand: ProductBrand; qty: number; omset: number }> = {}
+    todayTransactions.forEach((tx) => {
+      tx.items.forEach((it) => {
+        const b = inferProductBrand(it)
+        if (!map[it.name]) map[it.name] = { name: it.name, brand: b, qty: 0, omset: 0 }
+        map[it.name].qty += it.qty
+        map[it.name].omset += it.subtotal
+      })
+    })
+    return Object.values(map)
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5)
+  }, [todayTransactions])
+
+  const recentTodayTx = useMemo(
+    () =>
+      [...todayTransactions]
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        .slice(0, 5),
+    [todayTransactions]
+  )
+
   // Reports Filtering & Split HEEJOO vs JEDA
   const periodTransactions = useMemo(() => {
     const now = new Date()
@@ -555,24 +623,42 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
           {/* KPI Strip Hari Ini */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-              <div className="text-[11px] font-bold uppercase text-[#64748B]">Omzet Hari Ini</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase text-[#64748B]">Omzet Hari Ini</div>
+                {(yesterdayOmset > 0 || todayAll.omset > 0) && (
+                  <span
+                    className={`mds-numeric text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                      omsetDeltaPct >= 0
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}
+                  >
+                    {omsetDeltaPct >= 0 ? `+${omsetDeltaPct}%` : `${omsetDeltaPct}%`} vs kemarin
+                  </span>
+                )}
+              </div>
               <div className="mds-numeric text-2xl font-extrabold text-[#0F172A] mt-1">
                 {formatRupiah(todayAll.omset)}
               </div>
               <div className="text-[11px] text-[#047857] font-semibold mt-1">
-                {todayAll.trxCount} transaksi • {todayAll.qty} item terjual
+                {todayAll.trxCount} transaksi • {todayAll.qty} item • Rata-rata {formatRupiah(todayAvgOrder)}
               </div>
             </div>
 
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-              <div className="text-[11px] font-bold uppercase text-[#64748B]">
-                Laba Kotor Hari Ini
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase text-[#64748B]">
+                  Laba Kotor Hari Ini
+                </div>
+                <span className="mds-numeric text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Margin {todayGrossMarginPct}%
+                </span>
               </div>
               <div className="mds-numeric text-2xl font-extrabold text-[#047857] mt-1">
                 {formatRupiah(todayAll.laba)}
               </div>
               <div className="mds-numeric text-[11px] text-[#64748B] mt-1">
-                HPP: {formatRupiah(todayAll.hpp)}
+                HPP: {formatRupiah(todayAll.hpp)} • Dine In {todayOrderTypeStats.dineIn} / Take Away {todayOrderTypeStats.takeAway}
               </div>
             </div>
 
@@ -715,6 +801,146 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       </div>
                     )
                   })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Baris Informasi Operasional Kasir: Metode Pembayaran, Top 5 Menu, Transaksi Terbaru */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Rekap Metode Pembayaran (Tutup Kasir) */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0F172A]">
+                  Rekap Pembayaran Hari Ini
+                </h3>
+                <p className="text-[11px] text-[#64748B]">
+                  Acuan cepat rekonsiliasi laci kas &amp; settlement QRIS/Bank.
+                </p>
+              </div>
+              <div className="space-y-2">
+                {todayPaymentBreakdown.map((pm) => {
+                  const pct = todayAll.omset > 0 ? Math.round((pm.total / todayAll.omset) * 100) : 0
+                  return (
+                    <div
+                      key={pm.method}
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-800">
+                          {pm.method}{' '}
+                          <span className="text-[10px] font-medium text-slate-500">
+                            ({pm.count} trx)
+                          </span>
+                        </span>
+                        <span className="mds-numeric font-extrabold text-slate-900">
+                          {formatRupiah(pm.total)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-600 rounded-full transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Top 5 Menu Terlaris Hari Ini */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0F172A]">
+                  Menu Terlaris Hari Ini
+                </h3>
+                <p className="text-[11px] text-[#64748B]">
+                  5 menu dengan penjualan terbanyak sepanjang hari ini.
+                </p>
+              </div>
+              {todayTopMenus.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  Belum ada penjualan hari ini.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {todayTopMenus.map((item, idx) => (
+                    <div
+                      key={item.name}
+                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">{item.name}</div>
+                          <span
+                            className={`inline-block px-1.5 py-0.2 rounded text-[9px] font-extrabold border ${getBrandBadgeStyle(
+                              item.brand
+                            )}`}
+                          >
+                            {item.brand}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="mds-numeric font-extrabold text-slate-900">
+                          {item.qty} pcs
+                        </div>
+                        <div className="mds-numeric text-[10px] text-emerald-700 font-semibold">
+                          {formatRupiah(item.omset)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 5 Transaksi Terbaru Hari Ini */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F172A]">
+                    Transaksi Terbaru
+                  </h3>
+                  <p className="text-[11px] text-[#64748B]">
+                    Klik nota untuk melihat / cetak ulang struk.
+                  </p>
+                </div>
+              </div>
+              {recentTodayTx.length === 0 ? (
+                <div className="text-xs text-slate-400 text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  Belum ada transaksi tercatat hari ini.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {recentTodayTx.map((tx) => (
+                    <button
+                      key={tx.id}
+                      type="button"
+                      onClick={() => setReceipt(tx)}
+                      className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/60 border border-slate-100 hover:border-emerald-200 flex items-center justify-between gap-2 text-xs transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">
+                          {tx.invoiceNo} • {tx.customerName}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {new Date(tx.date).toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          • {tx.paymentMethod} • Kasir: {tx.cashierName}
+                        </div>
+                      </div>
+                      <div className="mds-numeric font-extrabold text-emerald-700 shrink-0">
+                        {formatRupiah(tx.total)}
+                      </div>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
