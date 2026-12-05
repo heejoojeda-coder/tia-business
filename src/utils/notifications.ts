@@ -6,6 +6,8 @@ export interface AppNotificationItem {
   title: string
   message: string
   timestamp: string
+  createdAt?: string
+  read?: boolean
 }
 
 /**
