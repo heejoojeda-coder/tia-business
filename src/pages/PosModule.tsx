@@ -364,7 +364,23 @@ export const PosModule: React.FC = () => {
   }, [periodTransactions, reportBrandFilter])
 
   const handleExportReportCsv = () => {
-    const rows: Record<string, string | number>[] = []
+    const headers = [
+      'No Nota',
+      'Waktu',
+      'Brand',
+      'Menu',
+      'Qty',
+      'Harga Satuan',
+      'Subtotal',
+      'Total HPP',
+      'Laba Kotor',
+      'Tipe Pesanan',
+      'Meja',
+      'Metode Bayar',
+      'Kasir',
+      'Pelanggan',
+    ]
+    const rows: (string | number)[][] = []
     visibleReportTransactions.forEach((tx) => {
       tx.items.forEach((it) => {
         const b = inferProductBrand(it)
@@ -372,26 +388,26 @@ export const PosModule: React.FC = () => {
         const prod = db.products.find((p) => p.id === it.productId)
         const unitCost = it.buyPrice ?? prod?.buyPrice ?? 0
         const totalHpp = unitCost * it.qty
-        rows.push({
-          No_Nota: tx.invoiceNo,
-          Waktu: formatDateTime(tx.date),
-          Brand: b,
-          Menu: it.name,
-          Qty: it.qty,
-          Harga_Satuan: it.price,
-          Subtotal: it.subtotal,
-          Total_HPP: totalHpp,
-          Laba_Kotor: it.subtotal - totalHpp,
-          Tipe_Pesanan: tx.orderType || 'Dine In',
-          Meja: tx.tableNumber || '-',
-          Metode_Bayar: tx.paymentMethod,
-          Kasir: tx.cashierName,
-          Pelanggan: tx.customerName,
-        })
+        rows.push([
+          tx.invoiceNo,
+          formatDateTime(tx.date),
+          b,
+          it.name,
+          it.qty,
+          it.price,
+          it.subtotal,
+          totalHpp,
+          it.subtotal - totalHpp,
+          tx.orderType || 'Dine In',
+          tx.tableNumber || '-',
+          tx.paymentMethod,
+          tx.cashierName,
+          tx.customerName,
+        ])
       })
     })
     const label = reportBrandFilter === 'ALL' ? 'semua' : reportBrandFilter.toLowerCase()
-    exportToCsv(`laporan-kasir-${label}-${reportPeriod}.csv`, rows)
+    exportToCsv(`laporan-kasir-${label}-${reportPeriod}.csv`, headers, rows)
   }
 
   const copyWhatsAppReceipt = (tx: PosTransaction) => {
