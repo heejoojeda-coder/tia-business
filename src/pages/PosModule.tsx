@@ -93,11 +93,41 @@ function computeBrandSummary(
   return { omset, hpp, laba: omset - hpp, qty, trxCount }
 }
 
-export const PosModule: React.FC = () => {
+interface PosModuleProps {
+  activeSubPage?: string
+  onNavigateSubPage?: (subKey: string) => void
+}
+
+export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateSubPage }) => {
   const { db, session, createPosTransaction, addProduct, updateProduct, deleteProduct } = useApp()
 
-  const [mainTab, setMainTab] = useState<PosMainTab>('dashboard')
-  const [menuSubTab, setMenuSubTab] = useState<MenuSubTab>('daftar')
+  const [localMainTab, setLocalMainTab] = useState<PosMainTab>('dashboard')
+  const [localMenuSubTab, setLocalMenuSubTab] = useState<MenuSubTab>('daftar')
+
+  // Sinkronisasi tab dengan sidebar & browser history
+  const mainTab: PosMainTab = activeSubPage
+    ? activeSubPage.startsWith('menu')
+      ? 'menu'
+      : (activeSubPage as PosMainTab)
+    : localMainTab
+
+  const menuSubTab: MenuSubTab = activeSubPage?.startsWith('menu:')
+    ? (activeSubPage.split(':')[1] as MenuSubTab)
+    : localMenuSubTab
+
+  const setMainTab = (tab: PosMainTab) => {
+    setLocalMainTab(tab)
+    if (onNavigateSubPage) {
+      onNavigateSubPage(tab === 'menu' ? `menu:${menuSubTab}` : tab)
+    }
+  }
+
+  const setMenuSubTab = (sub: MenuSubTab) => {
+    setLocalMenuSubTab(sub)
+    if (onNavigateSubPage) {
+      onNavigateSubPage(`menu:${sub}`)
+    }
+  }
 
   // Master Bahan Baku (disimpan di localStorage)
   const [masterIngredients, setMasterIngredients] = useState<MasterIngredient[]>(() => {
