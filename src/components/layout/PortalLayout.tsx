@@ -5,8 +5,11 @@ import {
   BarChart3,
   Calculator,
   CalendarCheck,
+  CalendarOff,
+  Clock,
   Cloud,
   CloudOff,
+  FileEdit,
   HardDrive,
   Landmark,
   LayoutDashboard,
@@ -28,6 +31,10 @@ import {
 import { useApp } from '../../context/AppContext'
 import { ROLE_LABELS } from '../../data/seedData'
 import { ModuleKey, UserRole } from '../../types'
+import {
+  ClockOutBeforeLogoutModal,
+  EmployeeSelfServiceModal,
+} from '../hr/EmployeeSelfServiceModal'
 
 export interface SidebarSubItem {
   key: string
@@ -105,7 +112,9 @@ const MODULE_META: Record<
     sidebarBg: '/bg-sidebar-hrd.jpg',
     menus: [
       { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
-      { key: 'attendance', label: 'Absensi Harian', icon: <CalendarCheck className="w-4 h-4" /> },
+      { key: 'attendance', label: 'Absensi & Clock In/Out', icon: <CalendarCheck className="w-4 h-4" /> },
+      { key: 'leaves', label: 'Izin & Cuti', icon: <CalendarOff className="w-4 h-4" /> },
+      { key: 'corrections', label: 'Koreksi Absen', icon: <FileEdit className="w-4 h-4" /> },
       { key: 'payroll', label: 'Penggajian & Slip', icon: <Banknote className="w-4 h-4" /> },
     ],
   },
@@ -141,8 +150,27 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
     switchDemoRole,
     syncStatus,
     syncNow,
+    myEmployee,
+    myTodayAttendance,
   } = useApp()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [selfServiceOpen, setSelfServiceOpen] = useState(false)
+  const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
+  const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+
+  const handleRequestLogout = () => {
+    if (
+      session &&
+      session.user.role !== 'owner' &&
+      myEmployee &&
+      myTodayAttendance?.checkIn &&
+      !myTodayAttendance?.checkOut
+    ) {
+      setLogoutReminderOpen(true)
+      return
+    }
+    logout()
+  }
 
   if (!session || activeModule === 'hub') return null
 
@@ -363,8 +391,32 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
             </h1>
           </div>
 
-          {/* Kanan Atas: Portal Hub, Status/Role, Profil User & Keluar */}
+          {/* Kanan Atas: Absensi Cepat, Portal Hub, Status/Role, Profil User & Keluar */}
           <div className="flex items-center gap-2 shrink-0">
+            {myEmployee && (
+              <button
+                type="button"
+                onClick={() => setSelfServiceOpen(true)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                  myTodayAttendance?.checkOut
+                    ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                    : myTodayAttendance?.checkIn
+                    ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+                    : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
+                }`}
+                title="Absensi Clock In/Out, Izin & Koreksi Absen"
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">
+                  {myTodayAttendance?.checkOut
+                    ? `Selesai (${myTodayAttendance.checkOut})`
+                    : myTodayAttendance?.checkIn
+                    ? `In ${myTodayAttendance.checkIn} • Clock Out`
+                    : 'Clock In'}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onBackToHub}
@@ -417,7 +469,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
               </div>
               <button
                 type="button"
-                onClick={logout}
+                onClick={handleRequestLogout}
                 title="Keluar"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
               >
@@ -473,6 +525,37 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           </div>
         </nav>
       </div>
+
+      <EmployeeSelfServiceModal
+        open={selfServiceOpen}
+        initialTab="clock"
+        onClose={() => {
+          setSelfServiceOpen(false)
+          setLogoutAfterClockOut(false)
+        }}
+        onClockSuccess={(mode) => {
+          setSelfServiceOpen(false)
+          if (mode === 'out' && logoutAfterClockOut) {
+            setLogoutAfterClockOut(false)
+            logout()
+          }
+        }}
+      />
+
+      <ClockOutBeforeLogoutModal
+        open={logoutReminderOpen}
+        checkInTime={myTodayAttendance?.checkIn}
+        onCancel={() => setLogoutReminderOpen(false)}
+        onLogoutAnyway={() => {
+          setLogoutReminderOpen(false)
+          logout()
+        }}
+        onClockOutNow={() => {
+          setLogoutReminderOpen(false)
+          setLogoutAfterClockOut(true)
+          setSelfServiceOpen(true)
+        }}
+      />
     </div>
   )
 }

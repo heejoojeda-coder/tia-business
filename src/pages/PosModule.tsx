@@ -39,6 +39,11 @@ import {
   inferProductBrand,
 } from '../utils/fnbHpp'
 import { exportToCsv, formatDateTime, formatRupiah } from '../utils/format'
+import {
+  getEffectivePrinterSettings,
+  getEffectiveReceiptSettings,
+  printReceipt,
+} from '../utils/printer'
 import { MasterBahanTab } from '../components/pos/MasterBahanTab'
 import { SimulasiHppTab } from '../components/pos/SimulasiHppTab'
 import { MenuHppModal } from '../components/pos/MenuHppModal'
@@ -324,6 +329,11 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       setReceipt(created)
       setMobileCartOpen(false)
       clearCart()
+      if (getEffectivePrinterSettings(db.settings).autoPrint) {
+        printReceipt(created, db.settings).catch(() => {
+          // user can still click Cetak Struk manually in receipt modal
+        })
+      }
     } finally {
       setCheckingOut(false)
     }
@@ -463,7 +473,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         }`
     )
     const text = [
-      `*HEEJOO JEDA — ${db.settings.businessName}*`,
+      `*Heejoo Jeda*`,
       `Nota: ${tx.invoiceNo}`,
       `Waktu: ${formatDateTime(tx.date)}`,
       `Pesanan: ${tx.orderType || 'Dine In'}${
@@ -1640,7 +1650,9 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       {/* ========================================================= */}
       {/* MODAL STRUK PEMBAYARAN + CETAK + SALIN WHATSAPP */}
       {/* ========================================================= */}
-      {receipt && (
+      {receipt && (() => {
+        const rSet = getEffectiveReceiptSettings(db.settings)
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
           <div className="bg-white text-slate-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl relative text-xs receipt-print">
             <button
@@ -1652,9 +1664,19 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </button>
 
             <div className="text-center space-y-1 mds-numeric">
-              <h3 className="text-base font-extrabold uppercase tracking-tight px-6">
-                HEEJOO JEDA — {db.settings.businessName}
+              {rSet.showLogo && (
+                <img
+                  src="/icon-heejoo-jeda.png"
+                  alt="Logo"
+                  className="w-11 h-11 object-contain mx-auto mb-1"
+                />
+              )}
+              <h3 className="text-base font-extrabold tracking-tight px-6">
+                Heejoo Jeda
               </h3>
+              {rSet.headerText && (
+                <p className="text-[10.5px] text-slate-500">{rSet.headerText}</p>
+              )}
               <p className="text-[10px] text-slate-500">
                 {db.settings.businessAddress} • {db.settings.businessPhone}
               </p>
@@ -1669,15 +1691,23 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   <span>Waktu:</span>
                   <span>{formatDateTime(receipt.date)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Tipe / Meja:</span>
-                  <span>
-                    {receipt.orderType || 'Dine In'}{' '}
-                    {receipt.tableNumber && receipt.tableNumber !== '-'
-                      ? `(Meja ${receipt.tableNumber})`
-                      : ''}
-                  </span>
-                </div>
+                {rSet.showCashier && (
+                  <div className="flex justify-between">
+                    <span>Kasir:</span>
+                    <span>{receipt.cashierName}</span>
+                  </div>
+                )}
+                {rSet.showOrderInfo && (
+                  <div className="flex justify-between">
+                    <span>Tipe / Meja:</span>
+                    <span>
+                      {receipt.orderType || 'Dine In'}{' '}
+                      {receipt.tableNumber && receipt.tableNumber !== '-'
+                        ? `(Meja ${receipt.tableNumber})`
+                        : ''}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>Pelanggan:</span>
                   <span>{receipt.customerName}</span>
@@ -1695,7 +1725,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       </span>
                       <span className="text-[10px] text-slate-500">
                         {item.qty} x {formatRupiah(item.price)}
-                        {item.note ? ` (${item.note})` : ''}
+                        {rSet.showItemNotes && item.note ? ` (${item.note})` : ''}
                       </span>
                     </div>
                     <span className="font-bold shrink-0">{formatRupiah(item.subtotal)}</span>
@@ -1739,15 +1769,20 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               </div>
 
               <div className="border-b border-dashed border-slate-300 my-3" />
-              <p className="text-[10px] text-slate-500">
-                Terima kasih telah berkunjung ke HEEJOO JEDA!
-              </p>
+              {rSet.footerText && <p className="text-[10px] text-slate-500">{rSet.footerText}</p>}
+              {rSet.extraInfo && (
+                <p className="text-[10px] text-slate-500 whitespace-pre-line">{rSet.extraInfo}</p>
+              )}
             </div>
 
             <div className="mt-5 grid grid-cols-2 gap-2 no-print">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() =>
+                  printReceipt(receipt, db.settings).catch((err) =>
+                    alert(err instanceof Error ? err.message : 'Gagal mencetak struk.')
+                  )
+                }
                 className="py-2.5 px-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -1764,7 +1799,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {/* Modals Menu & Resep */}
       {showMenuModal && (

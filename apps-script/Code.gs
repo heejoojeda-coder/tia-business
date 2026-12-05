@@ -16,15 +16,20 @@
 
 // ========================= KONFIGURASI =========================
 const OWNER_EMAIL = 'heejoojeda@gmail.com';
-const GOOGLE_CLIENT_ID = 'TEMPEL_CLIENT_ID_ANDA.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = '765910205001-jcg2trtcv6ghhnf63bi5i4dgc17d92b4.apps.googleusercontent.com';
 // ===============================================================
 
+// ATURAN: Jika menambah kolom baru di masa depan, WAJIB tambahkan di paling belakang agar tidak menggeser data lama.
 const SCHEMA = {
-  users: ['id', 'name', 'email', 'role', 'active', 'lastLogin'],
-  products: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active', 'brand'],
+  users: ['id', 'name', 'email', 'username', 'passwordHash', 'role', 'active', 'lastLogin'],
+  products: [
+    'id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active',
+    'brand', 'description', 'recipeIngredients', 'overheadCost', 'targetMargin',
+  ],
   posTransactions: [
     'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
     'tax', 'total', 'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
+    'orderType', 'tableNumber', 'discountPercent', 'totalCost', 'grossProfit',
   ],
   financeAccounts: ['id', 'name', 'type', 'accountNumber', 'initialBalance'],
   financeTransactions: [
@@ -32,9 +37,24 @@ const SCHEMA = {
   ],
   budgets: ['id', 'category', 'monthlyLimit'],
   employees: [
-    'id', 'nip', 'name', 'email', 'phone', 'department', 'position', 'joinDate', 'baseSalary', 'allowance', 'status',
+    'id', 'nip', 'nik', 'name', 'birthPlace', 'birthDate', 'gender', 'address', 'religion',
+    'maritalStatus', 'email', 'linkedUserId', 'phone', 'department', 'position', 'joinDate',
+    'baseSalary', 'allowance', 'status',
   ],
-  attendance: ['id', 'employeeId', 'date', 'checkIn', 'checkOut', 'status', 'notes'],
+  attendance: [
+    'id', 'employeeId', 'date', 'checkIn', 'checkOut', 'status', 'notes',
+    'checkInLat', 'checkInLng', 'checkInDistance', 'checkInPhoto',
+    'checkOutLat', 'checkOutLng', 'checkOutDistance', 'checkOutPhoto',
+  ],
+  leaveRequests: [
+    'id', 'employeeId', 'type', 'startDate', 'endDate', 'totalDays', 'reason', 'status',
+    'requestedAt', 'requestedBy', 'reviewedBy', 'reviewedAt', 'reviewNote',
+  ],
+  attendanceCorrections: [
+    'id', 'employeeId', 'date', 'originalCheckIn', 'originalCheckOut', 'originalStatus',
+    'requestedCheckIn', 'requestedCheckOut', 'requestedStatus', 'reason', 'status',
+    'requestedAt', 'requestedBy', 'reviewedBy', 'reviewedAt', 'reviewNote',
+  ],
   payrolls: [
     'id', 'employeeId', 'period', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary', 'status',
     'paidDate', 'financeTxId',
@@ -51,17 +71,21 @@ const SHEET_NAMES = {
   budgets: 'Anggaran',
   employees: 'Pegawai',
   attendance: 'Absensi',
+  leaveRequests: 'PengajuanIzinCuti',
+  attendanceCorrections: 'KoreksiAbsensi',
   payrolls: 'Penggajian',
   settings: 'Pengaturan',
 };
 
 const NUMBER_FIELDS = [
-  'buyPrice', 'sellPrice', 'stock', 'minStock', 'subtotal', 'discount', 'tax', 'total', 'paidAmount',
-  'changeAmount', 'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus',
-  'deduction', 'netSalary',
+  'buyPrice', 'sellPrice', 'stock', 'minStock', 'overheadCost', 'targetMargin', 'subtotal', 'discount',
+  'discountPercent', 'tax', 'total', 'totalCost', 'grossProfit', 'paidAmount', 'changeAmount',
+  'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary',
+  'checkInLat', 'checkInLng', 'checkInDistance', 'checkOutLat', 'checkOutLng', 'checkOutDistance', 'totalDays',
 ];
+const DECIMAL_FIELDS = ['checkInLat', 'checkInLng', 'checkOutLat', 'checkOutLng'];
 const BOOL_FIELDS = ['active'];
-const JSON_FIELDS = ['items'];
+const JSON_FIELDS = ['items', 'recipeIngredients'];
 const ROLES = ['owner', 'kasir', 'keuangan', 'hrd'];
 
 const DEFAULT_SETTINGS = {
@@ -75,6 +99,16 @@ const DEFAULT_SETTINGS = {
     keuangan: { pos: false, finance: true, hr: false, settings: false },
     hrd: { pos: false, finance: false, hr: true, settings: false },
   },
+  attendanceSettings: {
+    officeName: 'HEEJOO X JEDA (Komplek Komodo Gym)',
+    officeLat: -8.498213999471561,
+    officeLng: 119.89356344324295,
+    radiusMeters: 100,
+    workStartTime: '08:00',
+    lateToleranceMinutes: 15,
+    requireSelfie: true,
+    requireRadius: true,
+  },
 };
 
 // Modul yang boleh MEMBACA tiap koleksi
@@ -87,6 +121,8 @@ const READ_ACCESS = {
   budgets: ['finance'],
   employees: ['hr'],
   attendance: ['hr'],
+  leaveRequests: ['hr'],
+  attendanceCorrections: ['hr'],
   payrolls: ['hr', 'finance'],
 };
 
@@ -109,6 +145,26 @@ function doGet() {
 function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+
+    // Login dengan Username / Email + Password (belum punya token)
+    if (body.action === 'loginPassword') {
+      const lockLogin = LockService.getScriptLock();
+      if (!lockLogin.tryLock(25000)) throw new Error('Server sedang sibuk, silakan coba lagi beberapa detik lagi.');
+      try {
+        ensureSetup_();
+        const loginRes = loginPassword_(body.payload || {});
+        return json_({
+          ok: true,
+          result: { sessionToken: loginRes.sessionToken, expiresAt: loginRes.expiresAt },
+          me: sanitizeUser_(loginRes.user),
+          db: snapshot_(loginRes.user),
+          meta: meta_(loginRes.user),
+        });
+      } finally {
+        lockLogin.releaseLock();
+      }
+    }
+
     const auth = authenticate_(body.token);
 
     const lock = LockService.getScriptLock();
@@ -121,7 +177,7 @@ function doPost(e) {
       return json_({
         ok: true,
         result: result === undefined ? null : result,
-        me: me,
+        me: sanitizeUser_(me),
         db: snapshot_(me),
         meta: meta_(me),
       });
@@ -155,6 +211,18 @@ function handle_(action, p, user) {
       return posCheckout_(p, user);
     case 'upsertAttendance':
       return upsertAttendance_(p.record, user);
+    case 'createLeaveRequest':
+      return createLeaveRequest_(p.record, user);
+    case 'reviewLeaveRequest':
+      return reviewLeaveRequest_(p, user);
+    case 'deleteLeaveRequest':
+      return deleteLeaveRequest_(p.id, user);
+    case 'createAttendanceCorrection':
+      return createAttendanceCorrection_(p.record, user);
+    case 'reviewAttendanceCorrection':
+      return reviewAttendanceCorrection_(p, user);
+    case 'deleteAttendanceCorrection':
+      return deleteAttendanceCorrection_(p.id, user);
     case 'generatePayroll':
       return generatePayroll_(p.period, user);
     case 'updatePayroll':
@@ -178,9 +246,72 @@ function authError_(msg) {
   return e;
 }
 
+function sha256_(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text || ''), Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+function sanitizeUser_(u) {
+  if (!u) return null;
+  const copy = Object.assign({}, u);
+  delete copy.passwordHash;
+  delete copy.password;
+  return copy;
+}
+
+function loginPassword_(p) {
+  const identifier = String(p.identifier || '').trim().toLowerCase();
+  const password = String(p.password || '');
+  if (!identifier || !password) {
+    throw authError_('Username/Email dan Password wajib diisi.');
+  }
+
+  const users = readAll_('users');
+  const u = users.find(function (x) {
+    return (
+      String(x.email || '').trim().toLowerCase() === identifier ||
+      (x.username && String(x.username).trim().toLowerCase() === identifier)
+    );
+  });
+
+  if (!u) {
+    throw authError_('Username atau email tidak ditemukan.');
+  }
+  if (!u.active) {
+    throw authError_('Akun Anda sedang dinonaktifkan oleh Owner.');
+  }
+  if (!u.passwordHash) {
+    throw authError_('Password belum diatur untuk akun ini. Silakan login dengan Google atau minta Owner mengatur password di menu Pengaturan.');
+  }
+  if (u.passwordHash !== sha256_(password)) {
+    throw authError_('Password salah. Silakan coba lagi.');
+  }
+
+  u.lastLogin = new Date().toISOString();
+  upsertRow_('users', u);
+
+  const sessionToken = 'ses_' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  const ttlSec = 21600; // 6 jam
+  CacheService.getScriptCache().put('sess_' + sessionToken, JSON.stringify({ email: String(u.email).toLowerCase() }), ttlSec);
+
+  return {
+    user: u,
+    sessionToken: sessionToken,
+    expiresAt: Date.now() + ttlSec * 1000,
+  };
+}
+
 function authenticate_(token) {
   if (!token) throw authError_('Token login tidak ditemukan. Silakan login ulang.');
   const cache = CacheService.getScriptCache();
+
+  // Sesi dari login Username & Password
+  if (String(token).indexOf('ses_') === 0) {
+    const sessRaw = cache.get('sess_' + token);
+    if (!sessRaw) throw authError_('Sesi login telah berakhir. Silakan login kembali.');
+    return JSON.parse(sessRaw);
+  }
+
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token);
   const key = 'tok_' + Utilities.base64EncodeWebSafe(digest);
   const hit = cache.get(key);
@@ -242,13 +373,58 @@ function requirePerm_(user, mod) {
   if (!perms_(user)[mod]) throw new Error('Anda tidak memiliki hak akses untuk modul ini.');
 }
 
+function findEmployeeForUser_(user) {
+  if (!user) return null;
+  const email = String(user.email || '').trim().toLowerCase();
+  const username = String(user.username || '').trim().toLowerCase();
+  if (!email && !username) return null;
+  const all = readAll_('employees');
+  return (
+    all.find(function (e) {
+      const linked = String(e.linkedUserId || '').trim().toLowerCase();
+      const empEmail = String(e.email || '').trim().toLowerCase();
+      return (
+        (email && (linked === email || empEmail === email)) ||
+        (username && (linked === username || empEmail === username))
+      );
+    }) || null
+  );
+}
+
+function requireHrOrSelf_(user, employeeId) {
+  if (perms_(user).hr) return;
+  const myEmp = findEmployeeForUser_(user);
+  if (myEmp && String(myEmp.id) === String(employeeId)) return;
+  throw new Error('Anda hanya dapat mengelola data absensi/pengajuan milik Anda sendiri.');
+}
+
 function snapshot_(user) {
   const p = perms_(user);
   const out = {};
   Object.keys(READ_ACCESS).forEach(function (coll) {
     const allowed = READ_ACCESS[coll].some(function (m) { return p[m]; });
-    out[coll] = allowed ? readAll_(coll) : [];
+    const rows = allowed ? readAll_(coll) : [];
+    out[coll] = coll === 'users' ? rows.map(sanitizeUser_) : rows;
   });
+
+  // Self-service: pengguna non-HRD tetap menerima data pegawai & absensi/izin miliknya sendiri (tanpa data gaji/pegawai lain)
+  if (!p.hr) {
+    const myEmp = findEmployeeForUser_(user);
+    if (myEmp) {
+      const safeEmp = Object.assign({}, myEmp, { baseSalary: 0, allowance: 0 });
+      out.employees = [safeEmp];
+      out.attendance = readAll_('attendance').filter(function (a) {
+        return String(a.employeeId) === String(myEmp.id);
+      });
+      out.leaveRequests = readAll_('leaveRequests').filter(function (r) {
+        return String(r.employeeId) === String(myEmp.id);
+      });
+      out.attendanceCorrections = readAll_('attendanceCorrections').filter(function (c) {
+        return String(c.employeeId) === String(myEmp.id);
+      });
+    }
+  }
+
   out.settings = publicSettings_();
   return out;
 }
@@ -278,17 +454,31 @@ function upsertGeneric_(coll, record, user) {
   }
   if (coll === 'users') {
     rec.email = String(rec.email || '').trim().toLowerCase();
+    rec.username = String(rec.username || '').trim().toLowerCase();
     if (!rec.email) throw new Error('Email pengguna wajib diisi.');
     if (ROLES.indexOf(rec.role) < 0) rec.role = 'kasir';
     if (rec.email === OWNER_EMAIL.toLowerCase()) {
       rec.role = 'owner';
       rec.active = true;
     }
-    const dup = readAll_('users').find(function (u) { return u.email === rec.email && u.id !== rec.id; });
+    const allUsers = readAll_('users');
+    const dup = allUsers.find(function (u) { return u.email === rec.email && u.id !== rec.id; });
     if (dup) throw new Error('Email ' + rec.email + ' sudah terdaftar.');
+    if (rec.username) {
+      const dupUser = allUsers.find(function (u) {
+        return u.username && String(u.username).toLowerCase() === rec.username && u.id !== rec.id;
+      });
+      if (dupUser) throw new Error('Username "' + rec.username + '" sudah dipakai pengguna lain.');
+    }
+    if (record.password && String(record.password).trim() !== '') {
+      rec.passwordHash = sha256_(String(record.password));
+    } else if (existing && existing.passwordHash) {
+      rec.passwordHash = existing.passwordHash;
+    }
+    delete rec.password;
   }
   upsertRow_(coll, rec);
-  return rec;
+  return coll === 'users' ? sanitizeUser_(rec) : rec;
 }
 
 function deleteGeneric_(coll, id, user) {
@@ -355,11 +545,16 @@ function posCheckout_(p, user) {
     date: now.toISOString(),
     cashierName: user.name,
     customerName: p.customerName || 'Pelanggan Umum',
-    items: enrichedItems,
+    orderType: p.orderType || 'Dine In',
+    tableNumber: p.tableNumber || '-',
+    items: items,
     subtotal: Number(p.subtotal) || 0,
     discount: Number(p.discount) || 0,
+    discountPercent: Number(p.discountPercent) || 0,
     tax: Number(p.tax) || 0,
     total: Number(p.total) || 0,
+    totalCost: Number(p.totalCost) || 0,
+    grossProfit: Number(p.grossProfit) || 0,
     paidAmount: Number(p.paidAmount) || 0,
     changeAmount: Number(p.changeAmount) || 0,
     paymentMethod: p.paymentMethod || 'Tunai',
@@ -406,8 +601,8 @@ function posCheckout_(p, user) {
 }
 
 function upsertAttendance_(record, user) {
-  requirePerm_(user, 'hr');
   if (!record || !record.employeeId || !record.date) throw new Error('Data absensi tidak lengkap.');
+  requireHrOrSelf_(user, record.employeeId);
   const existing = readAll_('attendance').find(function (a) {
     return a.employeeId === record.employeeId && a.date === record.date;
   });
@@ -415,6 +610,168 @@ function upsertAttendance_(record, user) {
   rec.id = existing ? existing.id : newId_('att');
   upsertRow_('attendance', rec);
   return rec;
+}
+
+function enumerateDates_(startStr, endStr) {
+  const out = [];
+  const start = new Date(startStr + 'T00:00:00Z');
+  const end = new Date(endStr + 'T00:00:00Z');
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return out;
+  const cur = new Date(start.getTime());
+  let guard = 0;
+  while (cur <= end && guard < 90) {
+    out.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    guard++;
+  }
+  return out;
+}
+
+function createLeaveRequest_(record, user) {
+  if (!record || !record.employeeId || !record.startDate || !record.endDate || !record.type) {
+    throw new Error('Data pengajuan izin/cuti tidak lengkap.');
+  }
+  requireHrOrSelf_(user, record.employeeId);
+  const dates = enumerateDates_(record.startDate, record.endDate);
+  if (!dates.length) throw new Error('Rentang tanggal tidak valid.');
+  const rec = {
+    id: newId_('lvr'),
+    employeeId: record.employeeId,
+    type: record.type,
+    startDate: record.startDate,
+    endDate: record.endDate,
+    totalDays: dates.length,
+    reason: String(record.reason || '').trim(),
+    status: 'Menunggu',
+    requestedAt: new Date().toISOString(),
+    requestedBy: record.requestedBy || user.name,
+    reviewedBy: '',
+    reviewedAt: '',
+    reviewNote: '',
+  };
+  upsertRow_('leaveRequests', rec);
+  return rec;
+}
+
+function reviewLeaveRequest_(p, user) {
+  if (user.role !== 'owner') {
+    throw new Error('Hanya Owner yang dapat menyetujui atau menolak pengajuan izin/cuti.');
+  }
+  const rec = findById_('leaveRequests', p.id);
+  if (!rec) throw new Error('Pengajuan izin/cuti tidak ditemukan.');
+  if (p.status !== 'Disetujui' && p.status !== 'Ditolak') {
+    throw new Error('Status persetujuan tidak valid.');
+  }
+  rec.status = p.status;
+  rec.reviewedBy = user.name;
+  rec.reviewedAt = new Date().toISOString();
+  rec.reviewNote = String(p.reviewNote || '').trim();
+  upsertRow_('leaveRequests', rec);
+
+  if (p.status === 'Disetujui') {
+    const attStatus = rec.type === 'Sakit' ? 'Sakit' : rec.type === 'Izin' ? 'Izin' : 'Cuti';
+    const dates = enumerateDates_(rec.startDate, rec.endDate);
+    const allAtt = readAll_('attendance');
+    dates.forEach(function (d) {
+      const existing = allAtt.find(function (a) {
+        return a.employeeId === rec.employeeId && a.date === d;
+      });
+      const attRec = Object.assign({}, existing || {}, {
+        id: existing ? existing.id : newId_('att'),
+        employeeId: rec.employeeId,
+        date: d,
+        status: attStatus,
+        notes: '[' + rec.type + ' Disetujui Owner] ' + (rec.reason || ''),
+      });
+      upsertRow_('attendance', attRec);
+    });
+  }
+  return rec;
+}
+
+function deleteLeaveRequest_(id, user) {
+  const rec = findById_('leaveRequests', id);
+  if (!rec) return null;
+  requireHrOrSelf_(user, rec.employeeId);
+  if (rec.status !== 'Menunggu' && user.role !== 'owner') {
+    throw new Error('Pengajuan yang sudah diproses hanya dapat dihapus oleh Owner.');
+  }
+  deleteRow_('leaveRequests', id);
+  return id;
+}
+
+function createAttendanceCorrection_(record, user) {
+  if (!record || !record.employeeId || !record.date || !record.requestedStatus) {
+    throw new Error('Data pengajuan koreksi absen tidak lengkap.');
+  }
+  requireHrOrSelf_(user, record.employeeId);
+  const existing = readAll_('attendance').find(function (a) {
+    return a.employeeId === record.employeeId && a.date === record.date;
+  });
+  const rec = {
+    id: newId_('cor'),
+    employeeId: record.employeeId,
+    date: record.date,
+    originalCheckIn: existing ? (existing.checkIn || '') : (record.originalCheckIn || ''),
+    originalCheckOut: existing ? (existing.checkOut || '') : (record.originalCheckOut || ''),
+    originalStatus: existing ? (existing.status || '') : (record.originalStatus || ''),
+    requestedCheckIn: record.requestedCheckIn || '',
+    requestedCheckOut: record.requestedCheckOut || '',
+    requestedStatus: record.requestedStatus,
+    reason: String(record.reason || '').trim(),
+    status: 'Menunggu',
+    requestedAt: new Date().toISOString(),
+    requestedBy: record.requestedBy || user.name,
+    reviewedBy: '',
+    reviewedAt: '',
+    reviewNote: '',
+  };
+  upsertRow_('attendanceCorrections', rec);
+  return rec;
+}
+
+function reviewAttendanceCorrection_(p, user) {
+  if (user.role !== 'owner') {
+    throw new Error('Hanya Owner yang dapat menyetujui atau menolak koreksi absen.');
+  }
+  const rec = findById_('attendanceCorrections', p.id);
+  if (!rec) throw new Error('Pengajuan koreksi absen tidak ditemukan.');
+  if (p.status !== 'Disetujui' && p.status !== 'Ditolak') {
+    throw new Error('Status persetujuan tidak valid.');
+  }
+  rec.status = p.status;
+  rec.reviewedBy = user.name;
+  rec.reviewedAt = new Date().toISOString();
+  rec.reviewNote = String(p.reviewNote || '').trim();
+  upsertRow_('attendanceCorrections', rec);
+
+  if (p.status === 'Disetujui') {
+    const existing = readAll_('attendance').find(function (a) {
+      return a.employeeId === rec.employeeId && a.date === rec.date;
+    });
+    const attRec = Object.assign({}, existing || {}, {
+      id: existing ? existing.id : newId_('att'),
+      employeeId: rec.employeeId,
+      date: rec.date,
+      checkIn: rec.requestedCheckIn || (existing ? existing.checkIn : ''),
+      checkOut: rec.requestedCheckOut || (existing ? existing.checkOut : ''),
+      status: rec.requestedStatus,
+      notes: '[Koreksi Disetujui Owner] ' + (rec.reason || ''),
+    });
+    upsertRow_('attendance', attRec);
+  }
+  return rec;
+}
+
+function deleteAttendanceCorrection_(id, user) {
+  const rec = findById_('attendanceCorrections', id);
+  if (!rec) return null;
+  requireHrOrSelf_(user, rec.employeeId);
+  if (rec.status !== 'Menunggu' && user.role !== 'owner') {
+    throw new Error('Koreksi yang sudah diproses hanya dapat dihapus oleh Owner.');
+  }
+  deleteRow_('attendanceCorrections', id);
+  return id;
 }
 
 function generatePayroll_(period, user) {
@@ -496,6 +853,9 @@ function updateSettings_(partial, user) {
     rp.owner = { pos: true, finance: true, hr: true, settings: true };
     setSetting_('rolePermissions', rp);
   }
+  if (partial.receiptSettings) setSetting_('receiptSettings', partial.receiptSettings);
+  if (partial.printerSettings) setSetting_('printerSettings', partial.printerSettings);
+  if (partial.attendanceSettings) setSetting_('attendanceSettings', partial.attendanceSettings);
   return publicSettings_();
 }
 
@@ -552,19 +912,21 @@ function sheet_(coll) {
     sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
     sh.setFrozenRows(1);
-  } else if (sh.getLastColumn() < cols.length) {
-    // Auto-append any newly added schema columns (e.g. "brand") on existing spreadsheets
-    const missingStart = sh.getLastColumn() + 1;
-    const missingCols = cols.slice(sh.getLastColumn());
-    sh.getRange(1, missingStart, 1, missingCols.length)
-      .setValues([missingCols])
-      .setFontWeight('bold')
-      .setBackground('#e0e7ff');
+  } else {
+    const existingCols = sh.getLastColumn();
+    const curHeader = existingCols > 0 ? sh.getRange(1, 1, 1, Math.min(existingCols, cols.length)).getValues()[0] : [];
+    const headerMismatch =
+      existingCols < cols.length ||
+      cols.some(function (c, i) { return curHeader[i] !== c; });
+    if (headerMismatch) {
+      sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
+    }
   }
   return sh;
 }
 
 function fmt_(field) {
+  if (DECIMAL_FIELDS.indexOf(field) >= 0) return '0.000000';
   return NUMBER_FIELDS.indexOf(field) >= 0 ? '#,##0' : '@';
 }
 
@@ -584,7 +946,16 @@ function decodeValue_(field, v) {
   }
   if (v instanceof Date) {
     const tz = Session.getScriptTimeZone();
-    if (field === 'checkIn' || field === 'checkOut') return Utilities.formatDate(v, tz, 'HH:mm');
+    if (
+      field === 'checkIn' ||
+      field === 'checkOut' ||
+      field === 'originalCheckIn' ||
+      field === 'originalCheckOut' ||
+      field === 'requestedCheckIn' ||
+      field === 'requestedCheckOut'
+    ) {
+      return Utilities.formatDate(v, tz, 'HH:mm');
+    }
     if (field === 'period') return Utilities.formatDate(v, tz, 'yyyy-MM');
     return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
   }
@@ -682,6 +1053,9 @@ function publicSettings_() {
     businessPhone: s.businessPhone,
     taxRate: Number(s.taxRate) || 0,
     rolePermissions: s.rolePermissions,
+    receiptSettings: s.receiptSettings || null,
+    printerSettings: s.printerSettings || null,
+    attendanceSettings: s.attendanceSettings || DEFAULT_SETTINGS.attendanceSettings,
   };
 }
 

@@ -1,14 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
+  Bluetooth,
   Building2,
   CheckCircle2,
   Cloud,
   Download,
   ExternalLink,
   Pencil,
+  Printer,
+  Receipt,
   RefreshCw,
-  RotateCcw,
   Save,
   Search,
   Shield,
@@ -20,12 +22,24 @@ import {
   UserX,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { ROLE_LABELS } from '../data/seedData'
-import { PortalUser, RolePermissions, UserRole } from '../types'
-import { formatDateTime } from '../utils/format'
+import {
+  DEFAULT_PRINTER_SETTINGS,
+  DEFAULT_RECEIPT_SETTINGS,
+  ROLE_LABELS,
+} from '../data/seedData'
+import { PortalUser, PrinterSettings, ReceiptSettings, RolePermissions, UserRole } from '../types'
+import { formatDateTime, formatRupiah } from '../utils/format'
+import {
+  connectBluetoothPrinter,
+  createSampleReceipt,
+  disconnectBluetoothPrinter,
+  getConnectedBluetoothPrinterName,
+  isWebBluetoothSupported,
+  printReceipt,
+} from '../utils/printer'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard } from '../components/ui'
 
-type SettingsTab = 'rbac' | 'business' | 'sheets'
+type SettingsTab = 'rbac' | 'business' | 'receipt' | 'printer' | 'sheets'
 
 const PRIMARY_OWNER_EMAIL = 'heejoojeda@gmail.com'
 
@@ -41,6 +55,8 @@ const MODULE_LABELS: { key: keyof RolePermissions; label: string }[] = [
 interface UserFormState {
   name: string
   email: string
+  username: string
+  password: string
   role: UserRole
   active: boolean
 }
@@ -48,6 +64,8 @@ interface UserFormState {
 const EMPTY_USER_FORM: UserFormState = {
   name: '',
   email: '',
+  username: '',
+  password: '',
   role: 'kasir',
   active: true,
 }
@@ -68,7 +86,6 @@ export const SettingsPage: React.FC = () => {
     syncError,
     exportDatabaseJson,
     importDatabaseJson,
-    resetDemoData,
   } = useApp()
 
   const [tab, setTab] = useState<SettingsTab>('rbac')
@@ -79,6 +96,20 @@ export const SettingsPage: React.FC = () => {
   const [businessAddress, setBusinessAddress] = useState(db.settings.businessAddress)
   const [businessPhone, setBusinessPhone] = useState(db.settings.businessPhone)
   const [taxRate, setTaxRate] = useState(String(db.settings.taxRate))
+
+  const [receiptForm, setReceiptForm] = useState<ReceiptSettings>({
+    ...DEFAULT_RECEIPT_SETTINGS,
+    ...(db.settings.receiptSettings || {}),
+  })
+  const [printerForm, setPrinterForm] = useState<PrinterSettings>({
+    ...DEFAULT_PRINTER_SETTINGS,
+    ...(db.settings.printerSettings || {}),
+  })
+  const [btConnectedName, setBtConnectedName] = useState<string | null>(() =>
+    getConnectedBluetoothPrinterName()
+  )
+  const [btConnecting, setBtConnecting] = useState(false)
+  const [testingPrint, setTestingPrint] = useState(false)
 
   // User Management state
   const [userSearch, setUserSearch] = useState('')
@@ -91,6 +122,11 @@ export const SettingsPage: React.FC = () => {
   const [savingUser, setSavingUser] = useState(false)
 
   const [notice, setNotice] = useState<{ type: 'info' | 'error'; text: string } | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [importStatus, setImportStatus] = useState<{
+    type: 'info' | 'success' | 'error'
+    text: string
+  } | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const flashNotice = (text: string, type: 'info' | 'error' = 'info') => {
@@ -153,6 +189,8 @@ export const SettingsPage: React.FC = () => {
     setUserForm({
       name: user.name,
       email: user.email,
+      username: user.username || '',
+      password: '',
       role: user.role,
       active: user.active,
     })
@@ -200,6 +238,8 @@ export const SettingsPage: React.FC = () => {
         await updateUser(editingUser.id, {
           name: cleanName,
           email: isPrimaryOwner ? editingUser.email : cleanEmail,
+          username: userForm.username.trim().toLowerCase(),
+          ...(userForm.password.trim() ? { password: userForm.password } : {}),
           role: isPrimaryOwner ? 'owner' : userForm.role,
           active: isPrimaryOwner || isSelf ? true : userForm.active,
         })
@@ -208,6 +248,8 @@ export const SettingsPage: React.FC = () => {
         await addUser({
           name: cleanName,
           email: cleanEmail,
+          username: userForm.username.trim().toLowerCase(),
+          ...(userForm.password.trim() ? { password: userForm.password } : {}),
           role: userForm.role,
           active: userForm.active,
         })
@@ -282,7 +324,7 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault()
     try {
       await updateSettings({
-        businessName: businessName.trim() || 'Yulitiani Business Hub',
+        businessName: businessName.trim() || 'HEEJOO X JEDA',
         businessAddress: businessAddress.trim(),
         businessPhone: businessPhone.trim(),
         taxRate: Math.max(0, Number(taxRate) || 0),
@@ -290,6 +332,71 @@ export const SettingsPage: React.FC = () => {
       flashNotice('Profil bisnis berhasil diperbarui.')
     } catch (err) {
       flashNotice(err instanceof Error ? err.message : 'Gagal menyimpan profil bisnis.', 'error')
+    }
+  }
+
+  const handleSaveReceipt = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      await updateSettings({ receiptSettings: receiptForm })
+      flashNotice('Pengaturan struk berhasil disimpan.')
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan struk.', 'error')
+    }
+  }
+
+  const handleSavePrinter = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      await updateSettings({ printerSettings: printerForm })
+      flashNotice('Pengaturan printer berhasil disimpan.')
+    } catch (err) {
+      flashNotice(
+        err instanceof Error ? err.message : 'Gagal menyimpan pengaturan printer.',
+        'error'
+      )
+    }
+  }
+
+  const handleConnectBluetooth = async () => {
+    setBtConnecting(true)
+    try {
+      const name = await connectBluetoothPrinter()
+      setBtConnectedName(name)
+      const next = { ...printerForm, connectionType: 'bluetooth' as const, printerName: name }
+      setPrinterForm(next)
+      await updateSettings({ printerSettings: next })
+      flashNotice(`Printer Bluetooth "${name}" berhasil terhubung!`)
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Gagal menghubungkan Bluetooth.', 'error')
+    } finally {
+      setBtConnecting(false)
+    }
+  }
+
+  const handleDisconnectBluetooth = () => {
+    disconnectBluetoothPrinter()
+    setBtConnectedName(null)
+    flashNotice('Koneksi printer Bluetooth diputuskan.')
+  }
+
+  const handleTestPrint = async () => {
+    setTestingPrint(true)
+    try {
+      const mergedSettings = {
+        ...db.settings,
+        businessName,
+        businessAddress,
+        businessPhone,
+        receiptSettings: receiptForm,
+        printerSettings: printerForm,
+      }
+      await printReceipt(createSampleReceipt(mergedSettings), mergedSettings)
+      flashNotice('Perintah tes cetak struk berhasil dikirim!')
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Gagal tes cetak struk.', 'error')
+    } finally {
+      setTestingPrint(false)
     }
   }
 
@@ -311,14 +418,31 @@ export const SettingsPage: React.FC = () => {
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    setImporting(true)
+    setImportStatus({
+      type: 'info',
+      text: `Membaca & mengimpor "${file.name}" (${(file.size / 1024).toFixed(0)} KB)... Mohon tunggu beberapa detik.`,
+    })
     const reader = new FileReader()
     reader.onload = async () => {
       try {
-        await importDatabaseJson(String(reader.result || ''))
-        flashNotice('Backup JSON berhasil diimpor!')
+        const raw = String(reader.result || '')
+        const preview = JSON.parse(raw)
+        await importDatabaseJson(raw)
+        const summary = `Berhasil diimpor! ${preview.products?.length ?? 0} menu, ${preview.posTransactions?.length ?? 0} transaksi kasir, ${preview.financeTransactions?.length ?? 0} mutasi keuangan.`
+        setImportStatus({ type: 'success', text: summary })
+        flashNotice(summary)
       } catch (err) {
-        flashNotice(err instanceof Error ? err.message : 'Gagal membaca file backup.', 'error')
+        const msg = err instanceof Error ? err.message : 'Gagal membaca file backup.'
+        setImportStatus({ type: 'error', text: `Import gagal: ${msg}` })
+        flashNotice(msg, 'error')
+      } finally {
+        setImporting(false)
       }
+    }
+    reader.onerror = () => {
+      setImporting(false)
+      setImportStatus({ type: 'error', text: 'Gagal membaca file dari komputer.' })
     }
     reader.readAsText(file)
     e.target.value = ''
@@ -375,7 +499,29 @@ export const SettingsPage: React.FC = () => {
           }`}
         >
           <Building2 className="w-4 h-4" />
-          <span>Profil Bisnis &amp; Struk</span>
+          <span>Profil Bisnis</span>
+        </button>
+        <button
+          onClick={() => setTab('receipt')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            tab === 'receipt'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Receipt className="w-4 h-4" />
+          <span>Pengaturan Struk</span>
+        </button>
+        <button
+          onClick={() => setTab('printer')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            tab === 'printer'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Printer className="w-4 h-4" />
+          <span>Pengaturan Printer</span>
         </button>
         <button
           onClick={() => setTab('sheets')}
@@ -746,7 +892,380 @@ export const SettingsPage: React.FC = () => {
         </form>
       )}
 
-      {/* TAB 3: GOOGLE SHEETS */}
+      {/* TAB 3: PENGATURAN STRUK */}
+      {tab === 'receipt' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleSaveReceipt}
+            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
+          >
+            <div>
+              <h3 className="font-bold text-slate-900">Pengaturan Tampilan Struk</h3>
+              <p className="text-xs text-slate-500">
+                Sesuaikan header, footer, logo, dan detail informasi yang tercetak pada struk kasir.
+              </p>
+            </div>
+
+            <Field label="Tagline / Sub-Header Struk">
+              <input
+                type="text"
+                value={receiptForm.headerText}
+                onChange={(e) => setReceiptForm((p) => ({ ...p, headerText: e.target.value }))}
+                placeholder="Contoh: Fresh Salad & Artisan Coffee"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label="Pesan Footer (Ucapan Terima Kasih)">
+              <input
+                type="text"
+                value={receiptForm.footerText}
+                onChange={(e) => setReceiptForm((p) => ({ ...p, footerText: e.target.value }))}
+                placeholder="Terima kasih atas kunjungan Anda!"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label="Info Tambahan di Bawah Struk (Sosmed / WiFi / Catatan)">
+              <textarea
+                rows={2}
+                value={receiptForm.extraInfo}
+                onChange={(e) => setReceiptForm((p) => ({ ...p, extraInfo: e.target.value }))}
+                placeholder="Contoh: IG: @heejoo.jeda | WiFi: heejoo123"
+                className={inputCls}
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              {(
+                [
+                  { key: 'showLogo', label: 'Tampilkan Logo di Atas Struk' },
+                  { key: 'showCashier', label: 'Tampilkan Nama Kasir' },
+                  { key: 'showOrderInfo', label: 'Tampilkan Tipe (Dine In/Take Away) & Meja' },
+                  { key: 'showItemNotes', label: 'Tampilkan Catatan per Menu' },
+                ] as const
+              ).map((opt) => (
+                <label
+                  key={opt.key}
+                  className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={receiptForm[opt.key]}
+                    onChange={(e) =>
+                      setReceiptForm((p) => ({ ...p, [opt.key]: e.target.checked }))
+                    }
+                    className="w-4 h-4 rounded accent-emerald-600"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 pt-2">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>Simpan Pengaturan Struk</span>
+              </button>
+              <button
+                type="button"
+                disabled={testingPrint}
+                onClick={handleTestPrint}
+                className={btnSecondary}
+              >
+                <Printer className="w-4 h-4" />
+                <span>{testingPrint ? 'Mencetak...' : 'Tes Cetak Struk'}</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Live Preview Struk */}
+          <div className="lg:col-span-5 bg-slate-100 rounded-2xl border border-slate-200 p-5 flex flex-col items-center">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">
+              Live Preview Struk ({printerForm.paperWidth.toUpperCase()})
+            </div>
+            <div
+              className={`bg-white text-slate-900 rounded-2xl shadow-md p-5 font-mono text-[11px] w-full ${
+                printerForm.paperWidth === '58mm' ? 'max-w-[260px]' : 'max-w-[330px]'
+              }`}
+            >
+              <div className="text-center space-y-1">
+                {receiptForm.showLogo && (
+                  <img
+                    src="/icon-heejoo-jeda.png"
+                    alt="Logo"
+                    className="w-10 h-10 object-contain mx-auto mb-1"
+                  />
+                )}
+                <div className="font-extrabold text-sm">Heejoo Jeda</div>
+                {receiptForm.headerText && (
+                  <div className="text-[10px] text-slate-500">{receiptForm.headerText}</div>
+                )}
+                <div className="text-[10px] text-slate-500">
+                  {businessAddress} {businessPhone ? `• ${businessPhone}` : ''}
+                </div>
+              </div>
+              <div className="border-t border-dashed border-slate-300 my-2.5" />
+              <div className="space-y-0.5 text-[10.5px]">
+                <div className="flex justify-between">
+                  <span>No. Nota</span>
+                  <strong>INV-2026-0001</strong>
+                </div>
+                {receiptForm.showCashier && (
+                  <div className="flex justify-between">
+                    <span>Kasir</span>
+                    <span>{session?.user.name || 'Kasir'}</span>
+                  </div>
+                )}
+                {receiptForm.showOrderInfo && (
+                  <div className="flex justify-between">
+                    <span>Tipe</span>
+                    <span>Dine In (Meja 01)</span>
+                  </div>
+                )}
+              </div>
+              <div className="border-t border-dashed border-slate-300 my-2.5" />
+              <div className="space-y-1.5">
+                <div>
+                  <div className="font-bold">[HEEJOO] HEEJOO ROLL</div>
+                  <div className="flex justify-between">
+                    <span>1 x {formatRupiah(40000)}</span>
+                    <strong>{formatRupiah(40000)}</strong>
+                  </div>
+                  {receiptForm.showItemNotes && (
+                    <div className="text-[9.5px] text-slate-500">Cat: Saus terpisah</div>
+                  )}
+                </div>
+                <div>
+                  <div className="font-bold">[JEDA] ES TEH</div>
+                  <div className="flex justify-between">
+                    <span>2 x {formatRupiah(8000)}</span>
+                    <strong>{formatRupiah(16000)}</strong>
+                  </div>
+                </div>
+              </div>
+              <div className="border-t border-dashed border-slate-300 my-2.5" />
+              <div className="flex justify-between font-extrabold text-xs">
+                <span>TOTAL</span>
+                <span>{formatRupiah(56000)}</span>
+              </div>
+              <div className="flex justify-between text-[10.5px] mt-1">
+                <span>Tunai</span>
+                <span>{formatRupiah(100000)}</span>
+              </div>
+              <div className="flex justify-between text-[10.5px] font-bold">
+                <span>Kembalian</span>
+                <span>{formatRupiah(44000)}</span>
+              </div>
+              <div className="border-t border-dashed border-slate-300 my-2.5" />
+              <div className="text-center text-[10px] text-slate-600 space-y-1">
+                {receiptForm.footerText && <div>{receiptForm.footerText}</div>}
+                {receiptForm.extraInfo && (
+                  <div className="whitespace-pre-line text-slate-500">{receiptForm.extraInfo}</div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PENGATURAN PRINTER */}
+      {tab === 'printer' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleSavePrinter}
+            className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 space-y-5"
+          >
+            <div>
+              <h3 className="font-bold text-slate-900">Pengaturan Printer Kasir (Thermal &amp; Umum)</h3>
+              <p className="text-xs text-slate-500">
+                Atur metode koneksi printer, ukuran kertas thermal, jumlah salinan, dan cetak
+                otomatis setelah transaksi.
+              </p>
+            </div>
+
+            {/* Mode Koneksi */}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Mode Koneksi Printer
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPrinterForm((p) => ({ ...p, connectionType: 'browser' }))}
+                  className={`text-left p-3.5 rounded-2xl border transition cursor-pointer ${
+                    printerForm.connectionType === 'browser'
+                      ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
+                    <Printer className="w-4 h-4 text-emerald-600" />
+                    <span>Dialog Print Browser (USB / WiFi / OS)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Mendukung semua printer USB, WiFi, atau Bluetooth yang terpasang di Windows,
+                    Android, &amp; iOS.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPrinterForm((p) => ({ ...p, connectionType: 'bluetooth' }))}
+                  className={`text-left p-3.5 rounded-2xl border transition cursor-pointer ${
+                    printerForm.connectionType === 'bluetooth'
+                      ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
+                    <Bluetooth className="w-4 h-4 text-sky-600" />
+                    <span>Bluetooth Thermal Langsung (ESC/POS)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Cetak langsung ke printer thermal Bluetooth 58mm/80mm dari Chrome Android /
+                    Windows tanpa popup.
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Panel Koneksi Bluetooth */}
+            {printerForm.connectionType === 'bluetooth' && (
+              <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-sky-950">
+                      Status Printer Bluetooth:{' '}
+                      {btConnectedName ? (
+                        <span className="text-emerald-700">Terhubung ({btConnectedName})</span>
+                      ) : (
+                        <span className="text-amber-700">
+                          Belum terhubung{printerForm.printerName ? ` (Terakhir: ${printerForm.printerName})` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-sky-900/80 mt-0.5">
+                      {isWebBluetoothSupported()
+                        ? 'Pastikan Bluetooth HP/Laptop dan printer thermal dalam keadaan menyala.'
+                        : 'Browser ini tidak mendukung Web Bluetooth — gunakan Google Chrome di Android/Windows.'}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={btConnecting || !isWebBluetoothSupported()}
+                      onClick={handleConnectBluetooth}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Bluetooth className="w-3.5 h-3.5" />
+                      <span>{btConnecting ? 'Mencari...' : 'Hubungkan Printer'}</span>
+                    </button>
+                    {btConnectedName && (
+                      <button
+                        type="button"
+                        onClick={handleDisconnectBluetooth}
+                        className={btnSecondary}
+                      >
+                        Putuskan
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Ukuran Kertas & Jumlah Salinan */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Ukuran Kertas Struk">
+                <select
+                  value={printerForm.paperWidth}
+                  onChange={(e) =>
+                    setPrinterForm((p) => ({
+                      ...p,
+                      paperWidth: e.target.value as PrinterSettings['paperWidth'],
+                    }))
+                  }
+                  className={inputCls}
+                >
+                  <option value="58mm">Thermal 58mm (Printer Mini / Bluetooth)</option>
+                  <option value="80mm">Thermal 80mm (Printer Kasir Meja)</option>
+                  <option value="a4">Kertas Standar (A4 / Printer Biasa)</option>
+                </select>
+              </Field>
+
+              <Field label="Jumlah Salinan Cetak (Copies)">
+                <select
+                  value={printerForm.copies}
+                  onChange={(e) =>
+                    setPrinterForm((p) => ({ ...p, copies: Number(e.target.value) || 1 }))
+                  }
+                  className={inputCls}
+                >
+                  <option value={1}>1 Salinan (Pelanggan saja)</option>
+                  <option value={2}>2 Salinan (Pelanggan + Arsip/Dapur)</option>
+                </select>
+              </Field>
+            </div>
+
+            <label className="flex items-center gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={printerForm.autoPrint}
+                onChange={(e) => setPrinterForm((p) => ({ ...p, autoPrint: e.target.checked }))}
+                className="w-4 h-4 rounded accent-emerald-600"
+              />
+              <span>
+                <strong>Auto-Print</strong> — langsung cetak struk otomatis segera setelah tombol
+                Bayar ditekan di Kasir POS
+              </span>
+            </label>
+
+            <div className="flex flex-wrap gap-2.5 pt-2">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>Simpan Pengaturan Printer</span>
+              </button>
+              <button
+                type="button"
+                disabled={testingPrint}
+                onClick={handleTestPrint}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{testingPrint ? 'Mencetak...' : 'Tes Cetak Struk'}</span>
+              </button>
+            </div>
+          </form>
+
+          <div className="lg:col-span-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5 space-y-2.5 text-xs text-emerald-950">
+            <h4 className="font-bold text-sm">Tips Printer Thermal 58mm / 80mm</h4>
+            <ul className="list-disc list-inside space-y-1.5 text-emerald-900/90 leading-relaxed">
+              <li>
+                <strong>HP Android + Printer Bluetooth (RPP02N, Eppos, Panda, VSC)</strong>: pakai
+                Chrome Android, pilih mode <em>Bluetooth Thermal Langsung (ESC/POS)</em> dan ukuran{' '}
+                <strong>58mm</strong>.
+              </li>
+              <li>
+                <strong>Laptop Windows + Printer USB/Bluetooth</strong>: bisa pakai{' '}
+                <em>Dialog Print Browser</em> (pilih driver printer thermal &amp; matikan
+                Header/Footer di dialog print).
+              </li>
+              <li>
+                Untuk iPhone/iPad (Safari), gunakan mode <em>Dialog Print Browser (AirPrint)</em>.
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: GOOGLE SHEETS */}
       {tab === 'sheets' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-5">
@@ -874,33 +1393,33 @@ export const SettingsPage: React.FC = () => {
                 </button>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer"
+                  disabled={importing}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>Import Database (.json)</span>
+                  <span>{importing ? 'Sedang Mengimpor...' : 'Import Database (.json)'}</span>
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/json"
+                  accept=".json,application/json"
                   onChange={handleImportFile}
                   className="hidden"
                 />
-                {session?.mode === 'demo' && (
-                  <button
-                    onClick={() => {
-                      if (window.confirm('Reset seluruh data ke data contoh (demo) awal?')) {
-                        resetDemoData()
-                        flashNotice('Data demo berhasil direset.')
-                      }
-                    }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Reset Data Demo</span>
-                  </button>
-                )}
               </div>
+              {importStatus && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-medium border ${
+                    importStatus.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : importStatus.type === 'error'
+                      ? 'bg-rose-50 border-rose-200 text-rose-800'
+                      : 'bg-sky-50 border-sky-200 text-sky-800'
+                  }`}
+                >
+                  {importStatus.text}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1004,6 +1523,28 @@ export const SettingsPage: React.FC = () => {
               </span>
             )}
           </Field>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Username (untuk Login)">
+              <input
+                type="text"
+                value={userForm.username}
+                onChange={(e) => setUserForm((prev) => ({ ...prev, username: e.target.value }))}
+                placeholder="Contoh: kasir1 / owner"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label={editingUser ? 'Password Baru (Opsional)' : 'Password Login'}>
+              <input
+                type="password"
+                value={userForm.password}
+                onChange={(e) => setUserForm((prev) => ({ ...prev, password: e.target.value }))}
+                placeholder={editingUser ? 'Kosongkan jika tidak diubah' : 'Minimal 4 karakter'}
+                className={inputCls}
+              />
+            </Field>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Role / Jabatan Sistem">

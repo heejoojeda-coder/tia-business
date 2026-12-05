@@ -19,5 +19,5 @@ Aturan ini **WAJIB** diikuti pada setiap sesi pengembangan project ini:
 Saat user memberi perintah khusus untuk merilis ke Live:
 1. Pastikan seluruh perubahan di `dev` sudah di-commit dan `npm run build` lolos tanpa error.
 2. Merge `dev` ke `main`.
-3. Push/deploy `main` sesuai instruksi user (dan jika ada perubahan di `apps-script/Code.gs`, ingatkan user untuk update versi deployment Apps Script Production).
+3. Push/deploy `main` sesuai instruksi user (dan jika ada perubahan di `apps-script/Code.gs`, jalankan `clasp push` & `clasp deploy -i AKfycbz2C5xF8gPtMl0yu0tJNz0IiixN9DN0UnbtQZ1sJCi3IkrxKDhAN-Bjso1RHi1ng3n3` dari folder `apps-script/` — **hanya jika diminta user**).
 4. Kembali checkout ke branch `dev` agar pengembangan berikutnya tetap aman terpisah dari `main`.

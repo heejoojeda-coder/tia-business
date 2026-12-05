@@ -13,6 +13,8 @@ export interface PortalUser {
   id: string
   name: string
   email: string
+  username?: string
+  password?: string // hanya dikirim saat membuat/mengubah password (tidak pernah dikembalikan server)
   role: UserRole
   avatar?: string
   active: boolean
@@ -21,7 +23,7 @@ export interface PortalUser {
 
 export interface AuthSession {
   user: PortalUser
-  mode: 'google' | 'demo'
+  mode: 'google' | 'password' | 'demo'
   accessToken?: string
   tokenExpiresAt?: number
 }
@@ -141,8 +143,16 @@ export type EmployeeStatus = 'Aktif' | 'Cuti' | 'Nonaktif'
 export interface Employee {
   id: string
   nip: string
+  nik?: string
   name: string
+  birthPlace?: string
+  birthDate?: string // YYYY-MM-DD
+  gender?: string
+  address?: string
+  religion?: string
+  maritalStatus?: string
   email: string
+  linkedUserId?: string // Email / User ID akun login portal
   phone: string
   department: string
   position: string
@@ -152,7 +162,7 @@ export interface Employee {
   status: EmployeeStatus
 }
 
-export type AttendanceStatus = 'Hadir' | 'Terlambat' | 'Izin' | 'Sakit' | 'Alpha'
+export type AttendanceStatus = 'Hadir' | 'Terlambat' | 'Izin' | 'Cuti' | 'Sakit' | 'Alpha'
 
 export interface AttendanceRecord {
   id: string
@@ -162,6 +172,63 @@ export interface AttendanceRecord {
   checkOut?: string // HH:mm
   status: AttendanceStatus
   notes?: string
+  checkInLat?: number
+  checkInLng?: number
+  checkInDistance?: number // meter dari titik lokasi kantor
+  checkInPhoto?: string // base64 JPEG terkompresi
+  checkOutLat?: number
+  checkOutLng?: number
+  checkOutDistance?: number
+  checkOutPhoto?: string
+}
+
+export type LeaveType = 'Izin' | 'Cuti Tahunan' | 'Sakit' | 'Cuti Khusus'
+export type ApprovalStatus = 'Menunggu' | 'Disetujui' | 'Ditolak'
+
+export interface LeaveRequest {
+  id: string
+  employeeId: string
+  type: LeaveType
+  startDate: string // YYYY-MM-DD
+  endDate: string // YYYY-MM-DD
+  totalDays: number
+  reason: string
+  status: ApprovalStatus
+  requestedAt: string // ISO timestamp
+  requestedBy?: string
+  reviewedBy?: string
+  reviewedAt?: string
+  reviewNote?: string
+}
+
+export interface AttendanceCorrectionRequest {
+  id: string
+  employeeId: string
+  date: string // YYYY-MM-DD
+  originalCheckIn?: string
+  originalCheckOut?: string
+  originalStatus?: AttendanceStatus
+  requestedCheckIn?: string
+  requestedCheckOut?: string
+  requestedStatus: AttendanceStatus
+  reason: string
+  status: ApprovalStatus
+  requestedAt: string // ISO timestamp
+  requestedBy?: string
+  reviewedBy?: string
+  reviewedAt?: string
+  reviewNote?: string
+}
+
+export interface AttendanceSettings {
+  officeName: string
+  officeLat: number
+  officeLng: number
+  radiusMeters: number
+  workStartTime: string // HH:mm e.g. '08:00'
+  lateToleranceMinutes: number
+  requireSelfie: boolean
+  requireRadius: boolean
 }
 
 export interface PayrollRecord {
@@ -179,6 +246,24 @@ export interface PayrollRecord {
 }
 
 // ===== PORTAL SETTINGS & DATABASE =====
+export interface ReceiptSettings {
+  showLogo: boolean
+  headerText: string
+  footerText: string
+  extraInfo: string
+  showCashier: boolean
+  showOrderInfo: boolean
+  showItemNotes: boolean
+}
+
+export interface PrinterSettings {
+  connectionType: 'browser' | 'bluetooth'
+  paperWidth: '58mm' | '80mm' | 'a4'
+  autoPrint: boolean
+  copies: number
+  printerName: string
+}
+
 export interface PortalSettings {
   businessName: string
   businessAddress: string
@@ -188,6 +273,9 @@ export interface PortalSettings {
   appsScriptUrl: string
   spreadsheetUrl?: string
   rolePermissions: Record<UserRole, RolePermissions>
+  receiptSettings?: ReceiptSettings
+  printerSettings?: PrinterSettings
+  attendanceSettings?: AttendanceSettings
 }
 
 export interface DatabaseState {
@@ -201,6 +289,8 @@ export interface DatabaseState {
   budgets: BudgetItem[]
   employees: Employee[]
   attendance: AttendanceRecord[]
+  leaveRequests: LeaveRequest[]
+  attendanceCorrections: AttendanceCorrectionRequest[]
   payrolls: PayrollRecord[]
   settings: PortalSettings
 }

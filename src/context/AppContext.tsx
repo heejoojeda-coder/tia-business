@@ -1,8 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { createSeedDatabase } from '../data/seedData'
-import { callSheetsApi, revokeGoogleToken, signInWithGoogle } from '../services/sheetsApi'
+import { createSeedDatabase, DEFAULT_ATTENDANCE_SETTINGS } from '../data/seedData'
 import {
+  callSheetsApi,
+  loginWithPasswordApi,
+  revokeGoogleToken,
+  signInWithGoogle,
+} from '../services/sheetsApi'
+import {
+  AttendanceCorrectionRequest,
   AttendanceRecord,
+  AttendanceStatus,
   AuthSession,
   BudgetItem,
   DatabaseState,
@@ -10,6 +17,7 @@ import {
   Employee,
   FinanceAccount,
   FinanceTransaction,
+  LeaveRequest,
   ModuleKey,
   PayrollRecord,
   PortalSettings,
@@ -36,10 +44,14 @@ interface AppContextValue {
   activeModule: ModuleKey
   setActiveModule: (mod: ModuleKey) => void
   canAccess: (mod: ModuleKey) => boolean
+  myEmployee: Employee | null
+  myTodayAttendance: AttendanceRecord | null
+  needsClockInForPos: boolean
 
   // Auth
   loginDemo: (role: UserRole) => void
   loginGoogle: (clientIdOverride?: string, scriptUrlOverride?: string) => Promise<void>
+  loginPassword: (identifier: string, password: string) => Promise<void>
   logout: () => void
   switchDemoRole: (role: UserRole) => void
 
@@ -71,6 +83,24 @@ interface AppContextValue {
   updateEmployee: (id: string, emp: Partial<Employee>) => Promise<void>
   deleteEmployee: (id: string) => Promise<void>
   upsertAttendance: (rec: Omit<AttendanceRecord, 'id'>) => Promise<void>
+  createLeaveRequest: (
+    req: Omit<LeaveRequest, 'id' | 'status' | 'requestedAt' | 'totalDays'>
+  ) => Promise<void>
+  reviewLeaveRequest: (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => Promise<void>
+  deleteLeaveRequest: (id: string) => Promise<void>
+  createAttendanceCorrection: (
+    req: Omit<AttendanceCorrectionRequest, 'id' | 'status' | 'requestedAt'>
+  ) => Promise<void>
+  reviewAttendanceCorrection: (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => Promise<void>
+  deleteAttendanceCorrection: (id: string) => Promise<void>
   generatePayrollForPeriod: (period: string) => Promise<number>
   updatePayroll: (id: string, data: Partial<PayrollRecord>) => Promise<void>
   markPayrollPaid: (id: string, accountId: string) => Promise<void>
@@ -123,12 +153,26 @@ function loadLocalDb(): DatabaseState {
     if (raw) {
       const parsed = JSON.parse(raw) as DatabaseState
       if (parsed && parsed.version && parsed.settings) {
+        const savedAtt = parsed.settings.attendanceSettings
+        const isLegacyPlaceholderCoord =
+          savedAtt && savedAtt.officeLat === -8.4967 && savedAtt.officeLng === 119.8877
+        const resolvedAttSettings = !savedAtt
+          ? DEFAULT_ATTENDANCE_SETTINGS
+          : isLegacyPlaceholderCoord
+          ? {
+              ...savedAtt,
+              officeLat: DEFAULT_ATTENDANCE_SETTINGS.officeLat,
+              officeLng: DEFAULT_ATTENDANCE_SETTINGS.officeLng,
+            }
+          : savedAtt
+
         return {
           ...parsed,
-          products: normalizeProducts(parsed.products || []),
-          financeTransactions: normalizeFinanceTransactions(parsed.financeTransactions || []),
+          leaveRequests: parsed.leaveRequests ?? [],
+          attendanceCorrections: parsed.attendanceCorrections ?? [],
           settings: {
             ...parsed.settings,
+            attendanceSettings: resolvedAttSettings,
             googleClientId: conn.googleClientId || parsed.settings.googleClientId || '',
             appsScriptUrl: conn.appsScriptUrl || parsed.settings.appsScriptUrl || '',
           },
@@ -149,7 +193,11 @@ function loadLocalSession(): AuthSession | null {
     const raw = localStorage.getItem(STORAGE_SESSION_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as AuthSession
-      if (parsed.mode === 'google' && parsed.tokenExpiresAt && Date.now() > parsed.tokenExpiresAt) {
+      if (
+        (parsed.mode === 'google' || parsed.mode === 'password') &&
+        parsed.tokenExpiresAt &&
+        Date.now() > parsed.tokenExpiresAt
+      ) {
         return null
       }
       return parsed
@@ -164,13 +212,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [db, setDb] = useState<DatabaseState>(() => loadLocalDb())
   const [session, setSession] = useState<AuthSession | null>(() => loadLocalSession())
   const [activeModule, setActiveModuleState] = useState<ModuleKey>('hub')
-  const [syncStatus, setSyncStatus] = useState<DriveSyncStatus>(() =>
-    loadLocalSession()?.mode === 'google' ? 'idle' : 'local'
-  )
+  const [syncStatus, setSyncStatus] = useState<DriveSyncStatus>(() => {
+    const s = loadLocalSession()
+    return s && (s.mode === 'google' || s.mode === 'password') ? 'idle' : 'local'
+  })
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
 
-  const isCloud = Boolean(session && session.mode === 'google' && session.accessToken)
+  const isCloud = Boolean(
+    session && (session.mode === 'google' || session.mode === 'password') && session.accessToken
+  )
 
   // Persist DB to localStorage (cache in cloud mode, primary in demo mode)
   useEffect(() => {
@@ -236,10 +287,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           budgets: remoteDb.budgets ?? prev.budgets,
           employees: remoteDb.employees ?? prev.employees,
           attendance: remoteDb.attendance ?? prev.attendance,
+          leaveRequests: remoteDb.leaveRequests ?? prev.leaveRequests ?? [],
+          attendanceCorrections:
+            remoteDb.attendanceCorrections ?? prev.attendanceCorrections ?? [],
           payrolls: remoteDb.payrolls ?? prev.payrolls,
           settings: {
             ...prev.settings,
             ...(remoteDb.settings || {}),
+            attendanceSettings:
+              remoteDb.settings?.attendanceSettings ??
+              prev.settings.attendanceSettings ??
+              DEFAULT_ATTENDANCE_SETTINGS,
             googleClientId: connOverride?.googleClientId ?? prev.settings.googleClientId,
             appsScriptUrl: connOverride?.appsScriptUrl ?? prev.settings.appsScriptUrl,
             spreadsheetUrl: meta?.spreadsheetUrl || prev.settings.spreadsheetUrl,
@@ -262,7 +320,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const runCloudAction = useCallback(
     async <T = unknown,>(action: string, payload: Record<string, unknown> = {}): Promise<T> => {
-      if (!session || session.mode !== 'google' || !session.accessToken) {
+      if (
+        !session ||
+        (session.mode !== 'google' && session.mode !== 'password') ||
+        !session.accessToken
+      ) {
         throw new Error('Tidak terhubung ke Google Sheets.')
       }
       setSyncStatus('syncing')
@@ -327,6 +389,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveModuleState(mod)
     }
   }
+
+  // Cocokkan user yang login dengan data pegawai miliknya
+  const myEmployee = useMemo<Employee | null>(() => {
+    if (!session) return null
+    const email = (session.user.email || '').trim().toLowerCase()
+    const username = (session.user.username || '').trim().toLowerCase()
+    const exact = db.employees.find((e) => {
+      const linked = (e.linkedUserId || '').trim().toLowerCase()
+      const empEmail = (e.email || '').trim().toLowerCase()
+      return (
+        (email && (linked === email || empEmail === email)) ||
+        (username && (linked === username || empEmail === username))
+      )
+    })
+    if (exact) return exact
+    // Di Mode Demo, fallback ke pegawai aktif pertama agar alur Clock In/Out bisa langsung diuji
+    if (session.mode === 'demo' && session.user.role !== 'owner') {
+      return db.employees.find((e) => e.status !== 'Nonaktif') || null
+    }
+    return null
+  }, [session, db.employees])
+
+  const myTodayAttendance = useMemo<AttendanceRecord | null>(() => {
+    if (!myEmployee) return null
+    const today = getTodayISO()
+    return db.attendance.find((a) => a.employeeId === myEmployee.id && a.date === today) || null
+  }, [myEmployee, db.attendance])
+
+  // Wajib Clock In sebelum membuka Kasir bagi role non-Owner
+  const needsClockInForPos = Boolean(
+    session && session.user.role !== 'owner' && !myTodayAttendance?.checkIn
+  )
 
   // ===== AUTH =====
   const loginDemo = (role: UserRole) => {
@@ -408,6 +502,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err) {
       setSyncStatus('error')
       const msg = err instanceof Error ? err.message : 'Gagal terhubung ke Google Sheets.'
+      setSyncError(msg)
+      throw err
+    }
+  }
+
+  const loginPassword = async (identifier: string, password: string) => {
+    const scriptUrl = db.settings.appsScriptUrl.trim()
+    if (!scriptUrl) {
+      throw new Error('URL Web App Google Apps Script belum dikonfigurasi.')
+    }
+    setSyncStatus('syncing')
+    setSyncError(null)
+    try {
+      const res = await loginWithPasswordApi(scriptUrl, identifier, password)
+      const token = res.result?.sessionToken
+      const expiresAt = res.result?.expiresAt || Date.now() + 6 * 3600 * 1000
+      if (!token || !res.me) {
+        throw new Error('Respons login tidak valid. Pastikan Code.gs sudah diperbarui ke versi terbaru.')
+      }
+      applyServerSnapshot(res.db, res.me, res.meta)
+      setSession({
+        user: res.me,
+        mode: 'password',
+        accessToken: token,
+        tokenExpiresAt: expiresAt,
+      })
+      setSyncStatus('synced')
+      setLastSyncedAt(new Date().toISOString())
+      setActiveModuleState('hub')
+    } catch (err) {
+      setSyncStatus('error')
+      const msg = err instanceof Error ? err.message : 'Gagal login.'
       setSyncError(msg)
       throw err
     }
@@ -698,6 +824,212 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     })
   }
 
+  const enumerateDateRange = (startDate: string, endDate: string): string[] => {
+    const out: string[] = []
+    const start = new Date(`${startDate}T00:00:00Z`)
+    const end = new Date(`${endDate}T00:00:00Z`)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return out
+    const cur = new Date(start.getTime())
+    let guard = 0
+    while (cur <= end && guard < 90) {
+      out.push(cur.toISOString().slice(0, 10))
+      cur.setUTCDate(cur.getUTCDate() + 1)
+      guard += 1
+    }
+    return out
+  }
+
+  const createLeaveRequest = async (
+    req: Omit<LeaveRequest, 'id' | 'status' | 'requestedAt' | 'totalDays'>
+  ) => {
+    const dates = enumerateDateRange(req.startDate, req.endDate)
+    if (dates.length === 0) {
+      throw new Error('Tanggal selesai harus sama atau setelah tanggal mulai.')
+    }
+    if (isCloud) {
+      await runCloudAction('createLeaveRequest', {
+        record: { ...req, requestedBy: req.requestedBy || session?.user.name || 'HRD' },
+      })
+      return
+    }
+    const newReq: LeaveRequest = {
+      ...req,
+      id: generateId('lvr'),
+      totalDays: dates.length,
+      status: 'Menunggu',
+      requestedAt: new Date().toISOString(),
+      requestedBy: req.requestedBy || session?.user.name || 'HRD',
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      leaveRequests: [newReq, ...(prev.leaveRequests || [])],
+    }))
+  }
+
+  const reviewLeaveRequest = async (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => {
+    if (session?.user.role !== 'owner') {
+      throw new Error('Hanya Owner yang dapat menyetujui atau menolak pengajuan izin/cuti.')
+    }
+    if (isCloud) {
+      await runCloudAction('reviewLeaveRequest', { id, status, reviewNote: reviewNote || '' })
+      return
+    }
+    mutateLocal((prev) => {
+      const target = (prev.leaveRequests || []).find((r) => r.id === id)
+      if (!target) return prev
+      const nextRequests = (prev.leaveRequests || []).map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              reviewedBy: session?.user.name || 'Owner',
+              reviewedAt: new Date().toISOString(),
+              reviewNote: reviewNote?.trim() || '',
+            }
+          : r
+      )
+      let nextAttendance = [...prev.attendance]
+      if (status === 'Disetujui') {
+        const attStatus: AttendanceStatus =
+          target.type === 'Sakit' ? 'Sakit' : target.type === 'Izin' ? 'Izin' : 'Cuti'
+        const dates = enumerateDateRange(target.startDate, target.endDate)
+        for (const d of dates) {
+          const idx = nextAttendance.findIndex(
+            (a) => a.employeeId === target.employeeId && a.date === d
+          )
+          const patch: Omit<AttendanceRecord, 'id'> = {
+            employeeId: target.employeeId,
+            date: d,
+            status: attStatus,
+            notes: `[${target.type} Disetujui Owner] ${target.reason}`.trim(),
+          }
+          if (idx >= 0) {
+            nextAttendance[idx] = { ...nextAttendance[idx], ...patch }
+          } else {
+            nextAttendance = [{ ...patch, id: generateId('att') }, ...nextAttendance]
+          }
+        }
+      }
+      return {
+        ...prev,
+        leaveRequests: nextRequests,
+        attendance: nextAttendance,
+      }
+    })
+  }
+
+  const deleteLeaveRequest = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('deleteLeaveRequest', { id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      leaveRequests: (prev.leaveRequests || []).filter((r) => r.id !== id),
+    }))
+  }
+
+  const createAttendanceCorrection = async (
+    req: Omit<AttendanceCorrectionRequest, 'id' | 'status' | 'requestedAt'>
+  ) => {
+    if (isCloud) {
+      await runCloudAction('createAttendanceCorrection', {
+        record: { ...req, requestedBy: req.requestedBy || session?.user.name || 'HRD' },
+      })
+      return
+    }
+    const existing = db.attendance.find(
+      (a) => a.employeeId === req.employeeId && a.date === req.date
+    )
+    const newReq: AttendanceCorrectionRequest = {
+      ...req,
+      id: generateId('cor'),
+      originalCheckIn: req.originalCheckIn ?? existing?.checkIn,
+      originalCheckOut: req.originalCheckOut ?? existing?.checkOut,
+      originalStatus: req.originalStatus ?? existing?.status,
+      status: 'Menunggu',
+      requestedAt: new Date().toISOString(),
+      requestedBy: req.requestedBy || session?.user.name || 'HRD',
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      attendanceCorrections: [newReq, ...(prev.attendanceCorrections || [])],
+    }))
+  }
+
+  const reviewAttendanceCorrection = async (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => {
+    if (session?.user.role !== 'owner') {
+      throw new Error('Hanya Owner yang dapat menyetujui atau menolak koreksi absen.')
+    }
+    if (isCloud) {
+      await runCloudAction('reviewAttendanceCorrection', {
+        id,
+        status,
+        reviewNote: reviewNote || '',
+      })
+      return
+    }
+    mutateLocal((prev) => {
+      const target = (prev.attendanceCorrections || []).find((r) => r.id === id)
+      if (!target) return prev
+      const nextCorrections = (prev.attendanceCorrections || []).map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              reviewedBy: session?.user.name || 'Owner',
+              reviewedAt: new Date().toISOString(),
+              reviewNote: reviewNote?.trim() || '',
+            }
+          : r
+      )
+      let nextAttendance = [...prev.attendance]
+      if (status === 'Disetujui') {
+        const idx = nextAttendance.findIndex(
+          (a) => a.employeeId === target.employeeId && a.date === target.date
+        )
+        const existing = idx >= 0 ? nextAttendance[idx] : undefined
+        const patch: Omit<AttendanceRecord, 'id'> = {
+          employeeId: target.employeeId,
+          date: target.date,
+          checkIn: target.requestedCheckIn || existing?.checkIn,
+          checkOut: target.requestedCheckOut || existing?.checkOut,
+          status: target.requestedStatus,
+          notes: `[Koreksi Disetujui Owner] ${target.reason}`.trim(),
+        }
+        if (idx >= 0) {
+          nextAttendance[idx] = { ...nextAttendance[idx], ...patch }
+        } else {
+          nextAttendance = [{ ...patch, id: generateId('att') }, ...nextAttendance]
+        }
+      }
+      return {
+        ...prev,
+        attendanceCorrections: nextCorrections,
+        attendance: nextAttendance,
+      }
+    })
+  }
+
+  const deleteAttendanceCorrection = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('deleteAttendanceCorrection', { id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      attendanceCorrections: (prev.attendanceCorrections || []).filter((r) => r.id !== id),
+    }))
+  }
+
   const generatePayrollForPeriod = async (period: string): Promise<number> => {
     if (isCloud) {
       return await runCloudAction<number>('generatePayroll', { period })
@@ -799,6 +1131,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (partial.taxRate !== undefined) serverFields.taxRate = partial.taxRate
       if (partial.rolePermissions !== undefined)
         serverFields.rolePermissions = partial.rolePermissions
+      if (partial.receiptSettings !== undefined)
+        serverFields.receiptSettings = partial.receiptSettings
+      if (partial.printerSettings !== undefined)
+        serverFields.printerSettings = partial.printerSettings
+      if (partial.attendanceSettings !== undefined)
+        serverFields.attendanceSettings = partial.attendanceSettings
       if (Object.keys(serverFields).length > 0) {
         await runCloudAction('updateSettings', { settings: serverFields })
       }
@@ -887,8 +1225,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeModule,
       setActiveModule,
       canAccess,
+      myEmployee,
+      myTodayAttendance,
+      needsClockInForPos,
       loginDemo,
       loginGoogle,
+      loginPassword,
       logout,
       switchDemoRole,
       syncStatus,
@@ -912,6 +1254,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateEmployee,
       deleteEmployee,
       upsertAttendance,
+      createLeaveRequest,
+      reviewLeaveRequest,
+      deleteLeaveRequest,
+      createAttendanceCorrection,
+      reviewAttendanceCorrection,
+      deleteAttendanceCorrection,
       generatePayrollForPeriod,
       updatePayroll,
       markPayrollPaid,
@@ -920,7 +1268,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateUser,
       deleteUser,
     }),
-    [db, session, activeModule, syncStatus, lastSyncedAt, syncError]
+    [db, session, activeModule, syncStatus, lastSyncedAt, syncError, myEmployee, myTodayAttendance, needsClockInForPos]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
