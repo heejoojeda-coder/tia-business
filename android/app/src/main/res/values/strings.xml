@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TIA Business Hub</string>
+    <string name="title_activity_main">TIA Business Hub</string>
+    <string name="package_name">id.tiabusiness.hub</string>
+    <string name="custom_url_scheme">id.tiabusiness.hub</string>
+</resources>
