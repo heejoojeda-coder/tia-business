@@ -301,7 +301,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
 
   return (
     <div className="min-h-screen relative text-[#0F172A] flex flex-col font-sans selection:bg-[#059669] selection:text-white overflow-x-hidden">
-      {/* Background Gambar Full Screen — Cerah & Alami dengan sentuhan ambient prism halus */}
+      {/* Background Gambar Full Screen — Sedikit diperdalam agar icon & Liquid Glass lebih mencolok */}
       <div
         className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat pointer-events-none"
         style={{
@@ -310,8 +310,16 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
           backgroundSize: 'cover',
         }}
       >
-        <div className="absolute -top-24 left-1/4 w-96 h-96 rounded-full bg-emerald-300/15 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-10 right-1/4 w-80 h-80 rounded-full bg-amber-200/20 blur-3xl pointer-events-none" />
+        {/* Subtle warm-forest deepening veil */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(18, 42, 32, 0.18) 0%, rgba(28, 48, 36, 0.13) 48%, rgba(15, 36, 28, 0.24) 100%)',
+          }}
+        />
+        <div className="absolute -top-24 left-1/4 w-96 h-96 rounded-full bg-emerald-400/12 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-10 right-1/4 w-80 h-80 rounded-full bg-amber-300/15 blur-3xl pointer-events-none" />
       </div>
 
       {/* Top Header Navbar — Liquid Glass Premium */}
