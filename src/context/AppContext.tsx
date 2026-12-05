@@ -741,6 +741,212 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     })
   }
 
+  const enumerateDateRange = (startDate: string, endDate: string): string[] => {
+    const out: string[] = []
+    const start = new Date(`${startDate}T00:00:00Z`)
+    const end = new Date(`${endDate}T00:00:00Z`)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return out
+    const cur = new Date(start.getTime())
+    let guard = 0
+    while (cur <= end && guard < 90) {
+      out.push(cur.toISOString().slice(0, 10))
+      cur.setUTCDate(cur.getUTCDate() + 1)
+      guard += 1
+    }
+    return out
+  }
+
+  const createLeaveRequest = async (
+    req: Omit<LeaveRequest, 'id' | 'status' | 'requestedAt' | 'totalDays'>
+  ) => {
+    const dates = enumerateDateRange(req.startDate, req.endDate)
+    if (dates.length === 0) {
+      throw new Error('Tanggal selesai harus sama atau setelah tanggal mulai.')
+    }
+    if (isCloud) {
+      await runCloudAction('createLeaveRequest', {
+        record: { ...req, requestedBy: req.requestedBy || session?.user.name || 'HRD' },
+      })
+      return
+    }
+    const newReq: LeaveRequest = {
+      ...req,
+      id: generateId('lvr'),
+      totalDays: dates.length,
+      status: 'Menunggu',
+      requestedAt: new Date().toISOString(),
+      requestedBy: req.requestedBy || session?.user.name || 'HRD',
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      leaveRequests: [newReq, ...(prev.leaveRequests || [])],
+    }))
+  }
+
+  const reviewLeaveRequest = async (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => {
+    if (session?.user.role !== 'owner') {
+      throw new Error('Hanya Owner yang dapat menyetujui atau menolak pengajuan izin/cuti.')
+    }
+    if (isCloud) {
+      await runCloudAction('reviewLeaveRequest', { id, status, reviewNote: reviewNote || '' })
+      return
+    }
+    mutateLocal((prev) => {
+      const target = (prev.leaveRequests || []).find((r) => r.id === id)
+      if (!target) return prev
+      const nextRequests = (prev.leaveRequests || []).map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              reviewedBy: session?.user.name || 'Owner',
+              reviewedAt: new Date().toISOString(),
+              reviewNote: reviewNote?.trim() || '',
+            }
+          : r
+      )
+      let nextAttendance = [...prev.attendance]
+      if (status === 'Disetujui') {
+        const attStatus: AttendanceStatus =
+          target.type === 'Sakit' ? 'Sakit' : target.type === 'Izin' ? 'Izin' : 'Cuti'
+        const dates = enumerateDateRange(target.startDate, target.endDate)
+        for (const d of dates) {
+          const idx = nextAttendance.findIndex(
+            (a) => a.employeeId === target.employeeId && a.date === d
+          )
+          const patch: Omit<AttendanceRecord, 'id'> = {
+            employeeId: target.employeeId,
+            date: d,
+            status: attStatus,
+            notes: `[${target.type} Disetujui Owner] ${target.reason}`.trim(),
+          }
+          if (idx >= 0) {
+            nextAttendance[idx] = { ...nextAttendance[idx], ...patch }
+          } else {
+            nextAttendance = [{ ...patch, id: generateId('att') }, ...nextAttendance]
+          }
+        }
+      }
+      return {
+        ...prev,
+        leaveRequests: nextRequests,
+        attendance: nextAttendance,
+      }
+    })
+  }
+
+  const deleteLeaveRequest = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('deleteLeaveRequest', { id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      leaveRequests: (prev.leaveRequests || []).filter((r) => r.id !== id),
+    }))
+  }
+
+  const createAttendanceCorrection = async (
+    req: Omit<AttendanceCorrectionRequest, 'id' | 'status' | 'requestedAt'>
+  ) => {
+    if (isCloud) {
+      await runCloudAction('createAttendanceCorrection', {
+        record: { ...req, requestedBy: req.requestedBy || session?.user.name || 'HRD' },
+      })
+      return
+    }
+    const existing = db.attendance.find(
+      (a) => a.employeeId === req.employeeId && a.date === req.date
+    )
+    const newReq: AttendanceCorrectionRequest = {
+      ...req,
+      id: generateId('cor'),
+      originalCheckIn: req.originalCheckIn ?? existing?.checkIn,
+      originalCheckOut: req.originalCheckOut ?? existing?.checkOut,
+      originalStatus: req.originalStatus ?? existing?.status,
+      status: 'Menunggu',
+      requestedAt: new Date().toISOString(),
+      requestedBy: req.requestedBy || session?.user.name || 'HRD',
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      attendanceCorrections: [newReq, ...(prev.attendanceCorrections || [])],
+    }))
+  }
+
+  const reviewAttendanceCorrection = async (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => {
+    if (session?.user.role !== 'owner') {
+      throw new Error('Hanya Owner yang dapat menyetujui atau menolak koreksi absen.')
+    }
+    if (isCloud) {
+      await runCloudAction('reviewAttendanceCorrection', {
+        id,
+        status,
+        reviewNote: reviewNote || '',
+      })
+      return
+    }
+    mutateLocal((prev) => {
+      const target = (prev.attendanceCorrections || []).find((r) => r.id === id)
+      if (!target) return prev
+      const nextCorrections = (prev.attendanceCorrections || []).map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              reviewedBy: session?.user.name || 'Owner',
+              reviewedAt: new Date().toISOString(),
+              reviewNote: reviewNote?.trim() || '',
+            }
+          : r
+      )
+      let nextAttendance = [...prev.attendance]
+      if (status === 'Disetujui') {
+        const idx = nextAttendance.findIndex(
+          (a) => a.employeeId === target.employeeId && a.date === target.date
+        )
+        const existing = idx >= 0 ? nextAttendance[idx] : undefined
+        const patch: Omit<AttendanceRecord, 'id'> = {
+          employeeId: target.employeeId,
+          date: target.date,
+          checkIn: target.requestedCheckIn || existing?.checkIn,
+          checkOut: target.requestedCheckOut || existing?.checkOut,
+          status: target.requestedStatus,
+          notes: `[Koreksi Disetujui Owner] ${target.reason}`.trim(),
+        }
+        if (idx >= 0) {
+          nextAttendance[idx] = { ...nextAttendance[idx], ...patch }
+        } else {
+          nextAttendance = [{ ...patch, id: generateId('att') }, ...nextAttendance]
+        }
+      }
+      return {
+        ...prev,
+        attendanceCorrections: nextCorrections,
+        attendance: nextAttendance,
+      }
+    })
+  }
+
+  const deleteAttendanceCorrection = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('deleteAttendanceCorrection', { id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      attendanceCorrections: (prev.attendanceCorrections || []).filter((r) => r.id !== id),
+    }))
+  }
+
   const generatePayrollForPeriod = async (period: string): Promise<number> => {
     if (isCloud) {
       return await runCloudAction<number>('generatePayroll', { period })
@@ -845,6 +1051,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         serverFields.receiptSettings = partial.receiptSettings
       if (partial.printerSettings !== undefined)
         serverFields.printerSettings = partial.printerSettings
+      if (partial.attendanceSettings !== undefined)
+        serverFields.attendanceSettings = partial.attendanceSettings
       if (Object.keys(serverFields).length > 0) {
         await runCloudAction('updateSettings', { settings: serverFields })
       }
@@ -959,6 +1167,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateEmployee,
       deleteEmployee,
       upsertAttendance,
+      createLeaveRequest,
+      reviewLeaveRequest,
+      deleteLeaveRequest,
+      createAttendanceCorrection,
+      reviewAttendanceCorrection,
+      deleteAttendanceCorrection,
       generatePayrollForPeriod,
       updatePayroll,
       markPayrollPaid,
