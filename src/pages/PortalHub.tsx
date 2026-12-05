@@ -421,7 +421,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           {/* Right Controls: Role/Sync (saat login), Clock, Settings & Logout (saat login) */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {session &&
-              (session.mode === 'google' ? (
+              (session.mode === 'google' || session.mode === 'password' ? (
                 <button
                   type="button"
                   onClick={syncNow}
@@ -478,16 +478,18 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               <span className="hidden sm:inline">Izin Aplikasi</span>
             </button>
 
-            {/* Settings & User Management Button (hanya saat sudah login & punya akses) */}
-            {session && canAccess('settings') && (
+            {/* Settings Button: Owner/Admin = semua pengaturan, Karyawan/Kasir = Pengaturan Printer saja */}
+            {session && (
               <button
                 type="button"
                 onClick={() => (onOpenModule ? onOpenModule('settings') : setActiveModule('settings'))}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-pill text-[#334155] hover:text-[#047857] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
-                title="Pengaturan, Pengguna & Hak Akses"
+                title={canAccess('settings') ? 'Pengaturan, Pengguna & Hak Akses' : 'Pengaturan Printer'}
               >
                 <Settings className="w-4 h-4 shrink-0" />
-                <span className="hidden md:inline">Pengaturan</span>
+                <span className="hidden md:inline">
+                  {canAccess('settings') ? 'Pengaturan' : 'Printer'}
+                </span>
               </button>
             )}
 

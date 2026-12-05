@@ -141,9 +141,11 @@ function AppContent() {
     }
   }, [session, navState.view, pushNav])
 
+  const canOpenView = (mod: ModuleKey) => mod === 'settings' || canAccess(mod)
+
   // Jika user mengubah role di Mode Demo dan role baru tidak punya akses ke modul aktif -> kembali ke hub + pop-up
   useEffect(() => {
-    if (session && navState.view === 'module' && !canAccess(navState.module)) {
+    if (session && navState.view === 'module' && !canOpenView(navState.module)) {
       setDeniedModule(navState.module)
       pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
     } else if (session && navState.view === 'module' && navState.module === 'pos' && needsClockInForPos) {
@@ -155,7 +157,7 @@ function AppContent() {
   const effectiveView =
     !session && navState.view === 'login'
       ? 'login'
-      : session && navState.view === 'module' && canAccess(navState.module)
+      : session && navState.view === 'module' && canOpenView(navState.module)
       ? navState.module
       : 'hub'
 
@@ -185,7 +187,7 @@ function AppContent() {
       pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null })
       return
     }
-    if (!canAccess(mod)) {
+    if (!canOpenView(mod)) {
       setDeniedModule(mod)
       return
     }
@@ -255,6 +257,7 @@ function AppContent() {
       onSelectSubPage={handleSelectSubPage}
       onBack={handleBack}
       onBackToHub={handleBackToHub}
+      onOpenSettings={() => handleOpenModule('settings')}
     >
       {effectiveView === 'pos' && (
         <PosModule
