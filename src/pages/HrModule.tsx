@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import {
+  Award,
   Banknote,
   CalendarCheck,
   CalendarOff,
   Camera,
   FileEdit,
+  LayoutDashboard,
   Link2,
   MapPin,
   Pencil,
@@ -23,8 +25,10 @@ import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } fr
 import { ClockInOutPanel } from '../components/hr/ClockInOutPanel'
 import { LeaveRequestsTab } from '../components/hr/LeaveRequestsTab'
 import { AttendanceCorrectionsTab } from '../components/hr/AttendanceCorrectionsTab'
+import { HrDashboardTab } from '../components/hr/HrDashboardTab'
+import { EmployeePerformanceTab } from '../components/hr/EmployeePerformanceTab'
 
-type HrTab = 'employees' | 'attendance' | 'leaves' | 'corrections' | 'payroll'
+type HrTab = 'dashboard' | 'employees' | 'attendance' | 'leaves' | 'corrections' | 'performance' | 'payroll'
 
 const ATT_STATUSES: AttendanceStatus[] = ['Hadir', 'Terlambat', 'Izin', 'Cuti', 'Sakit', 'Alpha']
 
@@ -119,7 +123,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
     updatePayroll,
     markPayrollPaid,
   } = useApp()
-  const [localTab, setLocalTab] = useState<HrTab>('employees')
+  const [localTab, setLocalTab] = useState<HrTab>('dashboard')
   const tab: HrTab = (activeSubPage as HrTab) || localTab
   const setTab = (next: HrTab) => {
     setLocalTab(next)
@@ -276,6 +280,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
     <div className="space-y-5">
       <TabBar
         tabs={[
+          { key: 'dashboard', label: 'Dashboard HRD', icon: <LayoutDashboard className="w-4 h-4" /> },
           { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
           { key: 'attendance', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
           {
@@ -291,6 +296,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 : 'Koreksi Absen',
             icon: <FileEdit className="w-4 h-4" />,
           },
+          { key: 'performance', label: 'Performa & Penjualan', icon: <Award className="w-4 h-4" /> },
           { key: 'payroll', label: 'Penggajian', icon: <Banknote className="w-4 h-4" /> },
         ]}
         active={tab}
@@ -301,6 +307,11 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
         <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-medium">
           {notice}
         </div>
+      )}
+
+      {/* ===== HR DASHBOARD ===== */}
+      {tab === 'dashboard' && (
+        <HrDashboardTab activeEmployees={activeEmployees} onNavigateTab={setTab} />
       )}
 
       {/* ===== EMPLOYEES ===== */}
@@ -683,6 +694,9 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       {tab === 'corrections' && (
         <AttendanceCorrectionsTab activeEmployees={activeEmployees} onNotice={flash} />
       )}
+
+      {/* ===== PERFORMANCE & SALES PER EMPLOYEE ===== */}
+      {tab === 'performance' && <EmployeePerformanceTab />}
 
       {/* ===== PAYROLL ===== */}
       {tab === 'payroll' && (

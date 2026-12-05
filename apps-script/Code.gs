@@ -115,7 +115,7 @@ const DEFAULT_SETTINGS = {
 const READ_ACCESS = {
   users: ['settings'],
   products: ['pos', 'finance'],
-  posTransactions: ['pos', 'finance'],
+  posTransactions: ['pos', 'finance', 'hr'],
   financeAccounts: ['pos', 'finance', 'hr'],
   financeTransactions: ['finance'],
   budgets: ['finance'],

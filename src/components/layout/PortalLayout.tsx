@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import {
   ArrowLeft,
+  Award,
   Banknote,
   BarChart3,
   Calculator,
@@ -113,10 +114,12 @@ const MODULE_META: Record<
     iconSrc: '/icon-hrd.png',
     sidebarBg: '/bg-sidebar-hrd.jpg',
     menus: [
+      { key: 'dashboard', label: 'Dashboard HRD', icon: <LayoutDashboard className="w-4 h-4" /> },
       { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
       { key: 'attendance', label: 'Absensi & Clock In/Out', icon: <CalendarCheck className="w-4 h-4" /> },
       { key: 'leaves', label: 'Izin & Cuti', icon: <CalendarOff className="w-4 h-4" /> },
       { key: 'corrections', label: 'Koreksi Absen', icon: <FileEdit className="w-4 h-4" /> },
+      { key: 'performance', label: 'Performa & Penjualan', icon: <Award className="w-4 h-4" /> },
       { key: 'payroll', label: 'Penggajian & Slip', icon: <Banknote className="w-4 h-4" /> },
     ],
   },

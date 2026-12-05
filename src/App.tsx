@@ -24,7 +24,7 @@ function getDefaultSubPage(mod: ModuleKey): string {
     case 'finance':
       return 'dashboard'
     case 'hr':
-      return 'employees'
+      return 'dashboard'
     case 'settings':
       return 'general'
     default:
@@ -270,7 +270,7 @@ function AppContent() {
       )}
       {effectiveView === 'hr' && (
         <HrModule
-          activeSubPage={navState.subPage || 'employees'}
+          activeSubPage={navState.subPage || 'dashboard'}
           onNavigateSubPage={handleSelectSubPage}
         />
       )}
