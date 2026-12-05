@@ -30,6 +30,7 @@ import {
   EmployeeSelfServiceModal,
   SelfServiceTab,
 } from '../components/hr/EmployeeSelfServiceModal'
+import { ShiftSalesReportModal } from '../components/hr/ShiftSalesReportModal'
 import { DevicePermissionsModal } from '../components/DevicePermissionsPanel'
 
 interface RoleQuote {
@@ -230,6 +231,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
   const [selfServiceTab, setSelfServiceTab] = useState<SelfServiceTab>('clock')
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+  const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
 
   const handleRequestLogout = () => {
@@ -769,7 +771,22 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           if (mode === 'in' && clockInGateForPos) {
             onCompleteClockInGate?.()
           }
-          if (mode === 'out' && logoutAfterClockOut) {
+          if (mode === 'out') {
+            setShiftReportOpen(true)
+          }
+        }}
+      />
+
+      {/* Pop-up Laporan Penjualan Shift + Kirim WA setiap selesai Clock Out */}
+      <ShiftSalesReportModal
+        open={shiftReportOpen}
+        employee={myEmployee}
+        checkIn={myTodayAttendance?.checkIn}
+        checkOut={myTodayAttendance?.checkOut}
+        closeLabel={logoutAfterClockOut ? 'Selesai & Keluar' : 'Selesai'}
+        onClose={() => {
+          setShiftReportOpen(false)
+          if (logoutAfterClockOut) {
             setLogoutAfterClockOut(false)
             logout()
           }

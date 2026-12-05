@@ -25,6 +25,7 @@ import {
 } from '../../utils/geo'
 import { getTodayISO } from '../../utils/format'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal } from '../ui'
+import { ShiftSalesReportModal } from './ShiftSalesReportModal'
 
 interface ClockInOutPanelProps {
   activeEmployees: Employee[]
@@ -90,6 +91,14 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [cfgForm, setCfgForm] = useState<AttendanceSettings>(attSettings)
   const [locatingOffice, setLocatingOffice] = useState(false)
+
+  // Pop-up Laporan Penjualan Shift setelah Clock Out
+  const [shiftReportInfo, setShiftReportInfo] = useState<{
+    employee: Employee
+    dateISO: string
+    checkIn?: string
+    checkOut: string
+  } | null>(null)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -310,6 +319,12 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
           checkOutPhoto: selfieDataUrl || undefined,
         })
         onNotice(`Clock Out ${selectedEmployee.name} berhasil pukul ${timeNow}.`)
+        setShiftReportInfo({
+          employee: selectedEmployee,
+          dateISO: today,
+          checkIn: todayRecord?.checkIn,
+          checkOut: timeNow,
+        })
       }
       closeClockModal()
     } catch (err) {
@@ -803,6 +818,15 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ShiftSalesReportModal
+        open={Boolean(shiftReportInfo)}
+        employee={shiftReportInfo?.employee}
+        dateISO={shiftReportInfo?.dateISO}
+        checkIn={shiftReportInfo?.checkIn}
+        checkOut={shiftReportInfo?.checkOut}
+        onClose={() => setShiftReportInfo(null)}
+      />
     </div>
   )
 }

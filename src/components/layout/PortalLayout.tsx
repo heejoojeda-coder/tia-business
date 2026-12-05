@@ -37,6 +37,7 @@ import {
   ClockOutBeforeLogoutModal,
   EmployeeSelfServiceModal,
 } from '../hr/EmployeeSelfServiceModal'
+import { ShiftSalesReportModal } from '../hr/ShiftSalesReportModal'
 import { DevicePermissionsModal } from '../DevicePermissionsPanel'
 
 export interface SidebarSubItem {
@@ -165,6 +166,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   const [selfServiceOpen, setSelfServiceOpen] = useState(false)
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+  const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
 
   const handleRequestLogout = () => {
@@ -568,7 +570,21 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
         }}
         onClockSuccess={(mode) => {
           setSelfServiceOpen(false)
-          if (mode === 'out' && logoutAfterClockOut) {
+          if (mode === 'out') {
+            setShiftReportOpen(true)
+          }
+        }}
+      />
+
+      <ShiftSalesReportModal
+        open={shiftReportOpen}
+        employee={myEmployee}
+        checkIn={myTodayAttendance?.checkIn}
+        checkOut={myTodayAttendance?.checkOut}
+        closeLabel={logoutAfterClockOut ? 'Selesai & Keluar' : 'Selesai'}
+        onClose={() => {
+          setShiftReportOpen(false)
+          if (logoutAfterClockOut) {
             setLogoutAfterClockOut(false)
             logout()
           }
