@@ -458,7 +458,35 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 pb-24 lg:p-6 lg:pb-6 max-w-[1600px] w-full mx-auto">
+          {children}
+        </main>
+
+        {/* Mobile Bottom Navigation Bar */}
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-1 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] no-print">
+          <div
+            className="grid gap-1 max-w-lg mx-auto"
+            style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(0, 1fr))` }}
+          >
+            {visibleNav.map((item) => {
+              const active = activeModule === item.key
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => setActiveModule(item.key)}
+                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition cursor-pointer ${
+                    active ? 'text-indigo-600 bg-indigo-50/80 font-bold' : 'text-slate-500'
+                  }`}
+                >
+                  <span className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</span>
+                  <span className="text-[10px] leading-tight truncate max-w-full">
+                    {item.shortLabel}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   )
