@@ -1,19 +1,38 @@
 import React, { useState } from 'react'
-import { CalendarCheck, Banknote, Link2, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import {
+  Banknote,
+  CalendarCheck,
+  CalendarOff,
+  Camera,
+  FileEdit,
+  Link2,
+  MapPin,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
 import { AttendanceStatus, Employee, EmployeeStatus, PayrollRecord } from '../types'
 import { exportToCsv, formatDate, formatRupiah, getCurrentMonthISO, getTodayISO } from '../utils/format'
+import { formatDistance } from '../utils/geo'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
+import { ClockInOutPanel } from '../components/hr/ClockInOutPanel'
+import { LeaveRequestsTab } from '../components/hr/LeaveRequestsTab'
+import { AttendanceCorrectionsTab } from '../components/hr/AttendanceCorrectionsTab'
 
-type HrTab = 'employees' | 'attendance' | 'payroll'
+type HrTab = 'employees' | 'attendance' | 'leaves' | 'corrections' | 'payroll'
 
-const ATT_STATUSES: AttendanceStatus[] = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpha']
+const ATT_STATUSES: AttendanceStatus[] = ['Hadir', 'Terlambat', 'Izin', 'Cuti', 'Sakit', 'Alpha']
 
 const ATT_COLORS: Record<AttendanceStatus, string> = {
   Hadir: 'bg-emerald-600 text-white border-emerald-600',
   Terlambat: 'bg-amber-500 text-white border-amber-500',
   Izin: 'bg-sky-500 text-white border-sky-500',
+  Cuti: 'bg-teal-600 text-white border-teal-600',
   Sakit: 'bg-violet-500 text-white border-violet-500',
   Alpha: 'bg-rose-600 text-white border-rose-600',
 }
@@ -116,6 +135,19 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
 
   // Attendance
   const [attDate, setAttDate] = useState(getTodayISO())
+  const [photoPreview, setPhotoPreview] = useState<{
+    title: string
+    photo: string
+    time?: string
+    distance?: number
+    lat?: number
+    lng?: number
+  } | null>(null)
+
+  const pendingLeavesCount = (db.leaveRequests || []).filter((r) => r.status === 'Menunggu').length
+  const pendingCorrectionsCount = (db.attendanceCorrections || []).filter(
+    (r) => r.status === 'Menunggu'
+  ).length
 
   // Payroll
   const [period, setPeriod] = useState(getCurrentMonthISO())
@@ -246,6 +278,19 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
         tabs={[
           { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
           { key: 'attendance', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
+          {
+            key: 'leaves',
+            label: pendingLeavesCount > 0 ? `Izin & Cuti (${pendingLeavesCount})` : 'Izin & Cuti',
+            icon: <CalendarOff className="w-4 h-4" />,
+          },
+          {
+            key: 'corrections',
+            label:
+              pendingCorrectionsCount > 0
+                ? `Koreksi Absen (${pendingCorrectionsCount})`
+                : 'Koreksi Absen',
+            icon: <FileEdit className="w-4 h-4" />,
+          },
           { key: 'payroll', label: 'Penggajian', icon: <Banknote className="w-4 h-4" /> },
         ]}
         active={tab}
@@ -420,7 +465,13 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       {/* ===== ATTENDANCE ===== */}
       {tab === 'attendance' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <ClockInOutPanel
+            activeEmployees={activeEmployees}
+            onNotice={flash}
+            onPreviewPhoto={setPhotoPreview}
+          />
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {ATT_STATUSES.map((s) => (
               <StatCard key={s} label={s} value={`${dayAttendance.filter((a) => a.status === s).length}`} />
             ))}
@@ -461,6 +512,50 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                     <div className="lg:w-56">
                       <div className="text-sm font-semibold text-slate-900">{emp.name}</div>
                       <div className="text-[11px] text-slate-500">{emp.position}</div>
+                      {(rec?.checkInPhoto || rec?.checkOutPhoto || rec?.checkInDistance !== undefined) && (
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          {rec?.checkInPhoto && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotoPreview({
+                                  title: `Selfie Clock In — ${emp.name}`,
+                                  photo: rec.checkInPhoto!,
+                                  time: `${rec.date} ${rec.checkIn || ''}`,
+                                  distance: rec.checkInDistance,
+                                  lat: rec.checkInLat,
+                                  lng: rec.checkInLng,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold hover:bg-emerald-100 cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" />
+                              In
+                              {rec.checkInDistance !== undefined && ` (${formatDistance(rec.checkInDistance)})`}
+                            </button>
+                          )}
+                          {rec?.checkOutPhoto && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotoPreview({
+                                  title: `Selfie Clock Out — ${emp.name}`,
+                                  photo: rec.checkOutPhoto!,
+                                  time: `${rec.date} ${rec.checkOut || ''}`,
+                                  distance: rec.checkOutDistance,
+                                  lat: rec.checkOutLat,
+                                  lng: rec.checkOutLng,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold hover:bg-indigo-100 cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" />
+                              Out
+                              {rec.checkOutDistance !== undefined && ` (${formatDistance(rec.checkOutDistance)})`}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-1.5 flex-1">
                       {ATT_STATUSES.map((s) => (
@@ -577,6 +672,16 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           </div>
         </div>
+      )}
+
+      {/* ===== LEAVES (IZIN & CUTI) ===== */}
+      {tab === 'leaves' && (
+        <LeaveRequestsTab activeEmployees={activeEmployees} onNotice={flash} />
+      )}
+
+      {/* ===== ATTENDANCE CORRECTIONS (KOREKSI ABSEN) ===== */}
+      {tab === 'corrections' && (
+        <AttendanceCorrectionsTab activeEmployees={activeEmployees} onNotice={flash} />
       )}
 
       {/* ===== PAYROLL ===== */}
@@ -827,6 +932,61 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             <button type="submit" className={btnPrimary}>Simpan</button>
           </div>
         </form>
+      </Modal>
+
+      {/* Selfie Photo & GPS Preview Modal */}
+      <Modal
+        open={Boolean(photoPreview)}
+        title={photoPreview?.title || 'Bukti Selfie Absensi'}
+        onClose={() => setPhotoPreview(null)}
+      >
+        {photoPreview && (
+          <div className="space-y-3">
+            <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+              <img
+                src={photoPreview.photo}
+                alt={photoPreview.title}
+                className="w-full max-h-[60vh] object-contain mx-auto"
+              />
+            </div>
+            <div className="text-xs text-slate-600 space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              {photoPreview.time && (
+                <div>
+                  Waktu Absensi: <strong className="text-slate-900">{photoPreview.time}</strong>
+                </div>
+              )}
+              {photoPreview.distance !== undefined && (
+                <div>
+                  Jarak dari Lokasi Kantor:{' '}
+                  <strong className="text-emerald-700">
+                    {formatDistance(photoPreview.distance)}
+                  </strong>
+                </div>
+              )}
+              {photoPreview.lat !== undefined && photoPreview.lng !== undefined && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="inline-flex items-center gap-1 text-slate-500">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {photoPreview.lat}, {photoPreview.lng}
+                  </span>
+                  <a
+                    href={`https://www.google.com/maps?q=${photoPreview.lat},${photoPreview.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-indigo-600 font-semibold hover:underline"
+                  >
+                    Buka di Google Maps
+                  </a>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setPhotoPreview(null)} className={btnSecondary}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Payslip */}
