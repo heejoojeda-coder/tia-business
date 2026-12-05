@@ -1,7 +1,7 @@
 /**
  * Helper untuk mengubah Judul Tab dan Favicon (Icon Tab Browser) secara dinamis
  */
-export function setBrowserTabBrand(title: string, iconUrl: string = '/icon-heejoo-jeda.jpg') {
+export function setBrowserTabBrand(title: string, iconUrl: string = '/icon-heejoo-jeda.png') {
   if (typeof document === 'undefined') return
 
   if (title) {

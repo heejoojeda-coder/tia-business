@@ -121,11 +121,11 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#071f1a] text-slate-200 shrink-0 no-print">
         <div className="h-16 px-5 flex items-center gap-3 border-b border-emerald-900/50">
-          <div className="w-9 h-9 rounded-xl bg-white overflow-hidden flex items-center justify-center shadow-sm shrink-0">
+          <div className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
             <img
-              src="/icon-heejoo-jeda.jpg"
+              src="/icon-heejoo-jeda.png"
               alt="Logo Heejoo Jeda"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
           </div>
           <div className="min-w-0">
@@ -214,11 +214,11 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
           <div className="relative w-72 max-w-[85vw] bg-[#071f1a] text-slate-200 flex flex-col h-full shadow-2xl">
             <div className="h-16 px-4 flex items-center justify-between border-b border-emerald-900/50">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-white overflow-hidden flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center">
                   <img
-                    src="/icon-heejoo-jeda.jpg"
+                    src="/icon-heejoo-jeda.png"
                     alt="Logo Heejoo Jeda"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <span className="font-bold text-sm text-white">{db.settings.businessName}</span>

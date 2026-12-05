@@ -81,12 +81,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
   const [scriptUrl, setScriptUrl] = useState(db.settings.appsScriptUrl || '')
   const [showConfig, setShowConfig] = useState(false)
   const [activeTab, setActiveTab] = useState<'google' | 'quick'>('google')
-  const [overlayLevel, setOverlayLevel] = useState(30)
+  const [overlayLevel, setOverlayLevel] = useState(5)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setBrowserTabBrand('TIA BUSINESS HUB — Masuk ke Portal', '/icon-heejoo-jeda.jpg')
+    setBrowserTabBrand('TIA BUSINESS HUB — Masuk ke Portal', '/icon-heejoo-jeda.png')
   }, [])
 
   const handleGoogleLogin = async (e?: React.FormEvent) => {
@@ -118,40 +118,35 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
           backgroundImage: "url('/bg-portal-login.jpg')",
         }}
       >
-        {/* Overlay terukur transparan tanpa blur */}
+        {/* Overlay ringan yang bisa diatur (default 5% agar gambar latar tetap cerah alami) */}
         <div
           className="absolute inset-0 transition-opacity duration-300 pointer-events-none"
           style={{
-            background: `linear-gradient(135deg, rgba(2, 6, 23, ${(overlayLevel + 12) / 100}) 0%, rgba(6, 44, 38, ${(overlayLevel + 4) / 100}) 50%, rgba(2, 6, 23, ${(overlayLevel + 14) / 100}) 100%)`,
+            background: `linear-gradient(135deg, rgba(15, 23, 42, ${overlayLevel / 100}) 0%, rgba(20, 83, 45, ${(overlayLevel * 0.6) / 100}) 50%, rgba(15, 23, 42, ${overlayLevel / 100}) 100%)`,
           }}
         />
-        {/* Soft subtle ambient glow */}
-        <div className="absolute -top-32 -left-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
       </div>
 
       {/* 2. TOP NAV / HEADER BRANDING */}
-      <header className="relative z-10 w-full px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between border-b border-white/10 bg-slate-950/50 backdrop-blur-md">
+      <header className="relative z-10 w-full px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between border-b border-emerald-900/10 bg-white/75 backdrop-blur-md shadow-xs">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-0.5 shadow-lg shadow-emerald-950/50 flex items-center justify-center">
-            <div className="w-full h-full rounded-[10px] bg-white flex items-center justify-center overflow-hidden">
-              <img
-                src="/icon-heejoo-jeda.jpg"
-                alt="Logo Heejoo Jeda"
-                className="w-full h-full object-cover"
-              />
-            </div>
+          <div className="w-11 h-11 flex items-center justify-center shrink-0">
+            <img
+              src="/icon-heejoo-jeda.png"
+              alt="Logo Heejoo Jeda"
+              className="w-full h-full object-contain drop-shadow-xs"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs sm:text-sm font-black tracking-wider text-emerald-400 uppercase">
+              <span className="text-xs sm:text-sm font-extrabold tracking-tight text-[#0F172A] uppercase">
                 TIA BUSINESS HUB
               </span>
-              <span className="hidden md:inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <span className="hidden md:inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1FAE5] text-[#047857] border border-[#A7F3D0]">
                 HEEJOO JEDA
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-slate-300 font-medium">
+            <p className="text-[11px] sm:text-xs text-[#475569] font-medium">
               Portal Bisnis Terpadu • Kasir, Manajemen Keuangan &amp; HRD
             </p>
           </div>
@@ -162,7 +157,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
             <button
               type="button"
               onClick={onBackToHub}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer active:scale-95 shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#D1FAE5] hover:bg-emerald-200 text-[#047857] border border-[#A7F3D0] text-xs font-bold transition cursor-pointer active:scale-95 shadow-2xs"
               title="Kembali ke TIA BUSINESS HUB"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -171,28 +166,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
           )}
 
           {/* Slider Pengatur Kejernihan Latar Belakang */}
-          <div className="flex items-center gap-2 bg-slate-950/65 border border-white/15 px-3 py-1.5 rounded-full backdrop-blur-md text-xs text-slate-200 shadow-sm">
-            <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="text-[11px] font-medium hidden sm:inline text-slate-300">
+          <div className="flex items-center gap-2 bg-white/85 border border-slate-200 px-3 py-1.5 rounded-full backdrop-blur-md text-xs text-[#0F172A] shadow-2xs">
+            <Sun className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+            <span className="text-[11px] font-medium hidden sm:inline text-[#475569]">
               Kejernihan Latar:
             </span>
             <input
               type="range"
-              min="10"
-              max="70"
+              min="0"
+              max="60"
               step="5"
               value={overlayLevel}
               onChange={(e) => setOverlayLevel(Number(e.target.value))}
-              className="w-16 sm:w-20 accent-emerald-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
-              title={`Kepekatan Overlay: ${overlayLevel}% (Semakin kecil semakin jernih)`}
+              className="w-16 sm:w-20 accent-[#059669] cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+              title={`Kepekatan Overlay: ${overlayLevel}% (Semakin kecil semakin cerah)`}
             />
-            <span className="font-mono text-[10px] text-emerald-300 font-bold">
+            <span className="mds-numeric text-[11px] text-[#047857] font-bold">
               {100 - overlayLevel}%
             </span>
           </div>
 
-          <div className="hidden md:flex items-center gap-2 text-xs text-emerald-200/90 font-medium bg-emerald-950/60 border border-emerald-500/20 px-3 py-1.5 rounded-full backdrop-blur-sm shadow-sm">
-            <HeartHandshake className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="hidden md:flex items-center gap-2 text-xs text-[#047857] font-semibold bg-[#D1FAE5]/80 border border-[#A7F3D0] px-3 py-1.5 rounded-full backdrop-blur-sm shadow-2xs">
+            <HeartHandshake className="w-4 h-4 text-[#059669] shrink-0" />
             <span>Melayani dengan Hati</span>
           </div>
         </div>
@@ -201,57 +196,57 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
       {/* 3. MAIN LOGIN CONTAINER */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
         <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Sisi Kiri: Visual & Informasi Heejoo Jeda */}
-          <div className="lg:col-span-6 text-white space-y-5 p-1 sm:p-2 bg-transparent">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/60 border border-emerald-400/40 text-emerald-300 text-xs font-semibold backdrop-blur-xs shadow-md">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
+          {/* Sisi Kiri: Visual & Informasi TIA Business Hub (Kontras Tinggi MDS Flobamora di atas latar cerah) */}
+          <div className="lg:col-span-6 space-y-5 p-1 sm:p-2 bg-transparent">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/85 border border-emerald-700/20 text-[#047857] text-xs font-bold backdrop-blur-xs shadow-xs">
+              <Sparkles className="w-3.5 h-3.5 text-[#059669] animate-pulse shrink-0" />
               <span>Portal Operasional &amp; Bisnis Terpadu</span>
             </div>
 
             <div className="space-y-2.5">
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.85)]">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.18] text-[#0F172A]">
                 Selamat Datang di <br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-teal-200 to-lime-200 drop-shadow-[0_3px_10px_rgba(0,0,0,0.8)]">
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85]">
                   TIA BUSINESS HUB
                 </span>
               </h1>
-              <p className="text-xs sm:text-sm text-white font-medium leading-relaxed max-w-xl drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+              <p className="text-xs sm:text-sm text-[#475569] font-medium leading-relaxed max-w-xl">
                 Kelola operasional bisnis dalam satu portal dengan database Google Sheets bersama —
                 Aplikasi Kasir (POS), Manajemen Keuangan, serta Manajemen HRD yang saling
                 terintegrasi otomatis.
               </p>
             </div>
 
-            {/* Quick feature pills transparan ringan */}
+            {/* Quick feature pills transparan cerah MDS Flobamora */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-              <div className="p-2.5 rounded-xl bg-slate-950/45 border border-white/20 backdrop-blur-xs shadow-md">
-                <div className="text-emerald-300 font-bold text-xs uppercase tracking-wider drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+              <div className="p-3 rounded-[14px] bg-white/80 border border-emerald-900/12 backdrop-blur-xs shadow-xs">
+                <div className="text-[#047857] font-bold text-xs uppercase tracking-wider">
                   Kasir (POS)
                 </div>
-                <div className="text-white text-[11px] mt-0.5 font-medium drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                <div className="text-[#475569] text-[11px] mt-0.5 font-medium">
                   Transaksi &amp; Stok
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950/45 border border-white/20 backdrop-blur-xs shadow-md">
-                <div className="text-teal-300 font-bold text-xs uppercase tracking-wider drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+              <div className="p-3 rounded-[14px] bg-white/80 border border-emerald-900/12 backdrop-blur-xs shadow-xs">
+                <div className="text-[#007D85] font-bold text-xs uppercase tracking-wider">
                   Keuangan
                 </div>
-                <div className="text-white text-[11px] mt-0.5 font-medium drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                <div className="text-[#475569] text-[11px] mt-0.5 font-medium">
                   Arus Kas &amp; Laba Rugi
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950/45 border border-white/20 backdrop-blur-xs shadow-md col-span-2 sm:col-span-1">
-                <div className="text-lime-300 font-bold text-xs uppercase tracking-wider drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+              <div className="p-3 rounded-[14px] bg-white/80 border border-emerald-900/12 backdrop-blur-xs shadow-xs col-span-2 sm:col-span-1">
+                <div className="text-[#15803D] font-bold text-xs uppercase tracking-wider">
                   Manajemen HRD
                 </div>
-                <div className="text-white text-[11px] mt-0.5 font-medium drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                <div className="text-[#475569] text-[11px] mt-0.5 font-medium">
                   Absensi &amp; Penggajian
                 </div>
               </div>
             </div>
 
-            <div className="pt-1 flex items-center gap-2.5 text-xs text-white font-medium drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
+            <div className="pt-1 flex items-center gap-2.5 text-xs text-[#0F172A] font-semibold">
+              <div className="w-2.5 h-2.5 rounded-full bg-[#059669] animate-ping shrink-0" />
               <span>Sistem Aktif &amp; Terenkripsi Keamanan Multi-Role RBAC</span>
             </div>
           </div>
@@ -459,18 +454,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
       </main>
 
       {/* 4. FOOTER */}
-      <footer className="relative z-10 w-full px-4 sm:px-8 py-3.5 border-t border-white/10 bg-slate-950/60 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-xs text-slate-400">
-        <div className="flex items-center gap-2">
+      <footer className="relative z-10 w-full px-4 sm:px-8 py-3.5 border-t border-emerald-900/10 bg-white/75 backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-xs text-[#475569]">
+        <div className="flex items-center gap-2 font-medium">
           <span>&copy; {new Date().getFullYear()} TIA BUSINESS HUB • Portal Bisnis Terpadu.</span>
           <span className="hidden sm:inline">•</span>
           <span className="hidden sm:inline">Hak Cipta Dilindungi.</span>
         </div>
-        <div className="flex items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1 text-emerald-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+        <div className="flex items-center gap-3 text-[11px] text-[#64748B]">
+          <span className="inline-flex items-center gap-1 text-[#047857] font-semibold">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
             Server Online (WITA)
           </span>
-          <span>v1.0.0</span>
+          <span className="mds-numeric font-semibold">v1.0.0</span>
         </div>
       </footer>
     </div>

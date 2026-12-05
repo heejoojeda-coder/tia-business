@@ -46,7 +46,7 @@ function AppContent() {
       hr: 'Manajemen HRD — TIA BUSINESS HUB',
       settings: 'Pengaturan — TIA BUSINESS HUB',
     }
-    setBrowserTabBrand(titles[viewKey] || 'TIA BUSINESS HUB', '/icon-heejoo-jeda.jpg')
+    setBrowserTabBrand(titles[viewKey] || 'TIA BUSINESS HUB', '/icon-heejoo-jeda.png')
   }, [viewKey])
 
   const handleOpenLogin = (targetModule?: ModuleKey) => {
