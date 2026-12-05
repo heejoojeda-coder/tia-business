@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Pencil,
   RefreshCw,
-  RotateCcw,
   Save,
   Search,
   Shield,
@@ -68,7 +67,6 @@ export const SettingsPage: React.FC = () => {
     syncError,
     exportDatabaseJson,
     importDatabaseJson,
-    resetDemoData,
   } = useApp()
 
   const [tab, setTab] = useState<SettingsTab>('rbac')

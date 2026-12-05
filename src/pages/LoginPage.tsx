@@ -2,72 +2,14 @@ import React, { useEffect, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  HeartHandshake,
   Loader2,
   LogIn,
-  Receipt,
-  ShieldCheck,
-  ShoppingCart,
   Sparkles,
   Sun,
-  Users,
-  Wallet,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { ROLE_LABELS } from '../data/seedData'
-import { ModuleKey, UserRole } from '../types'
+import { ModuleKey } from '../types'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
-
-interface QuickAccountItem {
-  role: UserRole
-  initials: string
-  name: string
-  email: string
-  desc: string
-  allowedModules: ModuleKey[]
-  icon: React.ReactNode
-}
-
-const QUICK_ACCOUNTS: QuickAccountItem[] = [
-  {
-    role: 'owner',
-    initials: 'OW',
-    name: 'Yulitiani (Owner)',
-    email: 'heejoojeda@gmail.com',
-    desc: 'Akses penuh semua modul & pengaturan',
-    allowedModules: ['hub', 'pos', 'finance', 'hr', 'settings'],
-    icon: <ShieldCheck className="w-4 h-4" />,
-  },
-  {
-    role: 'kasir',
-    initials: 'KS',
-    name: 'Rina Kasir',
-    email: 'kasir@yulitiani.id',
-    desc: 'Akses khusus Aplikasi Kasir (POS)',
-    allowedModules: ['hub', 'pos'],
-    icon: <ShoppingCart className="w-4 h-4" />,
-  },
-  {
-    role: 'keuangan',
-    initials: 'KU',
-    name: 'Budi Keuangan',
-    email: 'keuangan@yulitiani.id',
-    desc: 'Akses khusus Manajemen Keuangan',
-    allowedModules: ['hub', 'finance'],
-    icon: <Wallet className="w-4 h-4" />,
-  },
-  {
-    role: 'hrd',
-    initials: 'HR',
-    name: 'Sari HRD',
-    email: 'hrd@yulitiani.id',
-    desc: 'Akses khusus Manajemen HRD',
-    allowedModules: ['hub', 'hr'],
-    icon: <Users className="w-4 h-4" />,
-  },
-]
 
 interface ModuleLoginTheme {
   tabTitle: string
@@ -193,13 +135,12 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule }) => {
-  const { db, loginDemo, loginGoogle } = useApp()
+  const { db, loginGoogle } = useApp()
   const activeKey: ModuleKey = targetModule || 'hub'
   const theme = MODULE_LOGIN_THEMES[activeKey]
 
   const clientId = db.settings.googleClientId || ''
   const scriptUrl = db.settings.appsScriptUrl || ''
-  const [activeTab, setActiveTab] = useState<'google' | 'quick'>('google')
   const [overlayLevel, setOverlayLevel] = useState(14)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -208,18 +149,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
     setBrowserTabBrand(theme.tabTitle, '/icon-heejoo-jeda.png')
   }, [theme.tabTitle])
 
-  // Tampilkan akun yang memiliki akses ke modul tujuan (untuk modul spesifik), atau semua akun untuk hub
-  const visibleAccounts =
-    targetModule && targetModule !== 'hub'
-      ? QUICK_ACCOUNTS.filter((acc) => acc.allowedModules.includes(targetModule))
-      : QUICK_ACCOUNTS
-
   const handleGoogleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault()
     setError(null)
     if (!scriptUrl.trim() || !clientId.trim()) {
       setError(
-        'Login Google belum dikonfigurasi pada sistem ini. Silakan gunakan tab "Pilih Akun Cepat" atau hubungi Administrator.'
+        'Login Google belum dikonfigurasi pada sistem ini. Hubungi Owner / Administrator.'
       )
       return
     }
@@ -404,117 +339,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
                 </div>
               )}
 
-              {/* Tab Navigasi Mode Login */}
-              <div className="flex rounded-[14px] bg-white/60 p-1 mb-5 border border-white/80 shadow-inner">
+              <form onSubmit={handleGoogleLogin} className="space-y-4">
+                {/* Tombol Login Google */}
                 <button
-                  type="button"
-                  onClick={() => setActiveTab('google')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-[10px] transition-all cursor-pointer ${
-                    activeTab === 'google'
-                      ? 'bg-gradient-to-r from-[#059669] to-[#007D85] text-white shadow-sm'
-                      : 'text-[#475569] hover:text-[#0F172A]'
-                  }`}
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3.5 px-4 rounded-[14px] bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:from-[#166534] hover:via-[#047857] hover:to-[#006B72] text-white font-bold text-sm shadow-[0_10px_24px_-8px_rgba(5,150,105,0.6)] flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group active:scale-[0.99]"
                 >
-                  Login Google
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Memverifikasi Akun Google...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4 text-emerald-100 group-hover:translate-x-0.5 transition-transform" />
+                      <span>Masuk dengan Google</span>
+                    </>
+                  )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('quick')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-[10px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeTab === 'quick'
-                      ? 'bg-gradient-to-r from-[#059669] to-[#007D85] text-white shadow-sm'
-                      : 'text-[#475569] hover:text-[#0F172A]'
-                  }`}
-                >
-                  <span>Pilih Akun Cepat</span>
-                  <span
-                    className={`mds-numeric text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                      activeTab === 'quick'
-                        ? 'bg-white/25 text-white'
-                        : 'bg-[#D1FAE5] text-[#047857]'
-                    }`}
-                  >
-                    {visibleAccounts.length}
-                  </span>
-                </button>
-              </div>
-
-              {activeTab === 'google' ? (
-                <form onSubmit={handleGoogleLogin} className="space-y-4">
-                  {/* Tombol Login Google */}
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-3.5 px-4 rounded-[14px] bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:from-[#166534] hover:via-[#047857] hover:to-[#006B72] text-white font-bold text-sm shadow-[0_10px_24px_-8px_rgba(5,150,105,0.6)] flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group active:scale-[0.99]"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Memverifikasi Akun Google...</span>
-                      </>
-                    ) : (
-                      <>
-                        <LogIn className="w-4 h-4 text-emerald-100 group-hover:translate-x-0.5 transition-transform" />
-                        <span>Masuk dengan Google</span>
-                      </>
-                    )}
-                  </button>
-
-                  {/* Shortcut ke Mode Demo */}
-                  <div className="pt-2.5 border-t border-slate-900/10 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('quick')}
-                      className="text-xs text-[#475569] hover:text-[#047857] font-medium transition cursor-pointer"
-                    >
-                      Coba langsung tanpa login Google?{' '}
-                      <span className="text-[#007D85] font-bold underline underline-offset-2">
-                        Pilih Akun Cepat →
-                      </span>
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                /* Tab Quick Account Selector (difilter sesuai modul yang diklik) */
-                <div className="space-y-3">
-                  <p className="text-[11px] text-[#475569] font-medium">
-                    Pilih akun yang memiliki akses ke modul ini (Mode Demo / Lokal):
-                  </p>
-                  <div className="max-h-64 overflow-y-auto pr-1 space-y-2.5">
-                    {visibleAccounts.map((acc) => (
-                      <div
-                        key={acc.role}
-                        className="p-3 rounded-[16px] bg-white/75 hover:bg-white/95 border border-white/90 hover:border-emerald-400/60 flex items-center justify-between gap-3 transition-all shadow-2xs"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-[12px] bg-gradient-to-br from-[#059669] to-[#007D85] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
-                            {acc.initials}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-[#0F172A] truncate flex items-center gap-1.5">
-                              <span>{acc.name}</span>
-                              <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0" />
-                            </div>
-                            <div className="text-[10.5px] text-[#047857] truncate font-semibold">
-                              {ROLE_LABELS[acc.role]} •{' '}
-                              <span className="text-[#64748B] font-medium">{acc.desc}</span>
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => loginDemo(acc.role)}
-                          className="text-[11px] px-3 py-1.5 rounded-[10px] bg-[#007D85] hover:bg-[#006B72] text-white font-bold flex items-center gap-1 transition cursor-pointer shadow-xs shrink-0 active:scale-95"
-                          title={`Langsung masuk sebagai ${ROLE_LABELS[acc.role]}`}
-                        >
-                          <span>Masuk</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                <p className="text-[11px] text-center text-[#64748B]">
+                  Gunakan akun Google yang terdaftar oleh Owner untuk mengakses database Google
+                  Sheets bersama.
+                </p>
+              </form>
             </div>
           </div>
         </div>

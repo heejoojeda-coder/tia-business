@@ -23,116 +23,23 @@ export const KATEGORI_BAHAN_LIST = [
 ]
 
 export const POS_CATEGORIES = [
-  'Minuman Dingin',
-  'Minuman Panas',
-  'Makanan Utama',
-  'Camilan / Snack',
-  'Merchandise',
+  'HEEJOO FOOD',
+  'ADD-ON',
+  'FRESH JUICE',
+  'JEDA FOOD',
+  'RUJAK JEDA',
+  'CEMILAN',
+  'MINUMAN',
+  'SMOOTIES',
 ]
 
-export const DEFAULT_MASTER_INGREDIENTS: MasterIngredient[] = [
-  {
-    id: 'ING-001',
-    nama: 'Kopi Biji / Espresso Blend',
-    kategori: 'Dairy & Minuman',
-    satuanBeli: 'kg',
-    hargaBeli: 130000,
-    keterangan: 'Espresso house blend roasted (Rp 130/gram)',
-  },
-  {
-    id: 'ING-002',
-    nama: 'Bubuk Matcha Ceremonial Heejoo',
-    kategori: 'Dairy & Minuman',
-    satuanBeli: 'kg',
-    hargaBeli: 650000,
-    keterangan: 'Matcha grade premium khusus menu Heejoo',
-  },
-  {
-    id: 'ING-003',
-    nama: 'Susu Segar Fresh Milk / UHT',
-    kategori: 'Dairy & Minuman',
-    satuanBeli: 'liter',
-    hargaBeli: 19000,
-    keterangan: 'Susu full cream untuk kopi & matcha',
-  },
-  {
-    id: 'ING-004',
-    nama: 'Gula Aren Cair Murni',
-    kategori: 'Dairy & Minuman',
-    satuanBeli: 'liter',
-    hargaBeli: 35000,
-    keterangan: 'Gula aren cair kental aroma wangi',
-  },
-  {
-    id: 'ING-005',
-    nama: 'Sayuran Organik Mix Salad',
-    kategori: 'Bahan Baku Utama',
-    satuanBeli: 'kg',
-    hargaBeli: 42000,
-    keterangan: 'Selada romaine, bayam baby & sayuran segar Heejoo',
-  },
-  {
-    id: 'ING-006',
-    nama: 'Daging Ayam Fillet / Potong',
-    kategori: 'Bahan Baku Utama',
-    satuanBeli: 'kg',
-    hargaBeli: 38000,
-    keterangan: 'Ayam dada/paha segar bersih',
-  },
-  {
-    id: 'ING-007',
-    nama: 'Beras Pandan Wangi / Pulen',
-    kategori: 'Bahan Baku Utama',
-    satuanBeli: 'kg',
-    hargaBeli: 14000,
-    keterangan: 'Harga per 1 kg beras kualitas bagus',
-  },
-  {
-    id: 'ING-008',
-    nama: 'Telur Ayam Negeri',
-    kategori: 'Bahan Baku Utama',
-    satuanBeli: 'butir',
-    hargaBeli: 2000,
-    keterangan: '1 butir telur segar',
-  },
-  {
-    id: 'ING-009',
-    nama: 'Kentang Beku Shoestring (French Fries)',
-    kategori: 'Bahan Baku Utama',
-    satuanBeli: 'kg',
-    hargaBeli: 35000,
-    keterangan: 'Kentang renyah beku',
-  },
-  {
-    id: 'ING-010',
-    nama: 'Cup Minuman 16/22oz + Lid + Sedotan',
-    kategori: 'Kemasan / Packaging',
-    satuanBeli: 'pcs',
-    hargaBeli: 750,
-    keterangan: 'Cup lengkap tutup lid & sedotan',
-  },
-  {
-    id: 'ING-011',
-    nama: 'Paper Bowl / Lunch Box Food Grade',
-    kategori: 'Kemasan / Packaging',
-    satuanBeli: 'pcs',
-    hargaBeli: 950,
-    keterangan: 'Kemasan makanan & salad bowl anti bocor',
-  },
-  {
-    id: 'ING-012',
-    nama: 'Gas LPG, Listrik & Overhead Masak',
-    kategori: 'Operasional & Lainnya',
-    satuanBeli: 'porsi',
-    hargaBeli: 1000,
-    keterangan: 'Estimasi utilitas & operasional per porsi',
-  },
-]
+export const DEFAULT_MASTER_INGREDIENTS: MasterIngredient[] = []
 
 export function inferProductBrand(item: { brand?: ProductBrand; sku?: string; name?: string }): ProductBrand {
   if (item.brand === 'HEEJOO' || item.brand === 'JEDA') return item.brand
   const text = `${item.sku || ''} ${item.name || ''}`.toLowerCase()
   if (
+    text.includes('hj-') ||
     text.includes('hjo') ||
     text.includes('heejoo') ||
     text.includes('matcha') ||
