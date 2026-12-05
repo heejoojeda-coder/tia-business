@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  HeartHandshake,
   Loader2,
   LogIn,
+  Receipt,
   Sparkles,
   Sun,
 } from 'lucide-react'
