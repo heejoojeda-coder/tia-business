@@ -3,7 +3,6 @@ import {
   Cloud,
   HardDrive,
   Lock,
-  LogIn,
   LogOut,
   Moon,
   Quote,
@@ -302,7 +301,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
 
   return (
     <div className="min-h-screen relative text-[#0F172A] flex flex-col font-sans selection:bg-[#059669] selection:text-white overflow-x-hidden">
-      {/* Background Gambar Full Screen — Cerah & Alami tanpa overlay gelap */}
+      {/* Background Gambar Full Screen — Cerah & Alami dengan sentuhan ambient prism halus */}
       <div
         className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat pointer-events-none"
         style={{
@@ -310,10 +309,13 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
           backgroundPosition: 'center center',
           backgroundSize: 'cover',
         }}
-      />
+      >
+        <div className="absolute -top-24 left-1/4 w-96 h-96 rounded-full bg-emerald-300/15 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-10 right-1/4 w-80 h-80 rounded-full bg-amber-200/20 blur-3xl pointer-events-none" />
+      </div>
 
-      {/* Top Header Navbar — Frosted Light Glass (MDS Flobamora Tokens) */}
-      <header className="relative z-20 border-b border-emerald-900/10 bg-white/75 backdrop-blur-md sticky top-0 shadow-xs">
+      {/* Top Header Navbar — Liquid Glass Premium */}
+      <header className="relative z-20 border-b liquid-glass-bar sticky top-0">
         <div className="w-full px-4 sm:px-8 lg:px-12 h-16 sm:h-20 flex items-center justify-between gap-3">
           {/* Logo & Hub Branding */}
           <div className="flex items-center gap-3 min-w-0">
@@ -321,7 +323,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
               <img
                 src="/icon-heejoo-jeda.png"
                 alt="Logo Heejoo Jeda"
-                className="w-full h-full object-contain drop-shadow-xs"
+                className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(15,23,42,0.12)]"
               />
             </div>
             <div className="min-w-0">
@@ -329,7 +331,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                 <h1 className="text-sm sm:text-lg font-extrabold tracking-tight text-[#0F172A] truncate">
                   TIA BUSINESS HUB
                 </h1>
-                <span className="hidden sm:inline-flex px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-[#D1FAE5] text-[#047857] border border-[#A7F3D0] shrink-0">
+                <span className="hidden sm:inline-flex px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-emerald-500/12 text-[#047857] border border-emerald-500/25 backdrop-blur-md shrink-0">
                   Workspace
                 </span>
               </div>
@@ -339,14 +341,14 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
             </div>
           </div>
 
-          {/* Right Controls: Role/Sync, Clock, Settings, Login/Logout */}
+          {/* Right Controls: Role/Sync (saat login), Clock, Settings & Logout (saat login) */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {session &&
               (session.mode === 'google' ? (
                 <button
                   type="button"
                   onClick={syncNow}
-                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#D1FAE5]/80 hover:bg-[#D1FAE5] border border-[#A7F3D0] text-[#047857] text-[11px] font-semibold backdrop-blur-sm transition cursor-pointer"
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-glass-pill text-[#047857] text-[11px] font-semibold transition cursor-pointer hover:scale-[1.02]"
                   title="Klik untuk sinkronisasi ulang Google Sheets"
                 >
                   <Cloud className="w-3.5 h-3.5 text-[#059669]" />
@@ -359,7 +361,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                   </span>
                 </button>
               ) : (
-                <div className="hidden md:flex items-center gap-1.5 bg-white/85 border border-slate-200 px-2.5 py-1.5 rounded-[10px] text-[11px] text-[#0F172A] shadow-2xs">
+                <div className="hidden md:flex items-center gap-1.5 liquid-glass-pill px-3 py-1.5 rounded-full text-[11px] text-[#0F172A]">
                   <HardDrive className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
                   <select
                     value={currentRole || 'owner'}
@@ -375,8 +377,8 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                 </div>
               ))}
 
-            {/* Jam & Tanggal Live (MDS Flobamora Numeric Token) */}
-            <div className="hidden sm:flex items-center gap-2.5 bg-white/85 border border-slate-200 px-3.5 py-1.5 rounded-[12px] text-right backdrop-blur-sm shadow-2xs">
+            {/* Jam & Tanggal Live — Liquid Glass Capsule (MDS Flobamora Numeric Token) */}
+            <div className="hidden sm:flex items-center gap-2.5 liquid-glass-pill px-4 py-1.5 rounded-2xl text-right">
               <div className="flex flex-col">
                 <span className="text-[11px] font-semibold text-[#475569]">
                   {formatTanggal(liveTime)}
@@ -385,41 +387,31 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                   {formatJam(liveTime)}
                 </span>
               </div>
-              <div className="w-2 h-2 rounded-full bg-[#059669] animate-pulse" />
+              <div className="w-2 h-2 rounded-full bg-[#059669] shadow-[0_0_8px_rgba(5,150,105,0.65)] animate-pulse" />
             </div>
 
-            {/* Settings Button (jika sudah login & punya akses) */}
+            {/* Settings Button (hanya saat sudah login & punya akses) */}
             {session && canAccess('settings') && (
               <button
                 type="button"
                 onClick={() => setActiveModule('settings')}
-                className="p-2 rounded-[10px] bg-white/85 hover:bg-slate-100 border border-slate-200 text-[#475569] hover:text-[#0F172A] transition cursor-pointer shadow-2xs"
+                className="p-2.5 rounded-full liquid-glass-pill text-[#475569] hover:text-[#0F172A] transition cursor-pointer hover:scale-105"
                 title="Pengaturan & Google Sheets"
               >
                 <Settings className="w-4 h-4" />
               </button>
             )}
 
-            {/* Login / Logout Button */}
-            {session ? (
+            {/* Logout Button (hanya muncul saat sudah login; tombol Masuk dihapus agar login via klik modul) */}
+            {session && (
               <button
                 type="button"
                 onClick={logout}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FEE2E2] hover:bg-rose-200 border border-[#FECACA] text-[#B91C1C] text-xs font-bold transition cursor-pointer shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/25 backdrop-blur-md text-[#B91C1C] text-xs font-bold transition cursor-pointer shadow-2xs"
                 title="Keluar dari Sesi Login"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Keluar</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onRequireLogin?.()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#007D85] hover:bg-[#006B72] text-white text-xs font-bold transition cursor-pointer shadow-xs"
-                title="Masuk ke Akun Anda"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Masuk</span>
               </button>
             )}
           </div>
@@ -429,15 +421,15 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
       {/* Main Content Area */}
       <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center">
         {/* Banner Ucapan Selamat Datang */}
-        <div className="text-center max-w-3xl mx-auto mb-7 sm:mb-10">
-          {/* Greeting Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/85 border border-emerald-700/20 text-xs font-bold text-[#14532D] mb-3 backdrop-blur-md shadow-xs hover:border-emerald-600/40 transition-colors">
+        <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-9">
+          {/* Greeting Pill Badge — Liquid Glass */}
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full liquid-glass-pill text-xs font-bold text-[#14532D] mb-3.5 transition-transform duration-300 hover:scale-[1.02]">
             <GreetingIcon className={`w-4 h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
             <span>{greetingInfo.text}</span>
             <Sparkles className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
           </div>
 
-          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-[#0F172A] tracking-tight leading-[1.15]">
+          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-[#0F172A] tracking-tight leading-[1.12] drop-shadow-[0_2px_12px_rgba(255,255,255,0.8)]">
             TIA{' '}
             <span className="bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] bg-clip-text text-transparent">
               BUSINESS HUB
@@ -448,8 +440,8 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
           </p>
         </div>
 
-        {/* Modules Launcher — Transparent PNG Icons (Tanpa Cover Putih di Luar Garis Hijau) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-12 items-start justify-center max-w-3xl mx-auto mb-8 sm:mb-11">
+        {/* Modules Launcher — Liquid Glass Floating Tiles */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-7 items-stretch justify-center max-w-3xl mx-auto w-full mb-7 sm:mb-9">
           {modules.map((mod) => (
             <button
               key={mod.key}
@@ -462,9 +454,9 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                 }
                 if (mod.allowed) setActiveModule(mod.key)
               }}
-              className={`group flex flex-col items-center text-center transition-all duration-300 bg-transparent border-0 p-0 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 rounded-3xl select-none ${
+              className={`group relative overflow-hidden flex flex-col items-center text-center px-5 py-6 rounded-[28px] liquid-glass-tile transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none ${
                 mod.allowed
-                  ? 'cursor-pointer active:scale-95'
+                  ? 'cursor-pointer hover:-translate-y-1.5 active:scale-[0.98]'
                   : 'opacity-55 cursor-not-allowed grayscale-[40%]'
               }`}
               title={
@@ -475,13 +467,16 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                   : `Tidak tersedia untuk role ${ROLE_LABELS[currentRole || 'kasir']}`
               }
             >
+              {/* Specular Top Reflection Sheen */}
+              <div className="pointer-events-none absolute inset-x-6 top-0 h-[1px] bg-gradient-to-r from-transparent via-white to-transparent opacity-90" />
+
               {/* Big App Icon — Transparan penuh di luar garis hijau */}
-              <div className="relative w-32 h-32 sm:w-36 sm:h-36 md:w-40 md:h-40 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 pointer-events-none">
+              <div className="relative w-28 h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
                 <img
                   src={mod.iconSrc}
                   alt={mod.title}
                   draggable={false}
-                  className={`w-full h-full object-contain drop-shadow-[0_14px_20px_rgba(15,23,42,0.18)] transition-all duration-300 pointer-events-none ${
+                  className={`w-full h-full object-contain drop-shadow-[0_12px_18px_rgba(15,23,42,0.16)] transition-all duration-300 pointer-events-none ${
                     mod.allowed ? mod.glowClass : ''
                   }`}
                 />
@@ -496,24 +491,27 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
 
               {/* Title & Subtitle (MDS Flobamora Typography) */}
               <h3
-                className={`text-lg sm:text-xl font-extrabold text-[#0F172A] mt-3.5 transition-colors leading-[1.25] ${
+                className={`text-base sm:text-lg font-extrabold text-[#0F172A] mt-4 transition-colors leading-[1.25] ${
                   mod.allowed ? mod.hoverText : ''
                 }`}
               >
                 {mod.title}
               </h3>
-              <p className="text-xs sm:text-[13px] text-[#475569] font-semibold mt-0.5 leading-[1.4]">
+              <p className="text-xs text-[#475569] font-semibold mt-1 leading-[1.4]">
                 {mod.allowed ? mod.subtitle : `Khusus ${mod.title}`}
               </p>
             </button>
           ))}
         </div>
 
-        {/* Kotak Quotes Harian Relevan dengan Role Login — Frosted Light Glass (MDS Flobamora) */}
+        {/* Kotak Quotes Harian Relevan dengan Role Login — Liquid Glass Card */}
         <div className="max-w-xl mx-auto w-full">
-          <div className="relative bg-white/80 hover:bg-white/90 border border-emerald-900/12 rounded-[16px] px-5 py-3.5 backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-all duration-200">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-[10px] bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] shrink-0 mt-0.5">
+          <div className="relative overflow-hidden liquid-glass-card rounded-[22px] px-5 py-4 transition-all duration-300 hover:-translate-y-0.5">
+            {/* Specular top highlight */}
+            <div className="pointer-events-none absolute inset-x-10 top-0 h-[1px] bg-gradient-to-r from-transparent via-white to-transparent opacity-90" />
+
+            <div className="flex items-start gap-3.5">
+              <div className="p-2 rounded-[12px] bg-amber-400/18 border border-amber-500/25 backdrop-blur-sm text-[#92400E] shrink-0 mt-0.5 shadow-2xs">
                 <Quote className="w-4 h-4" />
               </div>
 
@@ -523,7 +521,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                     <span>{quoteHeader}</span>
                     {currentQuote.tag && (
                       <>
-                        <span className="text-slate-300">•</span>
+                        <span className="text-slate-400/70">•</span>
                         <span className="text-[#92400E] font-bold normal-case text-[11px]">
                           {currentQuote.tag}
                         </span>
@@ -533,7 +531,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                   <button
                     type="button"
                     onClick={handleNextQuote}
-                    className="p-1 rounded-lg hover:bg-emerald-50 text-[#64748B] hover:text-[#047857] transition-all cursor-pointer shrink-0"
+                    className="p-1.5 rounded-full hover:bg-white/60 text-[#64748B] hover:text-[#047857] transition-all cursor-pointer shrink-0"
                     title="Ganti quotes motivasi berikutnya"
                   >
                     <RefreshCw
@@ -551,8 +549,8 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
         </div>
       </main>
 
-      {/* Footer Ringkas */}
-      <footer className="relative z-20 border-t border-emerald-900/10 bg-white/70 py-3 text-center text-[11px] text-[#475569] font-medium backdrop-blur-md">
+      {/* Footer Ringkas — Liquid Glass */}
+      <footer className="relative z-20 border-t liquid-glass-bar py-3 text-center text-[11px] text-[#475569] font-medium">
         <p>
           TIA BUSINESS HUB &copy; <span className="mds-numeric">{new Date().getFullYear()}</span> •
           Modul Kasir, Keuangan &amp; HRD Terpadu
