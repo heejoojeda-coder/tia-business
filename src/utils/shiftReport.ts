@@ -163,19 +163,19 @@ export function buildShiftWhatsAppText(params: {
 }): string {
   const { businessName, employeeName, dateISO, checkIn, checkOut, summary } = params
   const lines: string[] = [
-    `*LAPORAN PENJUALAN SHIFT — ${businessName.toUpperCase()}*`,
-    `Tanggal: ${formatDate(dateISO)}`,
-    `Karyawan: ${employeeName}`,
-    `Jam Shift: ${checkIn || '--:--'} s/d ${checkOut || '--:--'}`,
-    `Cakupan: ${summary.scope === 'employee' ? 'Penjualan Kasir Ini' : 'Total Penjualan Outlet Hari Ini'}`,
+    `📊 *LAPORAN PENJUALAN SHIFT — ${businessName.toUpperCase()}*`,
+    `📅 Tanggal: ${formatDate(dateISO)}`,
+    `👤 Karyawan: ${employeeName}`,
+    `🕒 Jam Shift: ${checkIn || '--:--'} s/d ${checkOut || '--:--'}`,
+    `📌 Cakupan: ${summary.scope === 'employee' ? 'Penjualan Kasir Ini' : 'Total Penjualan Outlet Hari Ini'}`,
     '--------------------------------',
-    `*RINGKASAN PENJUALAN*`,
+    `💰 *RINGKASAN PENJUALAN*`,
     `• Total Transaksi: ${summary.trxCount} trx (${summary.itemsSold} item)`,
     `• Total Omzet: *${formatRupiah(summary.totalOmset)}*`,
-    `• HEEJOO: ${formatRupiah(summary.heejooOmset)} (${summary.heejooQty} porsi)`,
-    `• JEDA: ${formatRupiah(summary.jedaOmset)} (${summary.jedaQty} porsi)`,
+    `• 🥗 HEEJOO: ${formatRupiah(summary.heejooOmset)} (${summary.heejooQty} porsi)`,
+    `• ☕ JEDA: ${formatRupiah(summary.jedaOmset)} (${summary.jedaQty} porsi)`,
     '--------------------------------',
-    `*RINCIAN METODE PEMBAYARAN*`,
+    `💳 *RINCIAN METODE PEMBAYARAN*`,
   ]
 
   const activePayments = summary.paymentBreakdown.filter((p) => p.count > 0 || p.total > 0)
@@ -189,7 +189,7 @@ export function buildShiftWhatsAppText(params: {
 
   if (summary.topMenus.length > 0) {
     lines.push('--------------------------------')
-    lines.push('*MENU TERLARIS SHIFT*')
+    lines.push('🏆 *MENU TERLARIS SHIFT*')
     summary.topMenus.forEach((m, i) => {
       lines.push(`${i + 1}. ${m.name} (${m.qty}x) — ${formatRupiah(m.omset)}`)
     })
@@ -201,8 +201,8 @@ export function buildShiftWhatsAppText(params: {
     SHIFT_CLOSING_QUOTES.length
 
   lines.push('--------------------------------')
-  lines.push('*Terima Kasih*')
-  lines.push(`_"${SHIFT_CLOSING_QUOTES[quoteIndex]}"_`)
+  lines.push('🙏 *Terima Kasih*')
+  lines.push(`_"${SHIFT_CLOSING_QUOTES[quoteIndex]}"_ ✨`)
   return lines.join('\n')
 }
 
