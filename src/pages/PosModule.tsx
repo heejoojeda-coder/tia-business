@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   LayoutDashboard,
+  MessageCircle,
   Minus,
   Package,
   Pencil,
@@ -46,6 +47,7 @@ import {
 } from '../utils/printer'
 import { MasterBahanTab } from '../components/pos/MasterBahanTab'
 import { SimulasiHppTab } from '../components/pos/SimulasiHppTab'
+import { ShiftSalesReportModal } from '../components/hr/ShiftSalesReportModal'
 import { MenuHppModal } from '../components/pos/MenuHppModal'
 import { ResepDetailModal } from '../components/pos/ResepDetailModal'
 
@@ -112,7 +114,7 @@ interface PosModuleProps {
 }
 
 export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateSubPage }) => {
-  const { db, session, createPosTransaction, addProduct, updateProduct, deleteProduct } = useApp()
+  const { db, session, myEmployee, myTodayAttendance, createPosTransaction, addProduct, updateProduct, deleteProduct } = useApp()
 
   const [localMainTab, setLocalMainTab] = useState<PosMainTab>('dashboard')
   const [localMenuSubTab, setLocalMenuSubTab] = useState<MenuSubTab>('daftar')
@@ -177,6 +179,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const [paidAmount, setPaidAmount] = useState<number>(0)
   const [checkingOut, setCheckingOut] = useState(false)
   const [receipt, setReceipt] = useState<PosTransaction | null>(null)
+  const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
   // Menu Management State
@@ -769,6 +772,14 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 >
                   <Calculator className="w-4 h-4 text-[#007D85]" />
                   <span>Buka Simulator HPP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShiftReportOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb857] text-white font-bold text-xs shadow-xs cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Laporan Shift WA</span>
                 </button>
               </div>
             </div>
@@ -2049,6 +2060,14 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
           }}
         />
       )}
+
+      <ShiftSalesReportModal
+        open={shiftReportOpen}
+        employee={myEmployee}
+        checkIn={myTodayAttendance?.checkIn}
+        checkOut={myTodayAttendance?.checkOut}
+        onClose={() => setShiftReportOpen(false)}
+      />
     </div>
   )
 }
