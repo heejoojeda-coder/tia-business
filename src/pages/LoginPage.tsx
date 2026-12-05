@@ -5,6 +5,7 @@ import {
   Cloud,
   HeartHandshake,
   KeyRound,
+  LayoutGrid,
   Loader2,
   LogIn,
   ShieldCheck,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
-import { UserRole } from '../types'
+import { ModuleKey, UserRole } from '../types'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
 
 const QUICK_ACCOUNTS: {
@@ -61,7 +62,20 @@ const QUICK_ACCOUNTS: {
   },
 ]
 
-export const LoginPage: React.FC = () => {
+interface LoginPageProps {
+  onBackToHub?: () => void
+  targetModule?: ModuleKey | null
+}
+
+const MODULE_LABELS: Record<ModuleKey, string> = {
+  hub: 'Portal Hub',
+  pos: 'Aplikasi Kasir',
+  finance: 'Manajemen Keuangan',
+  hr: 'Manajemen HRD',
+  settings: 'Pengaturan',
+}
+
+export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule }) => {
   const { db, loginDemo, loginGoogle } = useApp()
   const [clientId, setClientId] = useState(db.settings.googleClientId || '')
   const [scriptUrl, setScriptUrl] = useState(db.settings.appsScriptUrl || '')
@@ -144,6 +158,18 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
+          {onBackToHub && (
+            <button
+              type="button"
+              onClick={onBackToHub}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer active:scale-95 shadow-sm"
+              title="Kembali ke TIA BUSINESS HUB"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Portal Hub</span>
+            </button>
+          )}
+
           {/* Slider Pengatur Kejernihan Latar Belakang */}
           <div className="flex items-center gap-2 bg-slate-950/65 border border-white/15 px-3 py-1.5 rounded-full backdrop-blur-md text-xs text-slate-200 shadow-sm">
             <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -246,7 +272,9 @@ export const LoginPage: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-xs text-white/90 font-medium drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-                  Masuk dengan akun Google Sheets atau pilih akun cepat untuk Mode Demo.
+                  {targetModule
+                    ? `Masuk terlebih dahulu untuk membuka modul ${MODULE_LABELS[targetModule]}.`
+                    : 'Masuk dengan akun Google Sheets atau pilih akun cepat untuk Mode Demo.'}
                 </p>
               </div>
 

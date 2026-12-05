@@ -3,6 +3,7 @@ import {
   Cloud,
   HardDrive,
   Lock,
+  LogIn,
   LogOut,
   Moon,
   Quote,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
-import { UserRole } from '../types'
+import { ModuleKey, UserRole } from '../types'
 import { formatDateTime } from '../utils/format'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
 
@@ -147,7 +148,34 @@ const ROLE_QUOTE_HEADERS: Record<UserRole, string> = {
   hrd: 'Inspirasi untuk HRD',
 }
 
-export const PortalHub: React.FC = () => {
+const GUEST_QUOTES: RoleQuote[] = [
+  {
+    quote:
+      'Setiap langkah kecil yang kamu selesaikan hari ini sedang membangun masa depan bisnis yang lebih kuat dan penuh berkah.',
+    tag: 'Semangat Hari Ini',
+  },
+  {
+    quote:
+      'Jika lelah, ambil jeda sejenak, tarik napas, dan lanjutkan dengan senyuman. Pikiran yang tenang melahirkan karya terbaik.',
+    tag: 'Filosofi Jeda',
+  },
+  {
+    quote:
+      'Kesehatan fisik dan ketenangan jiwa adalah modal terbesar. Rawat keduanya sebelum kamu merawat hal-hal lain di dunia ini.',
+    tag: 'Kesehatan',
+  },
+  {
+    quote:
+      'Kerja keras yang dijalani dengan hati tulus dan catatan yang rapi akan selalu menemukan jalannya menuju hasil yang indah.',
+    tag: 'Harmoni Kerja',
+  },
+]
+
+interface PortalHubProps {
+  onRequireLogin?: (targetModule?: ModuleKey) => void
+}
+
+export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
   const {
     session,
     canAccess,
@@ -159,8 +187,9 @@ export const PortalHub: React.FC = () => {
     syncNow,
   } = useApp()
 
-  const currentRole: UserRole = session?.user.role || 'owner'
-  const roleQuotes = ROLE_QUOTES[currentRole]
+  const currentRole: UserRole | null = session?.user.role || null
+  const roleQuotes = currentRole ? ROLE_QUOTES[currentRole] : GUEST_QUOTES
+  const quoteHeader = currentRole ? ROLE_QUOTE_HEADERS[currentRole] : 'Pengingat buat dirimu'
 
   const [liveTime, setLiveTime] = useState(new Date())
   const [quoteIndex, setQuoteIndex] = useState(0)
@@ -168,7 +197,7 @@ export const PortalHub: React.FC = () => {
 
   // Reset & acak quote yang sesuai setiap kali role berubah
   useEffect(() => {
-    const list = ROLE_QUOTES[currentRole]
+    const list = currentRole ? ROLE_QUOTES[currentRole] : GUEST_QUOTES
     setQuoteIndex(Math.floor(Math.random() * list.length))
   }, [currentRole])
 
@@ -247,7 +276,7 @@ export const PortalHub: React.FC = () => {
       glowClass: 'group-hover:drop-shadow-[0_20px_30px_rgba(16,185,129,0.55)]',
       hoverText: 'group-hover:text-emerald-300',
       ringClass: 'focus-visible:ring-emerald-400',
-      allowed: canAccess('pos'),
+      allowed: !session || canAccess('pos'),
     },
     {
       key: 'finance' as const,
@@ -257,7 +286,7 @@ export const PortalHub: React.FC = () => {
       glowClass: 'group-hover:drop-shadow-[0_20px_30px_rgba(245,158,11,0.55)]',
       hoverText: 'group-hover:text-amber-300',
       ringClass: 'focus-visible:ring-amber-400',
-      allowed: canAccess('finance'),
+      allowed: !session || canAccess('finance'),
     },
     {
       key: 'hr' as const,
@@ -267,7 +296,7 @@ export const PortalHub: React.FC = () => {
       glowClass: 'group-hover:drop-shadow-[0_20px_30px_rgba(132,204,22,0.55)]',
       hoverText: 'group-hover:text-lime-300',
       ringClass: 'focus-visible:ring-lime-400',
-      allowed: canAccess('hr'),
+      allowed: !session || canAccess('hr'),
     },
   ]
 
@@ -321,48 +350,49 @@ export const PortalHub: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Controls: Role/Sync, Clock, Settings, Logout */}
+          {/* Right Controls: Role/Sync, Clock, Settings, Login/Logout */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {session?.mode === 'google' ? (
-              <button
-                type="button"
-                onClick={syncNow}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/30 text-emerald-200 text-[11px] font-semibold backdrop-blur-sm transition cursor-pointer"
-                title="Klik untuk sinkronisasi ulang Google Sheets"
-              >
-                <Cloud className="w-3.5 h-3.5 text-emerald-300" />
-                <span>
-                  {syncStatus === 'syncing'
-                    ? 'Menyinkronkan...'
-                    : lastSyncedAt
-                    ? `Sheets ${formatDateTime(lastSyncedAt)}`
-                    : 'Sheets Tersinkron'}
-                </span>
-              </button>
-            ) : (
-              <div className="hidden md:flex items-center gap-1.5 bg-emerald-950/70 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-[11px] text-emerald-200">
-                <HardDrive className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <select
-                  value={currentRole}
-                  onChange={(e) => switchDemoRole(e.target.value as UserRole)}
-                  className="bg-transparent text-emerald-100 font-semibold focus:outline-none cursor-pointer"
-                  title="Simulasi Role (Mode Demo)"
+            {session &&
+              (session.mode === 'google' ? (
+                <button
+                  type="button"
+                  onClick={syncNow}
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/30 text-emerald-200 text-[11px] font-semibold backdrop-blur-sm transition cursor-pointer"
+                  title="Klik untuk sinkronisasi ulang Google Sheets"
                 >
-                  <option value="owner" className="bg-slate-900 text-white">
-                    Owner / Admin
-                  </option>
-                  <option value="kasir" className="bg-slate-900 text-white">
-                    Kasir
-                  </option>
-                  <option value="keuangan" className="bg-slate-900 text-white">
-                    Staf Keuangan
-                  </option>
-                  <option value="hrd" className="bg-slate-900 text-white">
-                    HRD / Kepegawaian
-                  </option>
-                </select>
-              </div>
-            )}
+                  <Cloud className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>
+                    {syncStatus === 'syncing'
+                      ? 'Menyinkronkan...'
+                      : lastSyncedAt
+                      ? `Sheets ${formatDateTime(lastSyncedAt)}`
+                      : 'Sheets Tersinkron'}
+                  </span>
+                </button>
+              ) : (
+                <div className="hidden md:flex items-center gap-1.5 bg-emerald-950/70 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-[11px] text-emerald-200">
+                  <HardDrive className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <select
+                    value={currentRole || 'owner'}
+                    onChange={(e) => switchDemoRole(e.target.value as UserRole)}
+                    className="bg-transparent text-emerald-100 font-semibold focus:outline-none cursor-pointer"
+                    title="Simulasi Role (Mode Demo)"
+                  >
+                    <option value="owner" className="bg-slate-900 text-white">
+                      Owner / Admin
+                    </option>
+                    <option value="kasir" className="bg-slate-900 text-white">
+                      Kasir
+                    </option>
+                    <option value="keuangan" className="bg-slate-900 text-white">
+                      Staf Keuangan
+                    </option>
+                    <option value="hrd" className="bg-slate-900 text-white">
+                      HRD / Kepegawaian
+                    </option>
+                  </select>
+                </div>
+              ))}
 
             {/* Jam & Tanggal Live */}
             <div className="hidden sm:flex items-center gap-2.5 bg-[#0a2b22]/80 border border-emerald-700/40 px-3.5 py-1.5 rounded-xl text-right backdrop-blur-sm shadow-sm">
@@ -377,8 +407,8 @@ export const PortalHub: React.FC = () => {
               <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             </div>
 
-            {/* Settings Button */}
-            {canAccess('settings') && (
+            {/* Settings Button (jika sudah login & punya akses) */}
+            {session && canAccess('settings') && (
               <button
                 type="button"
                 onClick={() => setActiveModule('settings')}
@@ -389,16 +419,28 @@ export const PortalHub: React.FC = () => {
               </button>
             )}
 
-            {/* Logout Button */}
-            <button
-              type="button"
-              onClick={logout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold transition cursor-pointer"
-              title="Keluar ke Halaman Login"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
+            {/* Login / Logout Button */}
+            {session ? (
+              <button
+                type="button"
+                onClick={logout}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold transition cursor-pointer"
+                title="Keluar dari Sesi Login"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onRequireLogin?.()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-100 text-xs font-bold transition cursor-pointer"
+                title="Masuk ke Akun Anda"
+              >
+                <LogIn className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Masuk</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -432,16 +474,24 @@ export const PortalHub: React.FC = () => {
               key={mod.key}
               type="button"
               disabled={!mod.allowed}
-              onClick={() => mod.allowed && setActiveModule(mod.key)}
+              onClick={() => {
+                if (!session) {
+                  onRequireLogin?.(mod.key)
+                  return
+                }
+                if (mod.allowed) setActiveModule(mod.key)
+              }}
               className={`group flex flex-col items-center text-center transition-all duration-300 bg-transparent border-0 p-0 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 focus-visible:ring-offset-slate-900 rounded-3xl select-none ${
                 mod.allowed
                   ? 'cursor-pointer active:scale-95'
                   : 'opacity-55 cursor-not-allowed grayscale-[40%]'
               }`}
               title={
-                mod.allowed
+                !session
+                  ? `Masuk untuk membuka ${mod.title}`
+                  : mod.allowed
                   ? `Buka Aplikasi ${mod.title}`
-                  : `Tidak tersedia untuk role ${ROLE_LABELS[currentRole]}`
+                  : `Tidak tersedia untuk role ${ROLE_LABELS[currentRole || 'kasir']}`
               }
             >
               {/* Big App Icon */}
@@ -493,7 +543,7 @@ export const PortalHub: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] font-black uppercase tracking-wider text-amber-200 drop-shadow-sm flex items-center gap-1.5 flex-wrap">
-                    <span>{ROLE_QUOTE_HEADERS[currentRole]}</span>
+                    <span>{quoteHeader}</span>
                     {currentQuote.tag && (
                       <>
                         <span className="text-white/40">•</span>
