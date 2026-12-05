@@ -334,19 +334,19 @@ export const PortalHub: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 flex flex-col justify-center">
+      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center">
         {/* Banner Ucapan Selamat Datang */}
-        <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
+        <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-9">
           {/* Greeting Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#082c22]/80 border border-emerald-400/35 text-xs font-bold text-emerald-100 mb-3.5 backdrop-blur-md shadow-lg shadow-emerald-950/50 hover:border-emerald-300 transition-colors">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#082c22]/80 border border-emerald-400/35 text-xs font-bold text-emerald-100 mb-3 backdrop-blur-md shadow-lg shadow-emerald-950/50 hover:border-emerald-300 transition-colors">
             <GreetingIcon className={`w-4 h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
             <span>{greetingInfo.text}</span>
             <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
           </div>
 
-          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight drop-shadow-lg">
+          <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight drop-shadow-lg">
             HEEJOO JEDA{' '}
-            <span className="bg-gradient-to-r from-emerald-300 via-lime-300 to-amber-300 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-emerald-300 via-lime-300 to-amber-300 bg-clip-text text-transparent whitespace-nowrap">
               PORTAL HUB
             </span>
           </h2>
@@ -357,7 +357,7 @@ export const PortalHub: React.FC = () => {
         </div>
 
         {/* Modules Launcher - Clean App Launcher (Tanpa Cover Square Box) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-12 items-start justify-center max-w-3xl mx-auto mb-10 sm:mb-14">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-12 items-start justify-center max-w-3xl mx-auto mb-8 sm:mb-10">
           {modules.map((mod) => (
             <button
               key={mod.key}
