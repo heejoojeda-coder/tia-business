@@ -164,6 +164,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const [paidAmount, setPaidAmount] = useState<number>(0)
   const [checkingOut, setCheckingOut] = useState(false)
   const [receipt, setReceipt] = useState<PosTransaction | null>(null)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
   // Menu Management State
   const [menuSearch, setMenuSearch] = useState('')
@@ -308,6 +309,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         paymentMethod,
       })
       setReceipt(created)
+      setMobileCartOpen(false)
       clearCart()
     } finally {
       setCheckingOut(false)
@@ -780,7 +782,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             {/* Product Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${cart.length > 0 ? 'pb-20 xl:pb-0' : ''}`}>
               {filteredPosProducts.map((p) => {
                 const b = inferProductBrand(p)
                 const inCart = cart.find((i) => i.productId === p.id)
@@ -841,8 +843,18 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
           </div>
 
-          {/* Kanan: Keranjang & Pembayaran (4 Kolom) */}
-          <div className="xl:col-span-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3.5 sticky top-20">
+          {/* Kanan: Keranjang & Pembayaran (4 Kolom di Desktop, Bottom Sheet di Mobile/Tablet) */}
+          <div
+            className={
+              mobileCartOpen
+                ? 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4 xl:static xl:z-auto xl:block xl:bg-transparent xl:backdrop-blur-none xl:p-0 xl:col-span-4'
+                : 'hidden xl:block xl:col-span-4'
+            }
+            onClick={(e) => {
+              if (mobileCartOpen && e.target === e.currentTarget) setMobileCartOpen(false)
+            }}
+          >
+          <div className="w-full max-w-lg xl:max-w-none max-h-[88vh] xl:max-h-none overflow-y-auto bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl xl:shadow-sm space-y-3.5 xl:sticky xl:top-20">
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-[#D1FAE5] text-[#047857] flex items-center justify-center">
@@ -855,15 +867,25 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   </span>
                 </div>
               </div>
-              {cart.length > 0 && (
+              <div className="flex items-center gap-2">
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Kosongkan
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={clearCart}
-                  className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                  onClick={() => setMobileCartOpen(false)}
+                  className="xl:hidden p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                  aria-label="Tutup keranjang"
                 >
-                  Kosongkan
+                  <X className="w-4 h-4" />
                 </button>
-              )}
+              </div>
             </div>
 
             {/* Dine In vs Take Away */}
@@ -1093,6 +1115,35 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               </div>
             )}
           </div>
+          </div>
+
+          {/* Floating Cart Bar khusus Mobile & Tablet (< xl) */}
+          {cart.length > 0 && !mobileCartOpen && (
+            <div className="xl:hidden fixed bottom-[68px] lg:bottom-4 inset-x-3 sm:inset-x-6 z-30 no-print">
+              <button
+                type="button"
+                onClick={() => setMobileCartOpen(true)}
+                className="w-full max-w-xl mx-auto flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] text-white shadow-xl shadow-emerald-900/25 active:scale-[0.99] transition cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <ShoppingBag className="w-4 h-4" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="text-xs font-extrabold leading-tight">
+                      {cart.reduce((s, i) => s + i.qty, 0)} porsi di keranjang
+                    </div>
+                    <div className="mds-numeric text-sm font-extrabold text-emerald-100 leading-tight mt-0.5">
+                      {formatRupiah(cartTotal)}
+                    </div>
+                  </div>
+                </div>
+                <span className="px-3.5 py-2 rounded-xl bg-white text-[#047857] text-xs font-extrabold shrink-0">
+                  Bayar →
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -475,7 +475,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                   key={item.key}
                   onClick={() => setActiveModule(item.key)}
                   className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition cursor-pointer ${
-                    active ? 'text-indigo-600 bg-indigo-50/80 font-bold' : 'text-slate-500'
+                    active ? 'text-[#007D85] bg-emerald-50/90 font-bold' : 'text-slate-500'
                   }`}
                 >
                   <span className="[&>svg]:w-5 [&>svg]:h-5">{item.icon}</span>

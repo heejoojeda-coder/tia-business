@@ -1,17 +1,17 @@
 {
-  "name": "Yulitiani Business Hub",
-  "short_name": "TiaHub",
-  "description": "Portal Hub Bisnis Terpadu: Kasir Penjualan, Manajemen Keuangan, dan Kepegawaian",
+  "name": "TIA BUSINESS HUB",
+  "short_name": "TIA Hub",
+  "description": "Portal Bisnis Terpadu: Kasir Penjualan (HEEJOO & JEDA), Manajemen Keuangan, dan Kepegawaian",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#4f46e5",
+  "theme_color": "#007D85",
   "orientation": "any",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icon-heejoo-jeda.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
