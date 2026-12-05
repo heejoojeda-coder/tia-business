@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
+  CalendarOff,
+  CheckCircle2,
+  Clock,
   Cloud,
   HardDrive,
   Lock,
+  LogIn,
   LogOut,
   Moon,
   Quote,
@@ -20,6 +24,11 @@ import { ROLE_LABELS } from '../data/seedData'
 import { ModuleKey, UserRole } from '../types'
 import { formatDateTime } from '../utils/format'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
+import {
+  ClockOutBeforeLogoutModal,
+  EmployeeSelfServiceModal,
+  SelfServiceTab,
+} from '../components/hr/EmployeeSelfServiceModal'
 
 interface RoleQuote {
   quote: string
@@ -177,6 +186,9 @@ interface PortalHubProps {
   onOpenModule?: (mod: ModuleKey) => void
   deniedModule?: ModuleKey | null
   onClearDenied?: () => void
+  clockInGateForPos?: boolean
+  onCompleteClockInGate?: () => void
+  onCancelClockInGate?: () => void
 }
 
 const MODULE_ACCESS_INFO: Record<
@@ -194,6 +206,9 @@ export const PortalHub: React.FC<PortalHubProps> = ({
   onOpenModule,
   deniedModule,
   onClearDenied,
+  clockInGateForPos = false,
+  onCompleteClockInGate,
+  onCancelClockInGate,
 }) => {
   const {
     session,
@@ -204,7 +219,29 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     syncStatus,
     lastSyncedAt,
     syncNow,
+    myEmployee,
+    myTodayAttendance,
+    needsClockInForPos,
   } = useApp()
+
+  const [selfServiceOpen, setSelfServiceOpen] = useState(false)
+  const [selfServiceTab, setSelfServiceTab] = useState<SelfServiceTab>('clock')
+  const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
+  const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+
+  const handleRequestLogout = () => {
+    if (
+      session &&
+      session.user.role !== 'owner' &&
+      myEmployee &&
+      myTodayAttendance?.checkIn &&
+      !myTodayAttendance?.checkOut
+    ) {
+      setLogoutReminderOpen(true)
+      return
+    }
+    logout()
+  }
 
   const currentRole: UserRole | null = session?.user.role || null
   const roleQuotes = currentRole ? ROLE_QUOTES[currentRole] : GUEST_QUOTES
@@ -444,7 +481,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
             {session && (
               <button
                 type="button"
-                onClick={logout}
+                onClick={handleRequestLogout}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/25 backdrop-blur-md text-[#B91C1C] text-xs font-bold transition cursor-pointer shadow-2xs"
                 title="Keluar dari Sesi Login"
               >
@@ -477,6 +514,96 @@ export const PortalHub: React.FC<PortalHubProps> = ({
             Pilih aplikasi yang ingin Anda buka
           </p>
         </div>
+
+        {/* Kartu Ringkas Absensi & Izin Saya (Employee Self-Service) */}
+        {session && (myEmployee || session.user.role !== 'owner') && (
+          <div className="max-w-3xl mx-auto w-full mb-7">
+            <div className="liquid-glass-card rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    myTodayAttendance?.checkOut
+                      ? 'bg-indigo-100 text-indigo-700'
+                      : myTodayAttendance?.checkIn
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-amber-100 text-amber-700'
+                  }`}
+                >
+                  {myTodayAttendance?.checkIn ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : (
+                    <Clock className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-[#0F172A] truncate">
+                    {myEmployee ? `Absensi Hari Ini • ${myEmployee.name}` : 'Status Absensi Karyawan'}
+                  </div>
+                  <div className="text-[11px] text-[#475569] font-medium">
+                    {!myEmployee ? (
+                      <span className="text-rose-700">
+                        Akun belum terhubung ke Data Pegawai (hubungi Owner/HRD)
+                      </span>
+                    ) : myTodayAttendance?.checkOut ? (
+                      <span>
+                        Clock In <strong>{myTodayAttendance.checkIn}</strong> • Clock Out{' '}
+                        <strong>{myTodayAttendance.checkOut}</strong> (Selesai)
+                      </span>
+                    ) : myTodayAttendance?.checkIn ? (
+                      <span className="text-emerald-700">
+                        Sudah Clock In pukul <strong>{myTodayAttendance.checkIn}</strong> (
+                        {myTodayAttendance.status}) • Belum Clock Out
+                      </span>
+                    ) : (
+                      <span className="text-amber-800">
+                        Belum Clock In hari ini — Wajib Clock In sebelum membuka Aplikasi Kasir
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {!myTodayAttendance?.checkIn ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelfServiceTab('clock')
+                      setSelfServiceOpen(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Clock In Sekarang</span>
+                  </button>
+                ) : !myTodayAttendance?.checkOut ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelfServiceTab('clock')
+                      setSelfServiceOpen(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Clock Out</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelfServiceTab('leaves')
+                    setSelfServiceOpen(true)
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/85 hover:bg-white border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  <CalendarOff className="w-3.5 h-3.5" />
+                  <span>Izin / Koreksi</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Modules Launcher — Floating Icons Tanpa Cover Kotak, Elegan dengan Ambient Shadow & Lift */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-12 items-start justify-center max-w-3xl mx-auto w-full mb-8 sm:mb-10">
@@ -544,6 +671,12 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               <p className="text-xs sm:text-[13px] text-[#334155] font-semibold mt-0.5 leading-[1.4]">
                 {mod.allowed ? mod.subtitle : `Khusus ${mod.title}`}
               </p>
+              {session && mod.key === 'pos' && mod.allowed && needsClockInForPos && (
+                <span className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
+                  <Clock className="w-3 h-3" />
+                  Wajib Clock In Dulu
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -600,6 +733,49 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           Modul Kasir, Keuangan &amp; HRD Terpadu
         </p>
       </footer>
+
+      {/* Modal Self-Service Karyawan (Clock In/Out, Izin/Cuti, Koreksi) + Gerbang Wajib Clock In Kasir */}
+      <EmployeeSelfServiceModal
+        open={selfServiceOpen || clockInGateForPos}
+        initialTab={clockInGateForPos ? 'clock' : selfServiceTab}
+        mandatoryGateMessage={
+          clockInGateForPos
+            ? 'Silakan lakukan absensi Clock In (verifikasi radius outlet & foto selfie) untuk mulai bekerja di Aplikasi Kasir.'
+            : null
+        }
+        onClose={() => {
+          setSelfServiceOpen(false)
+          setLogoutAfterClockOut(false)
+          if (clockInGateForPos) onCancelClockInGate?.()
+        }}
+        onClockSuccess={(mode) => {
+          setSelfServiceOpen(false)
+          if (mode === 'in' && clockInGateForPos) {
+            onCompleteClockInGate?.()
+          }
+          if (mode === 'out' && logoutAfterClockOut) {
+            setLogoutAfterClockOut(false)
+            logout()
+          }
+        }}
+      />
+
+      {/* Pengingat Clock Out sebelum Logout */}
+      <ClockOutBeforeLogoutModal
+        open={logoutReminderOpen}
+        checkInTime={myTodayAttendance?.checkIn}
+        onCancel={() => setLogoutReminderOpen(false)}
+        onLogoutAnyway={() => {
+          setLogoutReminderOpen(false)
+          logout()
+        }}
+        onClockOutNow={() => {
+          setLogoutReminderOpen(false)
+          setLogoutAfterClockOut(true)
+          setSelfServiceTab('clock')
+          setSelfServiceOpen(true)
+        }}
+      />
 
       {/* Pop-up Pemberitahuan Akses Role Dibatasi */}
       {activeDeniedMod && (
