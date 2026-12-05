@@ -102,6 +102,7 @@ const MODULE_META: Record<
     title: 'MANAJEMEN HRD',
     subtitle: 'Pegawai, Absensi & Gaji',
     iconSrc: '/icon-hrd.png',
+    sidebarBg: '/bg-sidebar-hrd.jpg',
     menus: [
       { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
       { key: 'attendance', label: 'Absensi Harian', icon: <CalendarCheck className="w-4 h-4" /> },
