@@ -89,6 +89,7 @@ const MODULE_META: Record<
     title: 'MANAJEMEN KEUANGAN',
     subtitle: 'Arus Kas & Laba Rugi',
     iconSrc: '/icon-keuangan.png',
+    sidebarBg: '/bg-sidebar-keuangan.jpg',
     menus: [
       { key: 'dashboard', label: 'Ringkasan Keuangan', icon: <LayoutDashboard className="w-4 h-4" /> },
       { key: 'transactions', label: 'Mutasi Transaksi', icon: <List className="w-4 h-4" /> },
