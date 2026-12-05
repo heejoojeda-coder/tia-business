@@ -2,12 +2,16 @@ import React, { useEffect, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  Eye,
+  EyeOff,
   HeartHandshake,
   Loader2,
+  Lock,
   LogIn,
   Receipt,
   Sparkles,
   Sun,
+  User,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { ModuleKey } from '../types'
@@ -137,19 +141,44 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule }) => {
-  const { db, loginGoogle } = useApp()
+  const { db, loginGoogle, loginPassword } = useApp()
   const activeKey: ModuleKey = targetModule || 'hub'
   const theme = MODULE_LOGIN_THEMES[activeKey]
 
   const clientId = db.settings.googleClientId || ''
   const scriptUrl = db.settings.appsScriptUrl || ''
   const [overlayLevel, setOverlayLevel] = useState(14)
+  const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [loadingPassword, setLoadingPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setBrowserTabBrand(theme.tabTitle, '/icon-heejoo-jeda.png')
   }, [theme.tabTitle])
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    if (!identifier.trim() || !password) {
+      setError('Masukkan Username / Email dan Password terlebih dahulu.')
+      return
+    }
+    if (!scriptUrl.trim()) {
+      setError('Server Google Sheets belum dikonfigurasi pada sistem ini.')
+      return
+    }
+    setLoadingPassword(true)
+    try {
+      await loginPassword(identifier.trim(), password)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal login. Periksa kembali user & password.')
+    } finally {
+      setLoadingPassword(false)
+    }
+  }
 
   const handleGoogleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -341,30 +370,122 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
                 </div>
               )}
 
-              <form onSubmit={handleGoogleLogin} className="space-y-4">
-                {/* Tombol Login Google */}
+              <form onSubmit={handlePasswordLogin} className="space-y-3.5">
+                {/* Input Username / Email */}
+                <div>
+                  <label className="block text-[11px] font-bold text-[#334155] mb-1.5">
+                    Username atau Email
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="username atau email@gmail.com"
+                      disabled={loadingPassword || loading}
+                      className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white/85 border border-slate-200/90 rounded-[12px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 focus:border-[#059669] transition"
+                    />
+                  </div>
+                </div>
+
+                {/* Input Password */}
+                <div>
+                  <label className="block text-[11px] font-bold text-[#334155] mb-1.5">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Masukkan password"
+                      disabled={loadingPassword || loading}
+                      className="w-full pl-10 pr-10 py-2.5 text-sm bg-white/85 border border-slate-200/90 rounded-[12px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 focus:border-[#059669] transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer p-0.5"
+                      tabIndex={-1}
+                      aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Tombol Login User & Password */}
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-[14px] bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:from-[#166534] hover:via-[#047857] hover:to-[#006B72] text-white font-bold text-sm shadow-[0_10px_24px_-8px_rgba(5,150,105,0.6)] flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group active:scale-[0.99]"
+                  disabled={loadingPassword || loading}
+                  className="w-full py-3 px-4 rounded-[14px] bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] hover:from-[#166534] hover:via-[#047857] hover:to-[#006B72] text-white font-bold text-sm shadow-[0_10px_24px_-8px_rgba(5,150,105,0.6)] flex items-center justify-center gap-2.5 transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group active:scale-[0.99]"
                 >
-                  {loading ? (
+                  {loadingPassword ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Memverifikasi Akun Google...</span>
+                      <span>Memeriksa Akun...</span>
                     </>
                   ) : (
                     <>
                       <LogIn className="w-4 h-4 text-emerald-100 group-hover:translate-x-0.5 transition-transform" />
-                      <span>Masuk dengan Google</span>
+                      <span>Masuk</span>
                     </>
                   )}
                 </button>
-                <p className="text-[11px] text-center text-[#64748B]">
-                  Gunakan akun Google yang terdaftar oleh Owner untuk mengakses database Google
-                  Sheets bersama.
-                </p>
               </form>
+
+              {/* Divider */}
+              <div className="relative my-4">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-slate-900/10" />
+                </div>
+                <div className="relative flex justify-center text-[11px]">
+                  <span className="px-2.5 rounded-full bg-white/75 text-[#64748B] font-semibold">
+                    atau
+                  </span>
+                </div>
+              </div>
+
+              {/* Tombol Login Google */}
+              <button
+                type="button"
+                onClick={() => handleGoogleLogin()}
+                disabled={loading || loadingPassword}
+                className="w-full py-3 px-4 rounded-[14px] bg-white/85 hover:bg-white border border-slate-200 text-[#0F172A] font-bold text-xs shadow-2xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60 active:scale-[0.99]"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
+                    <span>Memverifikasi Akun Google...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                      />
+                    </svg>
+                    <span>Masuk dengan Google</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

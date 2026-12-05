@@ -40,6 +40,8 @@ const MODULE_LABELS: { key: keyof RolePermissions; label: string }[] = [
 interface UserFormState {
   name: string
   email: string
+  username: string
+  password: string
   role: UserRole
   active: boolean
 }
@@ -47,6 +49,8 @@ interface UserFormState {
 const EMPTY_USER_FORM: UserFormState = {
   name: '',
   email: '',
+  username: '',
+  password: '',
   role: 'kasir',
   active: true,
 }
@@ -156,6 +160,8 @@ export const SettingsPage: React.FC = () => {
     setUserForm({
       name: user.name,
       email: user.email,
+      username: user.username || '',
+      password: '',
       role: user.role,
       active: user.active,
     })
@@ -203,6 +209,8 @@ export const SettingsPage: React.FC = () => {
         await updateUser(editingUser.id, {
           name: cleanName,
           email: isPrimaryOwner ? editingUser.email : cleanEmail,
+          username: userForm.username.trim().toLowerCase(),
+          ...(userForm.password.trim() ? { password: userForm.password } : {}),
           role: isPrimaryOwner ? 'owner' : userForm.role,
           active: isPrimaryOwner || isSelf ? true : userForm.active,
         })
@@ -211,6 +219,8 @@ export const SettingsPage: React.FC = () => {
         await addUser({
           name: cleanName,
           email: cleanEmail,
+          username: userForm.username.trim().toLowerCase(),
+          ...(userForm.password.trim() ? { password: userForm.password } : {}),
           role: userForm.role,
           active: userForm.active,
         })
@@ -1024,6 +1034,28 @@ export const SettingsPage: React.FC = () => {
               </span>
             )}
           </Field>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Username (untuk Login)">
+              <input
+                type="text"
+                value={userForm.username}
+                onChange={(e) => setUserForm((prev) => ({ ...prev, username: e.target.value }))}
+                placeholder="Contoh: kasir1 / owner"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field label={editingUser ? 'Password Baru (Opsional)' : 'Password Login'}>
+              <input
+                type="password"
+                value={userForm.password}
+                onChange={(e) => setUserForm((prev) => ({ ...prev, password: e.target.value }))}
+                placeholder={editingUser ? 'Kosongkan jika tidak diubah' : 'Minimal 4 karakter'}
+                className={inputCls}
+              />
+            </Field>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Role / Jabatan Sistem">
