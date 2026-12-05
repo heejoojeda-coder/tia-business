@@ -99,6 +99,16 @@ const DEFAULT_SETTINGS = {
     keuangan: { pos: false, finance: true, hr: false, settings: false },
     hrd: { pos: false, finance: false, hr: true, settings: false },
   },
+  attendanceSettings: {
+    officeName: 'HEEJOO X JEDA (Komplek Komodo Gym)',
+    officeLat: -8.498213999471561,
+    officeLng: 119.89356344324295,
+    radiusMeters: 100,
+    workStartTime: '08:00',
+    lateToleranceMinutes: 15,
+    requireSelfie: true,
+    requireRadius: true,
+  },
 };
 
 // Modul yang boleh MEMBACA tiap koleksi
@@ -972,7 +982,7 @@ function publicSettings_() {
     rolePermissions: s.rolePermissions,
     receiptSettings: s.receiptSettings || null,
     printerSettings: s.printerSettings || null,
-    attendanceSettings: s.attendanceSettings || null,
+    attendanceSettings: s.attendanceSettings || DEFAULT_SETTINGS.attendanceSettings,
   };
 }
 

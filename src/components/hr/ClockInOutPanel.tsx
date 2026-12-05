@@ -718,7 +718,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
               <Field label="Latitude">
                 <input
                   type="number"
-                  step="0.000001"
+                  step="any"
                   required
                   value={cfgForm.officeLat}
                   onChange={(e) => setCfgForm({ ...cfgForm, officeLat: Number(e.target.value) })}
@@ -728,7 +728,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
               <Field label="Longitude">
                 <input
                   type="number"
-                  step="0.000001"
+                  step="any"
                   required
                   value={cfgForm.officeLng}
                   onChange={(e) => setCfgForm({ ...cfgForm, officeLng: Number(e.target.value) })}

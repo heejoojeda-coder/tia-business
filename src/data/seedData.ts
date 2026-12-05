@@ -9,8 +9,8 @@ import {
 
 export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
   officeName: 'HEEJOO X JEDA (Komplek Komodo Gym)',
-  officeLat: -8.4967,
-  officeLng: 119.8877,
+  officeLat: -8.498213999471561,
+  officeLng: 119.89356344324295,
   radiusMeters: 100,
   workStartTime: '08:00',
   lateToleranceMinutes: 15,

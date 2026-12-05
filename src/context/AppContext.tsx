@@ -135,14 +135,26 @@ function loadLocalDb(): DatabaseState {
     if (raw) {
       const parsed = JSON.parse(raw) as DatabaseState
       if (parsed && parsed.version && parsed.settings) {
+        const savedAtt = parsed.settings.attendanceSettings
+        const isLegacyPlaceholderCoord =
+          savedAtt && savedAtt.officeLat === -8.4967 && savedAtt.officeLng === 119.8877
+        const resolvedAttSettings = !savedAtt
+          ? DEFAULT_ATTENDANCE_SETTINGS
+          : isLegacyPlaceholderCoord
+          ? {
+              ...savedAtt,
+              officeLat: DEFAULT_ATTENDANCE_SETTINGS.officeLat,
+              officeLng: DEFAULT_ATTENDANCE_SETTINGS.officeLng,
+            }
+          : savedAtt
+
         return {
           ...parsed,
           leaveRequests: parsed.leaveRequests ?? [],
           attendanceCorrections: parsed.attendanceCorrections ?? [],
           settings: {
             ...parsed.settings,
-            attendanceSettings:
-              parsed.settings.attendanceSettings ?? DEFAULT_ATTENDANCE_SETTINGS,
+            attendanceSettings: resolvedAttSettings,
             googleClientId: conn.googleClientId || parsed.settings.googleClientId || '',
             appsScriptUrl: conn.appsScriptUrl || parsed.settings.appsScriptUrl || '',
           },
