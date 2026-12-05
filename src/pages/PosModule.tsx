@@ -11,18 +11,28 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { PaymentMethod, PosCartItem, PosTransaction, Product } from '../types'
+import { PaymentMethod, PosCartItem, PosTransaction, Product, ProductBrand } from '../types'
 import { exportToCsv, formatDateTime, formatRupiah, getTodayISO } from '../utils/format'
+import {
+  BRAND_META,
+  computeBrandBreakdown,
+  getTransactionBrandTotals,
+  normalizeProductBrand,
+  PRODUCT_BRANDS,
+  resolveItemBrand,
+} from '../utils/brands'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
 
 type PosTab = 'cashier' | 'products' | 'history'
+type BrandFilter = 'Semua' | ProductBrand
 
 const PAYMENT_METHODS: PaymentMethod[] = ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu Debit']
 
 const emptyProduct: Omit<Product, 'id'> = {
   sku: '',
   name: '',
-  category: 'Minuman',
+  brand: 'HEEJOO',
+  category: 'Sandwich',
   buyPrice: 0,
   sellPrice: 0,
   stock: 0,
@@ -37,6 +47,7 @@ export const PosModule: React.FC = () => {
 
   // Cashier state
   const [search, setSearch] = useState('')
+  const [brandFilter, setBrandFilter] = useState<BrandFilter>('Semua')
   const [category, setCategory] = useState('Semua')
   const [cart, setCart] = useState<PosCartItem[]>([])
   const [customerName, setCustomerName] = useState('')
@@ -46,25 +57,42 @@ export const PosModule: React.FC = () => {
   const [receipt, setReceipt] = useState<PosTransaction | null>(null)
   const [checkingOut, setCheckingOut] = useState(false)
 
-  // Product form
+  // Product form & filter
+  const [productBrandFilter, setProductBrandFilter] = useState<BrandFilter>('Semua')
   const [productModal, setProductModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<Omit<Product, 'id'>>(emptyProduct)
 
   // History filter
   const [historyDate, setHistoryDate] = useState('')
+  const [historyBrand, setHistoryBrand] = useState<BrandFilter>('Semua')
 
-  const categories = useMemo(
-    () => ['Semua', ...Array.from(new Set(db.products.map((p) => p.category)))],
+  const categories = useMemo(() => {
+    const scoped =
+      brandFilter === 'Semua'
+        ? db.products
+        : db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === brandFilter)
+    return ['Semua', ...Array.from(new Set(scoped.map((p) => p.category)))]
+  }, [db.products, brandFilter])
+
+  const allCategories = useMemo(
+    () => Array.from(new Set(db.products.map((p) => p.category))),
     [db.products]
   )
 
-  const filteredProducts = db.products.filter(
-    (p) =>
+  const filteredProducts = db.products.filter((p) => {
+    const pBrand = normalizeProductBrand(p.brand, p.category)
+    return (
       p.active &&
+      (brandFilter === 'Semua' || pBrand === brandFilter) &&
       (category === 'Semua' || p.category === category) &&
       (p.name.toLowerCase().includes(search.toLowerCase()) ||
         p.sku.toLowerCase().includes(search.toLowerCase()))
+    )
+  })
+
+  const managedProducts = db.products.filter(
+    (p) => productBrandFilter === 'Semua' || normalizeProductBrand(p.brand, p.category) === productBrandFilter
   )
 
   const subtotal = cart.reduce((s, i) => s + i.subtotal, 0)
@@ -74,19 +102,35 @@ export const PosModule: React.FC = () => {
   const effectivePaid = paymentMethod === 'Tunai' ? paidAmount : total
   const change = Math.max(0, effectivePaid - total)
 
+  const cartBreakdown = useMemo(
+    () => computeBrandBreakdown(cart, discount, tax, total, db.products),
+    [cart, discount, tax, total, db.products]
+  )
+
   const addToCart = (p: Product) => {
+    const pBrand = normalizeProductBrand(p.brand, p.category)
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === p.id)
       const currentQty = existing?.qty ?? 0
       if (currentQty + 1 > p.stock) return prev
       if (existing) {
         return prev.map((i) =>
-          i.productId === p.id ? { ...i, qty: i.qty + 1, subtotal: (i.qty + 1) * i.price } : i
+          i.productId === p.id
+            ? { ...i, brand: pBrand, qty: i.qty + 1, subtotal: (i.qty + 1) * i.price }
+            : i
         )
       }
       return [
         ...prev,
-        { productId: p.id, sku: p.sku, name: p.name, price: p.sellPrice, qty: 1, subtotal: p.sellPrice },
+        {
+          productId: p.id,
+          sku: p.sku,
+          name: p.name,
+          brand: pBrand,
+          price: p.sellPrice,
+          qty: 1,
+          subtotal: p.sellPrice,
+        },
       ]
     })
   }
@@ -141,14 +185,26 @@ export const PosModule: React.FC = () => {
     }
   }
 
+  const suggestSku = (brand: ProductBrand) => {
+    const prefix = BRAND_META[brand].skuPrefix
+    const count = db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === brand).length + 1
+    return `${prefix}-${String(count).padStart(3, '0')}`
+  }
+
   const openProductForm = (p?: Product) => {
     if (p) {
       const { id, ...rest } = p
       setEditingId(id)
-      setForm(rest)
+      setForm({ ...rest, brand: normalizeProductBrand(p.brand, p.category) })
     } else {
+      const defaultBrand: ProductBrand = productBrandFilter === 'JEDA' ? 'JEDA' : 'HEEJOO'
       setEditingId(null)
-      setForm({ ...emptyProduct, sku: `PRD-${String(db.products.length + 1).padStart(3, '0')}` })
+      setForm({
+        ...emptyProduct,
+        brand: defaultBrand,
+        category: defaultBrand === 'HEEJOO' ? 'Sandwich' : 'Coffee',
+        sku: suggestSku(defaultBrand),
+      })
     }
     setProductModal(true)
   }
@@ -160,8 +216,37 @@ export const PosModule: React.FC = () => {
     setProductModal(false)
   }
 
-  const history = db.posTransactions.filter((t) => !historyDate || t.date.startsWith(historyDate))
+  const history = useMemo(() => {
+    return db.posTransactions.filter((t) => {
+      if (historyDate && !t.date.startsWith(historyDate)) return false
+      if (historyBrand !== 'Semua') {
+        const totals = getTransactionBrandTotals(t, db.products)
+        if (totals[historyBrand] <= 0) return false
+      }
+      return true
+    })
+  }, [db.posTransactions, db.products, historyDate, historyBrand])
+
   const todayTx = db.posTransactions.filter((t) => t.date.startsWith(getTodayISO()))
+  const todayBrandTotals = useMemo(() => {
+    return todayTx.reduce(
+      (acc, t) => {
+        const b = getTransactionBrandTotals(t, db.products)
+        acc.HEEJOO += b.HEEJOO
+        acc.JEDA += b.JEDA
+        return acc
+      },
+      { HEEJOO: 0, JEDA: 0 }
+    )
+  }, [todayTx, db.products])
+
+  const receiptGroupedItems = useMemo(() => {
+    if (!receipt) return []
+    return PRODUCT_BRANDS.map((brand) => ({
+      brand,
+      items: receipt.items.filter((i) => resolveItemBrand(i, db.products) === brand),
+    })).filter((g) => g.items.length > 0)
+  }, [receipt, db.products])
 
   return (
     <div className="space-y-5">
@@ -179,6 +264,29 @@ export const PosModule: React.FC = () => {
       {tab === 'cashier' && (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
           <div className="xl:col-span-2 space-y-4">
+            {/* Brand Quick Switcher */}
+            <div className="flex flex-wrap items-center gap-2">
+              {(['Semua', ...PRODUCT_BRANDS] as BrandFilter[]).map((b) => {
+                const active = brandFilter === b
+                const activeCls =
+                  b === 'Semua' ? 'bg-slate-900 text-white border-slate-900' : BRAND_META[b].pillActiveCls
+                return (
+                  <button
+                    key={b}
+                    onClick={() => {
+                      setBrandFilter(b)
+                      setCategory('Semua')
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      active ? activeCls : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {b === 'Semua' ? 'Semua Brand' : `${BRAND_META[b].label} • ${BRAND_META[b].shortDesc}`}
+                  </button>
+                )
+              })}
+            </div>
+
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -209,6 +317,8 @@ export const PosModule: React.FC = () => {
             <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-3">
               {filteredProducts.map((p) => {
                 const out = p.stock <= 0
+                const pBrand = normalizeProductBrand(p.brand, p.category)
+                const meta = BRAND_META[pBrand]
                 return (
                   <button
                     key={p.id}
@@ -216,13 +326,22 @@ export const PosModule: React.FC = () => {
                     onClick={() => addToCart(p)}
                     className="text-left bg-white rounded-2xl border border-slate-200 p-4 hover:border-emerald-400 hover:shadow-sm transition disabled:opacity-50 cursor-pointer"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold mb-3">
-                      {p.name.charAt(0)}
+                    <div className="flex items-center justify-between mb-3">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold ${meta.avatarCls}`}
+                      >
+                        {p.name.charAt(0)}
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${meta.badgeCls}`}>
+                        {meta.label}
+                      </span>
                     </div>
                     <div className="text-sm font-semibold text-slate-900 leading-tight line-clamp-2">
                       {p.name}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">{p.sku}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      {p.sku} • {p.category}
+                    </div>
                     <div className="flex items-center justify-between mt-2">
                       <span className="text-sm font-bold text-emerald-600">
                         {formatRupiah(p.sellPrice)}
@@ -271,34 +390,63 @@ export const PosModule: React.FC = () => {
             <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
               {cart.length === 0 && (
                 <p className="text-xs text-slate-400 text-center py-8">
-                  Klik produk untuk menambahkan ke keranjang.
+                  Klik produk HEEJOO atau JEDA untuk menambahkan ke keranjang.
                 </p>
               )}
-              {cart.map((i) => (
-                <div key={i.productId} className="py-2.5 flex items-center gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 truncate">{i.name}</div>
-                    <div className="text-[11px] text-slate-500">{formatRupiah(i.price)}</div>
+              {cart.map((i) => {
+                const iBrand = resolveItemBrand(i, db.products)
+                return (
+                  <div key={i.productId} className="py-2.5 flex items-center gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${BRAND_META[iBrand].badgeCls}`}
+                        >
+                          {iBrand}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-900 truncate">{i.name}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{formatRupiah(i.price)}</div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => changeQty(i.productId, -1)}
+                        className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-6 text-center text-xs font-bold">{i.qty}</span>
+                      <button
+                        onClick={() => changeQty(i.productId, 1)}
+                        className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="w-20 text-right text-xs font-bold">{formatRupiah(i.subtotal)}</div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => changeQty(i.productId, -1)}
-                      className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
-                    >
-                      <Minus className="w-3 h-3" />
-                    </button>
-                    <span className="w-6 text-center text-xs font-bold">{i.qty}</span>
-                    <button
-                      onClick={() => changeQty(i.productId, 1)}
-                      className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <div className="w-20 text-right text-xs font-bold">{formatRupiah(i.subtotal)}</div>
-                </div>
-              ))}
+                )
+              })}
             </div>
+
+            {cartBreakdown.length > 0 && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Auto-Split Pembukuan
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {cartBreakdown.map((part) => (
+                    <div
+                      key={part.brand}
+                      className={`flex-1 min-w-[110px] rounded-lg px-2.5 py-1.5 text-[11px] ${BRAND_META[part.brand].badgeCls}`}
+                    >
+                      <div className="font-bold">{part.brand}</div>
+                      <div className="font-extrabold">{formatRupiah(part.netTotal)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2 text-xs border-t border-slate-100 pt-3">
               <div className="flex justify-between">
@@ -387,20 +535,40 @@ export const PosModule: React.FC = () => {
       {tab === 'products' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Total Produk" value={`${db.products.length}`} />
+            <StatCard
+              label="Total Produk"
+              value={`${db.products.length} (${db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === 'HEEJOO').length} HEEJOO • ${db.products.filter((p) => normalizeProductBrand(p.brand, p.category) === 'JEDA').length} JEDA)`}
+            />
             <StatCard
               label="Nilai Stok (Harga Beli)"
-              value={formatRupiah(db.products.reduce((s, p) => s + p.buyPrice * p.stock, 0))}
+              value={formatRupiah(managedProducts.reduce((s, p) => s + p.buyPrice * p.stock, 0))}
             />
             <StatCard
               label="Stok Menipis"
-              value={`${db.products.filter((p) => p.stock <= p.minStock).length} Produk`}
+              value={`${managedProducts.filter((p) => p.stock <= p.minStock).length} Produk`}
               tone="text-amber-600"
             />
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-slate-900">Daftar Produk</h3>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-bold text-slate-900 mr-2">Daftar Produk</h3>
+                {(['Semua', ...PRODUCT_BRANDS] as BrandFilter[]).map((b) => (
+                  <button
+                    key={b}
+                    onClick={() => setProductBrandFilter(b)}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      productBrandFilter === b
+                        ? b === 'Semua'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : BRAND_META[b].pillActiveCls
+                        : 'bg-white border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
               <button onClick={() => openProductForm()} className={btnPrimary}>
                 <Plus className="w-4 h-4" /> Tambah Produk
               </button>
@@ -410,6 +578,7 @@ export const PosModule: React.FC = () => {
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
                     <th className="py-2.5 pr-3">SKU</th>
+                    <th className="py-2.5 px-3">Brand</th>
                     <th className="py-2.5 px-3">Nama</th>
                     <th className="py-2.5 px-3">Kategori</th>
                     <th className="py-2.5 px-3 text-right">Harga Beli</th>
@@ -419,41 +588,49 @@ export const PosModule: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {db.products.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-2.5 pr-3 text-slate-500">{p.sku}</td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">
-                        {p.name}
-                        {!p.active && <span className="ml-2 text-[10px] text-slate-400">(nonaktif)</span>}
-                      </td>
-                      <td className="py-2.5 px-3">{p.category}</td>
-                      <td className="py-2.5 px-3 text-right">{formatRupiah(p.buyPrice)}</td>
-                      <td className="py-2.5 px-3 text-right font-semibold">{formatRupiah(p.sellPrice)}</td>
-                      <td className="py-2.5 px-3 text-right">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-semibold ${
-                            p.stock <= p.minStock ? 'bg-amber-50 text-amber-700' : 'bg-slate-100'
-                          }`}
-                        >
-                          {p.stock} {p.unit}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                        <button
-                          onClick={() => openProductForm(p)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => window.confirm(`Hapus produk ${p.name}?`) && deleteProduct(p.id)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {managedProducts.map((p) => {
+                    const pBrand = normalizeProductBrand(p.brand, p.category)
+                    return (
+                      <tr key={p.id}>
+                        <td className="py-2.5 pr-3 text-slate-500">{p.sku}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${BRAND_META[pBrand].badgeCls}`}>
+                            {pBrand}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900">
+                          {p.name}
+                          {!p.active && <span className="ml-2 text-[10px] text-slate-400">(nonaktif)</span>}
+                        </td>
+                        <td className="py-2.5 px-3">{p.category}</td>
+                        <td className="py-2.5 px-3 text-right">{formatRupiah(p.buyPrice)}</td>
+                        <td className="py-2.5 px-3 text-right font-semibold">{formatRupiah(p.sellPrice)}</td>
+                        <td className="py-2.5 px-3 text-right">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-semibold ${
+                              p.stock <= p.minStock ? 'bg-amber-50 text-amber-700' : 'bg-slate-100'
+                            }`}
+                          >
+                            {p.stock} {p.unit}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => openProductForm(p)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => window.confirm(`Hapus produk ${p.name}?`) && deleteProduct(p.id)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -464,22 +641,37 @@ export const PosModule: React.FC = () => {
       {/* ===== HISTORY ===== */}
       {tab === 'history' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Transaksi Hari Ini" value={`${todayTx.length}`} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard label="Transaksi Hari Ini" value={`${todayTx.length} Struk`} />
             <StatCard
-              label="Omzet Hari Ini"
+              label="Total Omzet Hari Ini"
               value={formatRupiah(todayTx.reduce((s, t) => s + t.total, 0))}
+              tone="text-slate-900"
+            />
+            <StatCard
+              label="Omzet HEEJOO Hari Ini"
+              value={formatRupiah(todayBrandTotals.HEEJOO)}
               tone="text-emerald-600"
             />
             <StatCard
-              label="Total Omzet (Semua)"
-              value={formatRupiah(db.posTransactions.reduce((s, t) => s + t.total, 0))}
+              label="Omzet JEDA Hari Ini"
+              value={formatRupiah(todayBrandTotals.JEDA)}
+              tone="text-amber-600"
             />
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="font-bold text-slate-900">Riwayat Transaksi</h3>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={historyBrand}
+                  onChange={(e) => setHistoryBrand(e.target.value as BrandFilter)}
+                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+                >
+                  <option value="Semua">Semua Brand</option>
+                  <option value="HEEJOO">Memuat HEEJOO</option>
+                  <option value="JEDA">Memuat JEDA</option>
+                </select>
                 <input
                   type="date"
                   value={historyDate}
@@ -491,18 +683,35 @@ export const PosModule: React.FC = () => {
                   onClick={() =>
                     exportToCsv(
                       `penjualan-${historyDate || 'semua'}.csv`,
-                      ['Invoice', 'Tanggal', 'Kasir', 'Pelanggan', 'Metode', 'Subtotal', 'Diskon', 'Pajak', 'Total'],
-                      history.map((t) => [
-                        t.invoiceNo,
-                        formatDateTime(t.date),
-                        t.cashierName,
-                        t.customerName,
-                        t.paymentMethod,
-                        t.subtotal,
-                        t.discount,
-                        t.tax,
-                        t.total,
-                      ])
+                      [
+                        'Invoice',
+                        'Tanggal',
+                        'Kasir',
+                        'Pelanggan',
+                        'Metode',
+                        'Omzet HEEJOO',
+                        'Omzet JEDA',
+                        'Subtotal',
+                        'Diskon',
+                        'Pajak',
+                        'Total',
+                      ],
+                      history.map((t) => {
+                        const bt = getTransactionBrandTotals(t, db.products)
+                        return [
+                          t.invoiceNo,
+                          formatDateTime(t.date),
+                          t.cashierName,
+                          t.customerName,
+                          t.paymentMethod,
+                          bt.HEEJOO,
+                          bt.JEDA,
+                          t.subtotal,
+                          t.discount,
+                          t.tax,
+                          t.total,
+                        ]
+                      })
                     )
                   }
                 >
@@ -517,34 +726,52 @@ export const PosModule: React.FC = () => {
                     <th className="py-2.5 pr-3">Invoice</th>
                     <th className="py-2.5 px-3">Waktu</th>
                     <th className="py-2.5 px-3">Pelanggan</th>
+                    <th className="py-2.5 px-3">Rincian Brand</th>
                     <th className="py-2.5 px-3">Metode</th>
                     <th className="py-2.5 px-3 text-right">Total</th>
                     <th className="py-2.5 pl-3 text-right">Struk</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {history.map((t) => (
-                    <tr key={t.id}>
-                      <td className="py-2.5 pr-3 font-semibold">{t.invoiceNo}</td>
-                      <td className="py-2.5 px-3 text-slate-500">{formatDateTime(t.date)}</td>
-                      <td className="py-2.5 px-3">{t.customerName}</td>
-                      <td className="py-2.5 px-3">{t.paymentMethod}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-emerald-600">
-                        {formatRupiah(t.total)}
-                      </td>
-                      <td className="py-2.5 pl-3 text-right">
-                        <button
-                          onClick={() => setReceipt(t)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Printer className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {history.map((t) => {
+                    const bt = getTransactionBrandTotals(t, db.products)
+                    return (
+                      <tr key={t.id}>
+                        <td className="py-2.5 pr-3 font-semibold">{t.invoiceNo}</td>
+                        <td className="py-2.5 px-3 text-slate-500">{formatDateTime(t.date)}</td>
+                        <td className="py-2.5 px-3">{t.customerName}</td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {bt.HEEJOO > 0 && (
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${BRAND_META.HEEJOO.badgeCls}`}>
+                                HEEJOO {formatRupiah(bt.HEEJOO)}
+                              </span>
+                            )}
+                            {bt.JEDA > 0 && (
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${BRAND_META.JEDA.badgeCls}`}>
+                                JEDA {formatRupiah(bt.JEDA)}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3">{t.paymentMethod}</td>
+                        <td className="py-2.5 px-3 text-right font-bold text-emerald-600">
+                          {formatRupiah(t.total)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right">
+                          <button
+                            onClick={() => setReceipt(t)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
                   {history.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="text-center text-slate-400 py-8">
+                      <td colSpan={7} className="text-center text-slate-400 py-8">
                         Tidak ada transaksi.
                       </td>
                     </tr>
@@ -563,6 +790,32 @@ export const PosModule: React.FC = () => {
         onClose={() => setProductModal(false)}
       >
         <form onSubmit={saveProduct} className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <Field label="Brand / Unit Usaha">
+              <div className="grid grid-cols-2 gap-2">
+                {PRODUCT_BRANDS.map((b) => (
+                  <button
+                    type="button"
+                    key={b}
+                    onClick={() => {
+                      setForm((prev) => ({
+                        ...prev,
+                        brand: b,
+                        sku: editingId ? prev.sku : suggestSku(b),
+                      }))
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      form.brand === b
+                        ? BRAND_META[b].pillActiveCls
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {BRAND_META[b].label} • {BRAND_META[b].shortDesc}
+                  </button>
+                ))}
+              </div>
+            </Field>
+          </div>
           <Field label="SKU">
             <input required value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} className={inputCls} />
           </Field>
@@ -575,7 +828,7 @@ export const PosModule: React.FC = () => {
               className={inputCls}
             />
             <datalist id="pos-categories">
-              {categories.filter((c) => c !== 'Semua').map((c) => (
+              {allCategories.map((c) => (
                 <option key={c} value={c} />
               ))}
             </datalist>
@@ -631,14 +884,23 @@ export const PosModule: React.FC = () => {
               <div className="flex justify-between"><span>Kasir</span><span>{receipt.cashierName}</span></div>
               <div className="flex justify-between"><span>Pelanggan</span><span>{receipt.customerName}</span></div>
             </div>
-            <div className="border-t border-dashed border-slate-300 py-2 space-y-1.5">
-              {receipt.items.map((i) => (
-                <div key={i.productId} className="text-[11px]">
-                  <div className="font-semibold">{i.name}</div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>{i.qty} x {formatRupiah(i.price)}</span>
-                    <span>{formatRupiah(i.subtotal)}</span>
+            <div className="border-t border-dashed border-slate-300 py-2 space-y-2">
+              {receiptGroupedItems.map((group) => (
+                <div key={group.brand} className="space-y-1">
+                  <div className="text-[10px] font-extrabold tracking-wider text-slate-500 uppercase">
+                    — {group.brand} ({BRAND_META[group.brand].shortDesc}) —
                   </div>
+                  {group.items.map((i) => (
+                    <div key={i.productId} className="text-[11px]">
+                      <div className="font-semibold">{i.name}</div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>
+                          {i.qty} x {formatRupiah(i.price)}
+                        </span>
+                        <span>{formatRupiah(i.subtotal)}</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>

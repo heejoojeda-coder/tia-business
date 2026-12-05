@@ -27,10 +27,14 @@ export interface AuthSession {
 }
 
 // ===== MODULE 1: POS (KASIR PENJUALAN) =====
+export type ProductBrand = 'HEEJOO' | 'JEDA'
+export type FinanceUnit = ProductBrand | 'OUTLET'
+
 export interface Product {
   id: string
   sku: string
   name: string
+  brand: ProductBrand
   category: string
   buyPrice: number
   sellPrice: number
@@ -44,6 +48,7 @@ export interface PosCartItem {
   productId: string
   sku: string
   name: string
+  brand?: ProductBrand
   price: number
   qty: number
   subtotal: number
@@ -84,6 +89,7 @@ export interface FinanceTransaction {
   id: string
   date: string // YYYY-MM-DD
   type: FinanceTxType
+  brand?: FinanceUnit
   category: string
   accountId: string
   amount: number

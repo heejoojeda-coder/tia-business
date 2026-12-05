@@ -21,14 +21,14 @@ const GOOGLE_CLIENT_ID = 'TEMPEL_CLIENT_ID_ANDA.apps.googleusercontent.com';
 
 const SCHEMA = {
   users: ['id', 'name', 'email', 'role', 'active', 'lastLogin'],
-  products: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active'],
+  products: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active', 'brand'],
   posTransactions: [
     'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
     'tax', 'total', 'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
   ],
   financeAccounts: ['id', 'name', 'type', 'accountNumber', 'initialBalance'],
   financeTransactions: [
-    'id', 'date', 'type', 'category', 'accountId', 'amount', 'description', 'reference', 'source', 'createdBy',
+    'id', 'date', 'type', 'category', 'accountId', 'amount', 'description', 'reference', 'source', 'createdBy', 'brand',
   ],
   budgets: ['id', 'category', 'monthlyLimit'],
   employees: [
@@ -343,13 +343,19 @@ function posCheckout_(p, user) {
     (p.paymentMethod === 'Tunai' ? pick('cash') : p.paymentMethod === 'QRIS' ? pick('ewallet') : pick('bank')) ||
     (accounts[0] ? accounts[0].id : '');
 
+  const enrichedItems = items.map(function (i) {
+    const prod = byId[i.productId];
+    const b = String((prod && prod.brand) || i.brand || 'HEEJOO').toUpperCase();
+    return Object.assign({}, i, { brand: b === 'JEDA' ? 'JEDA' : 'HEEJOO' });
+  });
+
   const tx = {
     id: newId_('pos'),
     invoiceNo: invoiceNo,
     date: now.toISOString(),
     cashierName: user.name,
     customerName: p.customerName || 'Pelanggan Umum',
-    items: items,
+    items: enrichedItems,
     subtotal: Number(p.subtotal) || 0,
     discount: Number(p.discount) || 0,
     tax: Number(p.tax) || 0,
@@ -362,17 +368,39 @@ function posCheckout_(p, user) {
   };
   upsertRow_('posTransactions', tx);
 
-  upsertRow_('financeTransactions', {
-    id: newId_('fin'),
-    date: p.localDate || todayStr_(),
-    type: 'income',
-    category: 'Penjualan POS',
-    accountId: accId,
-    amount: tx.total,
-    description: 'Penjualan Kasir ' + invoiceNo + ' (' + tx.customerName + ')',
-    reference: invoiceNo,
-    source: 'pos',
-    createdBy: user.name,
+  // Auto-split POS revenue into FinanceTransactions per brand (HEEJOO / JEDA) into the same account
+  const brandSubs = { HEEJOO: 0, JEDA: 0 };
+  enrichedItems.forEach(function (i) {
+    brandSubs[i.brand] = (brandSubs[i.brand] || 0) + (Number(i.subtotal) || 0);
+  });
+  const activeBrands = ['HEEJOO', 'JEDA'].filter(function (b) { return brandSubs[b] > 0; });
+  const totalSub = activeBrands.reduce(function (s, b) { return s + brandSubs[b]; }, 0);
+  let usedNet = 0;
+
+  activeBrands.forEach(function (brand, idx) {
+    const isLast = idx === activeBrands.length - 1;
+    const ratio = totalSub > 0 ? brandSubs[brand] / totalSub : 1 / activeBrands.length;
+    const netAmount = activeBrands.length === 1
+      ? tx.total
+      : isLast
+      ? Math.max(0, tx.total - usedNet)
+      : Math.round(tx.total * ratio);
+    usedNet += netAmount;
+    if (netAmount <= 0) return;
+
+    upsertRow_('financeTransactions', {
+      id: newId_('fin'),
+      date: p.localDate || todayStr_(),
+      type: 'income',
+      brand: brand,
+      category: 'Penjualan POS',
+      accountId: accId,
+      amount: netAmount,
+      description: 'Penjualan POS [' + brand + '] ' + invoiceNo + ' (' + tx.customerName + ')',
+      reference: invoiceNo,
+      source: 'pos',
+      createdBy: user.name,
+    });
   });
   return tx;
 }
@@ -441,6 +469,7 @@ function payPayroll_(p, user) {
     id: finId,
     date: date,
     type: 'expense',
+    brand: 'OUTLET',
     category: 'Gaji & Tunjangan',
     accountId: p.accountId,
     amount: rec.netSalary,
@@ -517,12 +546,20 @@ function ensureSetup_() {
 function sheet_(coll) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const name = SHEET_NAMES[coll];
+  const cols = SCHEMA[coll];
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
-    const cols = SCHEMA[coll];
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
     sh.setFrozenRows(1);
+  } else if (sh.getLastColumn() < cols.length) {
+    // Auto-append any newly added schema columns (e.g. "brand") on existing spreadsheets
+    const missingStart = sh.getLastColumn() + 1;
+    const missingCols = cols.slice(sh.getLastColumn());
+    sh.getRange(1, missingStart, 1, missingCols.length)
+      .setValues([missingCols])
+      .setFontWeight('bold')
+      .setBackground('#e0e7ff');
   }
   return sh;
 }

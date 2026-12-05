@@ -14,6 +14,7 @@ import {
 import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
 import { formatDateTime, formatRupiah, getTodayISO } from '../utils/format'
+import { getTransactionBrandTotals } from '../utils/brands'
 
 export const PortalHub: React.FC = () => {
   const { db, session, canAccess, setActiveModule, syncStatus, lastSyncedAt, syncNow } = useApp()
@@ -23,6 +24,15 @@ export const PortalHub: React.FC = () => {
   // POS stats
   const todayPosTx = db.posTransactions.filter((t) => t.date.startsWith(today))
   const todaySales = todayPosTx.reduce((sum, t) => sum + t.total, 0)
+  const todayBrandSales = todayPosTx.reduce(
+    (acc, t) => {
+      const b = getTransactionBrandTotals(t, db.products)
+      acc.HEEJOO += b.HEEJOO
+      acc.JEDA += b.JEDA
+      return acc
+    },
+    { HEEJOO: 0, JEDA: 0 }
+  )
   const lowStockCount = db.products.filter((p) => p.active && p.stock <= p.minStock).length
 
   // Finance stats
@@ -143,7 +153,9 @@ export const PortalHub: React.FC = () => {
             <ShoppingCart className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-xl font-bold text-slate-900 mt-2">{formatRupiah(todaySales)}</div>
-          <div className="text-xs text-slate-500 mt-1">{todayPosTx.length} struk tercatat</div>
+          <div className="text-xs text-slate-500 mt-1">
+            {todayPosTx.length} struk • <span className="text-emerald-700 font-semibold">HEEJOO {formatRupiah(todayBrandSales.HEEJOO)}</span> • <span className="text-amber-700 font-semibold">JEDA {formatRupiah(todayBrandSales.JEDA)}</span>
+          </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">

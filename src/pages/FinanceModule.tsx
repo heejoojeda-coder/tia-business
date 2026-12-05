@@ -21,11 +21,13 @@ import {
   YAxis,
 } from 'recharts'
 import { useApp } from '../context/AppContext'
-import { FinanceAccount, FinanceTransaction, FinanceTxType } from '../types'
+import { FinanceAccount, FinanceTransaction, FinanceTxType, FinanceUnit } from '../types'
 import { exportToCsv, formatRupiah, getCurrentMonthISO, getTodayISO } from '../utils/format'
+import { BRAND_META, FINANCE_UNITS, normalizeFinanceUnit } from '../utils/brands'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
 
 type FinTab = 'dashboard' | 'transactions' | 'accounts' | 'budget' | 'report'
+type UnitFilter = 'ALL' | FinanceUnit
 
 const INCOME_CATEGORIES = ['Penjualan POS', 'Pendapatan Jasa', 'Investasi / Modal', 'Pendapatan Lain']
 const EXPENSE_CATEGORIES = [
@@ -51,12 +53,14 @@ export const FinanceModule: React.FC = () => {
   } = useApp()
   const [tab, setTab] = useState<FinTab>('dashboard')
   const [month, setMonth] = useState(getCurrentMonthISO())
+  const [unitFilter, setUnitFilter] = useState<UnitFilter>('ALL')
 
   // Tx form
   const [txModal, setTxModal] = useState(false)
   const [txForm, setTxForm] = useState({
     date: getTodayISO(),
     type: 'expense' as FinanceTxType,
+    brand: 'HEEJOO' as FinanceUnit,
     category: EXPENSE_CATEGORIES[0],
     accountId: db.financeAccounts[0]?.id || '',
     amount: 0,
@@ -89,9 +93,19 @@ export const FinanceModule: React.FC = () => {
   }
 
   const totalBalance = db.financeAccounts.reduce((s, a) => s + accountBalance(a.id), 0)
-  const monthTx = db.financeTransactions.filter((t) => t.date.startsWith(month))
+  const allMonthTx = db.financeTransactions.filter((t) => t.date.startsWith(month))
+  const monthTx = allMonthTx.filter(
+    (t) => unitFilter === 'ALL' || normalizeFinanceUnit(t.brand) === unitFilter
+  )
   const monthIncome = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const monthExpense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+
+  const unitSummary = FINANCE_UNITS.map((unit) => {
+    const txs = allMonthTx.filter((t) => normalizeFinanceUnit(t.brand) === unit)
+    const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+    const expense = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+    return { unit, income, expense, net: income - expense }
+  })
 
   // 6-month chart
   const chartData = useMemo(() => {
@@ -100,7 +114,11 @@ export const FinanceModule: React.FC = () => {
     for (let i = 5; i >= 0; i--) {
       const d = new Date(y, m - 1 - i, 1)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-      const txs = db.financeTransactions.filter((t) => t.date.startsWith(key))
+      const txs = db.financeTransactions.filter(
+        (t) =>
+          t.date.startsWith(key) &&
+          (unitFilter === 'ALL' || normalizeFinanceUnit(t.brand) === unitFilter)
+      )
       out.push({
         bulan: d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }),
         Pemasukan: txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0),
@@ -108,7 +126,7 @@ export const FinanceModule: React.FC = () => {
       })
     }
     return out
-  }, [db.financeTransactions, month])
+  }, [db.financeTransactions, month, unitFilter])
 
   const groupByCategory = (type: FinanceTxType) => {
     const map = new Map<string, number>()
@@ -177,9 +195,27 @@ export const FinanceModule: React.FC = () => {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span>Periode:</span>
           {MonthPicker}
+          <div className="flex flex-wrap items-center gap-1.5 ml-1">
+            {(['ALL', ...FINANCE_UNITS] as UnitFilter[]).map((u) => {
+              const active = unitFilter === u
+              const activeCls =
+                u === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : BRAND_META[u].pillActiveCls
+              return (
+                <button
+                  key={u}
+                  onClick={() => setUnitFilter(u)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                    active ? activeCls : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {u === 'ALL' ? 'Semua Unit' : u === 'OUTLET' ? 'OUTLET (Bersama)' : u}
+                </button>
+              )
+            })}
+          </div>
         </div>
         <button onClick={() => setTxModal(true)} className={btnPrimary}>
           <Plus className="w-4 h-4" /> Catat Transaksi
@@ -190,14 +226,66 @@ export const FinanceModule: React.FC = () => {
       {tab === 'dashboard' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard label="Total Saldo" value={formatRupiah(totalBalance)} icon={<Wallet className="w-4 h-4 text-indigo-600" />} />
-            <StatCard label="Pemasukan Bulan Ini" value={formatRupiah(monthIncome)} tone="text-emerald-600" icon={<ArrowDownCircle className="w-4 h-4 text-emerald-600" />} />
-            <StatCard label="Pengeluaran Bulan Ini" value={formatRupiah(monthExpense)} tone="text-rose-600" icon={<ArrowUpCircle className="w-4 h-4 text-rose-600" />} />
+            <StatCard label="Total Saldo Rekening Outlet" value={formatRupiah(totalBalance)} icon={<Wallet className="w-4 h-4 text-indigo-600" />} />
             <StatCard
-              label="Laba / Rugi Bulan Ini"
+              label={`Pemasukan (${unitFilter === 'ALL' ? 'Semua' : unitFilter})`}
+              value={formatRupiah(monthIncome)}
+              tone="text-emerald-600"
+              icon={<ArrowDownCircle className="w-4 h-4 text-emerald-600" />}
+            />
+            <StatCard
+              label={`Pengeluaran (${unitFilter === 'ALL' ? 'Semua' : unitFilter})`}
+              value={formatRupiah(monthExpense)}
+              tone="text-rose-600"
+              icon={<ArrowUpCircle className="w-4 h-4 text-rose-600" />}
+            />
+            <StatCard
+              label={`Laba / Rugi (${unitFilter === 'ALL' ? 'Semua' : unitFilter})`}
               value={formatRupiah(monthIncome - monthExpense)}
               tone={monthIncome - monthExpense >= 0 ? 'text-emerald-600' : 'text-rose-600'}
             />
+          </div>
+
+          {/* Performa per Unit / Brand */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {unitSummary.map((u) => {
+              const meta = BRAND_META[u.unit]
+              const isSelected = unitFilter === u.unit
+              return (
+                <button
+                  key={u.unit}
+                  onClick={() => setUnitFilter(isSelected ? 'ALL' : u.unit)}
+                  className={`text-left bg-white rounded-2xl border p-4 transition cursor-pointer ${
+                    isSelected ? 'border-slate-900 ring-1 ring-slate-900/10' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${meta.badgeCls}`}>
+                      {meta.label}
+                    </span>
+                    <span className="text-[11px] text-slate-400">{meta.shortDesc}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <div className="text-slate-400 text-[11px]">Pemasukan</div>
+                      <div className="font-bold text-emerald-600">{formatRupiah(u.income)}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400 text-[11px]">Pengeluaran</div>
+                      <div className="font-bold text-rose-600">{formatRupiah(u.expense)}</div>
+                    </div>
+                  </div>
+                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-medium">
+                      {u.unit === 'OUTLET' ? 'Beban Bersama' : 'Kontribusi Bersih'}
+                    </span>
+                    <span className={`font-extrabold ${u.net >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                      {formatRupiah(u.net)}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -256,10 +344,11 @@ export const FinanceModule: React.FC = () => {
                 className={btnSecondary}
                 onClick={() =>
                   exportToCsv(
-                    `arus-kas-${month}.csv`,
-                    ['Tanggal', 'Jenis', 'Kategori', 'Akun', 'Keterangan', 'Sumber', 'Jumlah'],
+                    `arus-kas-${month}-${unitFilter.toLowerCase()}.csv`,
+                    ['Tanggal', 'Unit / Brand', 'Jenis', 'Kategori', 'Akun', 'Keterangan', 'Sumber', 'Jumlah'],
                     filteredTx.map((t) => [
                       t.date,
+                      normalizeFinanceUnit(t.brand),
                       t.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
                       t.category,
                       accountName(t.accountId),
@@ -279,6 +368,7 @@ export const FinanceModule: React.FC = () => {
               <thead>
                 <tr className="border-b border-slate-200 text-left text-slate-500">
                   <th className="py-2.5 pr-3">Tanggal</th>
+                  <th className="py-2.5 px-3">Unit / Brand</th>
                   <th className="py-2.5 px-3">Keterangan</th>
                   <th className="py-2.5 px-3">Kategori</th>
                   <th className="py-2.5 px-3">Akun</th>
@@ -288,36 +378,44 @@ export const FinanceModule: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredTx.map((t) => (
-                  <tr key={t.id}>
-                    <td className="py-2.5 pr-3 text-slate-500 whitespace-nowrap">{t.date}</td>
-                    <td className="py-2.5 px-3 font-medium text-slate-900">{t.description}</td>
-                    <td className="py-2.5 px-3">{t.category}</td>
-                    <td className="py-2.5 px-3">{accountName(t.accountId)}</td>
-                    <td className="py-2.5 px-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        t.source === 'pos' ? 'bg-emerald-50 text-emerald-700' : t.source === 'hr' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        {t.source === 'pos' ? 'Kasir' : t.source === 'hr' ? 'HRD' : 'Manual'}
-                      </span>
-                    </td>
-                    <td className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {t.type === 'income' ? '+' : '-'}{formatRupiah(t.amount)}
-                    </td>
-                    <td className="py-2.5 pl-3 text-right">
-                      {t.source === 'manual' && (
-                        <button
-                          onClick={() => window.confirm('Hapus transaksi ini?') && deleteFinanceTransaction(t.id)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {filteredTx.map((t) => {
+                  const unit = normalizeFinanceUnit(t.brand)
+                  return (
+                    <tr key={t.id}>
+                      <td className="py-2.5 pr-3 text-slate-500 whitespace-nowrap">{t.date}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${BRAND_META[unit].badgeCls}`}>
+                          {unit}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-slate-900">{t.description}</td>
+                      <td className="py-2.5 px-3">{t.category}</td>
+                      <td className="py-2.5 px-3">{accountName(t.accountId)}</td>
+                      <td className="py-2.5 px-3">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          t.source === 'pos' ? 'bg-emerald-50 text-emerald-700' : t.source === 'hr' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          {t.source === 'pos' ? 'Kasir' : t.source === 'hr' ? 'HRD' : 'Manual'}
+                        </span>
+                      </td>
+                      <td className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        {t.type === 'income' ? '+' : '-'}{formatRupiah(t.amount)}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right">
+                        {t.source === 'manual' && (
+                          <button
+                            onClick={() => window.confirm('Hapus transaksi ini?') && deleteFinanceTransaction(t.id)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
                 {filteredTx.length === 0 && (
-                  <tr><td colSpan={7} className="text-center text-slate-400 py-8">Tidak ada transaksi pada periode ini.</td></tr>
+                  <tr><td colSpan={8} className="text-center text-slate-400 py-8">Tidak ada transaksi pada periode ini.</td></tr>
                 )}
               </tbody>
             </table>
@@ -410,11 +508,52 @@ export const FinanceModule: React.FC = () => {
         <div className="bg-white rounded-2xl border border-slate-200 p-6 max-w-3xl">
           <div className="text-center mb-6">
             <div className="font-extrabold text-lg">{db.settings.businessName}</div>
-            <div className="text-sm font-semibold text-slate-700">Laporan Laba Rugi</div>
+            <div className="text-sm font-semibold text-slate-700">
+              Laporan Laba Rugi —{' '}
+              {unitFilter === 'ALL'
+                ? 'Gabungan Outlet (HEEJOO & JEDA)'
+                : unitFilter === 'OUTLET'
+                ? 'Operasional Bersama Outlet'
+                : `Unit ${unitFilter}`}
+            </div>
             <div className="text-xs text-slate-500">
               Periode {new Date(`${month}-01`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
             </div>
           </div>
+
+          {unitFilter === 'ALL' && (
+            <div className="mb-6 rounded-xl border border-slate-200 overflow-hidden text-xs">
+              <div className="bg-slate-50 px-4 py-2 font-bold text-slate-700 border-b border-slate-200">
+                Ringkasan per Brand & Biaya Bersama
+              </div>
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-500 text-left">
+                    <th className="py-2 px-4">Unit</th>
+                    <th className="py-2 px-4 text-right">Pendapatan</th>
+                    <th className="py-2 px-4 text-right">Beban</th>
+                    <th className="py-2 px-4 text-right">Kontribusi Bersih</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {unitSummary.map((u) => (
+                    <tr key={u.unit}>
+                      <td className="py-2 px-4 font-semibold">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${BRAND_META[u.unit].badgeCls}`}>
+                          {u.unit}
+                        </span>
+                      </td>
+                      <td className="py-2 px-4 text-right text-emerald-700 font-medium">{formatRupiah(u.income)}</td>
+                      <td className="py-2 px-4 text-right text-rose-600 font-medium">{formatRupiah(u.expense)}</td>
+                      <td className={`py-2 px-4 text-right font-bold ${u.net >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                        {formatRupiah(u.net)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <div className="space-y-5 text-sm">
             <div>
               <div className="font-bold text-emerald-700 mb-2">PENDAPATAN</div>
@@ -470,6 +609,24 @@ export const FinanceModule: React.FC = () => {
               </button>
             ))}
           </div>
+          <Field label="Unit / Brand">
+            <div className="grid grid-cols-3 gap-2">
+              {FINANCE_UNITS.map((u) => (
+                <button
+                  type="button"
+                  key={u}
+                  onClick={() => setTxForm({ ...txForm, brand: u })}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    txForm.brand === u
+                      ? BRAND_META[u].pillActiveCls
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {u === 'OUTLET' ? 'OUTLET (Bersama)' : u}
+                </button>
+              ))}
+            </div>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Tanggal">
               <input type="date" required value={txForm.date} onChange={(e) => setTxForm({ ...txForm, date: e.target.value })} className={inputCls} />
@@ -503,6 +660,24 @@ export const FinanceModule: React.FC = () => {
         <form onSubmit={saveAccount} className="space-y-3">
           <Field label="Nama Akun">
             <input required value={accForm.name} onChange={(e) => setAccForm({ ...accForm, name: e.target.value })} className={inputCls} />
+          </Field>
+          <Field label="Unit / Brand">
+            <div className="grid grid-cols-3 gap-2">
+              {FINANCE_UNITS.map((u) => (
+                <button
+                  type="button"
+                  key={u}
+                  onClick={() => setTxForm({ ...txForm, brand: u })}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    txForm.brand === u
+                      ? BRAND_META[u].pillActiveCls
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {u === 'OUTLET' ? 'OUTLET (Bersama)' : u}
+                </button>
+              ))}
+            </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Jenis">
