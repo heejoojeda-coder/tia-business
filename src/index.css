@@ -1,9 +1,31 @@
 @import "tailwindcss";
 
+:root {
+  /* Token Tipografi & Warna MDS Flobamora */
+  --mds-font-primary: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mds-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mds-text-primary: #0F172A;
+  --mds-text-secondary: #475569;
+  --mds-text-muted: #64748B;
+  --mds-action-primary: #007D85;
+  --mds-action-accent: #00A3AD;
+  --mds-success-main: #059669;
+  --mds-success-dark: #047857;
+  --mds-warning-main: #D97706;
+}
+
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--mds-font-primary);
+    color: var(--mds-text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+}
+
+.mds-numeric {
+  font-family: var(--mds-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 /* Custom subtle scrollbars */
