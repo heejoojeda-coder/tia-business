@@ -39,6 +39,7 @@ import {
 } from '../hr/EmployeeSelfServiceModal'
 import { ShiftSalesReportModal } from '../hr/ShiftSalesReportModal'
 import { DevicePermissionsModal } from '../DevicePermissionsPanel'
+import { NotificationBell } from '../NotificationBell'
 
 export interface SidebarSubItem {
   key: string
@@ -402,8 +403,10 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
             </h1>
           </div>
 
-          {/* Kanan Atas: Izin Perangkat, Absensi Cepat, Portal Hub, Status/Role, Profil User & Keluar */}
+          {/* Kanan Atas: Notifikasi, Izin Perangkat, Absensi Cepat, Portal Hub, Status/Role, Profil User & Keluar */}
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell variant="topbar" />
+
             <button
               type="button"
               onClick={() => setPermissionsOpen(true)}

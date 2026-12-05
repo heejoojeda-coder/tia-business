@@ -32,6 +32,7 @@ import {
 } from '../components/hr/EmployeeSelfServiceModal'
 import { ShiftSalesReportModal } from '../components/hr/ShiftSalesReportModal'
 import { DevicePermissionsModal } from '../components/DevicePermissionsPanel'
+import { NotificationBell } from '../components/NotificationBell'
 
 interface RoleQuote {
   quote: string
@@ -468,6 +469,9 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               </div>
               <div className="w-2 h-2 rounded-full bg-[#059669] shadow-[0_0_8px_rgba(5,150,105,0.65)] animate-pulse" />
             </div>
+
+            {/* Lonceng Notifikasi Aplikasi (Clock In, Clock Out & Transaksi) */}
+            {session && <NotificationBell variant="hub" />}
 
             {/* Izin Perangkat (Kamera, Lokasi GPS, Notifikasi) — selalu tersedia di mobile & desktop */}
             <button
