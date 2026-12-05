@@ -8,10 +8,12 @@ import {
   Quote,
   RefreshCw,
   Settings,
+  ShieldAlert,
   Sparkles,
   Sun,
   Sunrise,
   Sunset,
+  X,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
@@ -172,9 +174,27 @@ const GUEST_QUOTES: RoleQuote[] = [
 
 interface PortalHubProps {
   onRequireLogin?: (targetModule?: ModuleKey) => void
+  onOpenModule?: (mod: ModuleKey) => void
+  deniedModule?: ModuleKey | null
+  onClearDenied?: () => void
 }
 
-export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
+const MODULE_ACCESS_INFO: Record<
+  Exclude<ModuleKey, 'hub'>,
+  { name: string; allowedRoles: string }
+> = {
+  pos: { name: 'Aplikasi Kasir (POS)', allowedRoles: 'Owner / Admin atau Kasir' },
+  finance: { name: 'Manajemen Keuangan', allowedRoles: 'Owner / Admin atau Staf Keuangan' },
+  hr: { name: 'Manajemen HRD', allowedRoles: 'Owner / Admin atau HRD / Kepegawaian' },
+  settings: { name: 'Pengaturan Sistem', allowedRoles: 'Owner / Admin' },
+}
+
+export const PortalHub: React.FC<PortalHubProps> = ({
+  onRequireLogin,
+  onOpenModule,
+  deniedModule,
+  onClearDenied,
+}) => {
   const {
     session,
     canAccess,
@@ -193,6 +213,15 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
   const [liveTime, setLiveTime] = useState(new Date())
   const [quoteIndex, setQuoteIndex] = useState(0)
   const [isRotatingQuote, setIsRotatingQuote] = useState(false)
+  const [localDeniedMod, setLocalDeniedMod] = useState<Exclude<ModuleKey, 'hub'> | null>(null)
+
+  const activeDeniedMod: Exclude<ModuleKey, 'hub'> | null =
+    deniedModule && deniedModule !== 'hub' ? deniedModule : localDeniedMod
+
+  const closeDeniedModal = () => {
+    setLocalDeniedMod(null)
+    onClearDenied?.()
+  }
 
   // Reset & acak quote yang sesuai setiap kali role berubah
   useEffect(() => {
@@ -402,7 +431,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
             {session && canAccess('settings') && (
               <button
                 type="button"
-                onClick={() => setActiveModule('settings')}
+                onClick={() => (onOpenModule ? onOpenModule('settings') : setActiveModule('settings'))}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-pill text-[#334155] hover:text-[#047857] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
                 title="Pengaturan, Pengguna & Hak Akses"
               >
@@ -455,25 +484,32 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
             <button
               key={mod.key}
               type="button"
-              disabled={!mod.allowed}
               onClick={() => {
                 if (!session) {
                   onRequireLogin?.(mod.key)
                   return
                 }
-                if (mod.allowed) setActiveModule(mod.key)
+                if (!mod.allowed) {
+                  setLocalDeniedMod(mod.key)
+                  return
+                }
+                if (onOpenModule) {
+                  onOpenModule(mod.key)
+                } else {
+                  setActiveModule(mod.key)
+                }
               }}
-              className={`group relative flex flex-col items-center text-center bg-transparent border-0 p-2 rounded-3xl transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none ${
+              className={`group relative flex flex-col items-center text-center bg-transparent border-0 p-2 rounded-3xl transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none cursor-pointer ${
                 mod.allowed
-                  ? 'cursor-pointer hover:-translate-y-2 active:scale-95'
-                  : 'opacity-55 cursor-not-allowed grayscale-[40%]'
+                  ? 'hover:-translate-y-2 active:scale-95'
+                  : 'opacity-70 grayscale-[35%] hover:opacity-90'
               }`}
               title={
                 !session
                   ? `Masuk untuk membuka ${mod.title}`
                   : mod.allowed
                   ? `Buka Aplikasi ${mod.title}`
-                  : `Tidak tersedia untuk role ${ROLE_LABELS[currentRole || 'kasir']}`
+                  : `Akses dibatasi untuk role ${ROLE_LABELS[currentRole || 'kasir']}`
               }
             >
               {/* Big Floating App Icon — Tanpa Cover Kotak, dengan Ambient Glow Halus saat Hover */}
@@ -564,6 +600,69 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
           Modul Kasir, Keuangan &amp; HRD Terpadu
         </p>
       </footer>
+
+      {/* Pop-up Pemberitahuan Akses Role Dibatasi */}
+      {activeDeniedMod && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="h-1.5 bg-gradient-to-r from-[#DC2626] via-[#D97706] to-[#DC2626]" />
+            <div className="p-6 text-center space-y-4">
+              <div className="flex justify-end -mt-2 -mr-2">
+                <button
+                  type="button"
+                  onClick={closeDeniedModal}
+                  className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="w-14 h-14 mx-auto -mt-4 rounded-2xl bg-[#FEE2E2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center shadow-xs">
+                <ShieldAlert className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-extrabold text-[#0F172A]">Akses Modul Dibatasi</h3>
+                <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                  Maaf, akun Anda saat ini login sebagai{' '}
+                  <span className="font-extrabold text-[#0F172A]">
+                    {ROLE_LABELS[currentRole || 'kasir']}
+                  </span>{' '}
+                  dan tidak memiliki hak akses untuk membuka modul{' '}
+                  <span className="font-extrabold text-[#DC2626]">
+                    {MODULE_ACCESS_INFO[activeDeniedMod].name}
+                  </span>
+                  .
+                </p>
+                <p className="text-[11px] text-[#64748B] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 mt-2">
+                  Modul ini hanya dapat diakses oleh role:{' '}
+                  <strong className="text-[#0F172A]">
+                    {MODULE_ACCESS_INFO[activeDeniedMod].allowedRoles}
+                  </strong>
+                  .
+                </p>
+              </div>
+              <div className="pt-2 flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={closeDeniedModal}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs cursor-pointer transition"
+                >
+                  Mengerti
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeDeniedModal()
+                    logout()
+                  }}
+                  className="py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-[#475569] font-bold text-xs cursor-pointer transition"
+                >
+                  Ganti Akun
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
