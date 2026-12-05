@@ -398,15 +398,16 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
               <div className="w-2 h-2 rounded-full bg-[#059669] shadow-[0_0_8px_rgba(5,150,105,0.65)] animate-pulse" />
             </div>
 
-            {/* Settings Button (hanya saat sudah login & punya akses) */}
+            {/* Settings & User Management Button (hanya saat sudah login & punya akses) */}
             {session && canAccess('settings') && (
               <button
                 type="button"
                 onClick={() => setActiveModule('settings')}
-                className="p-2.5 rounded-full liquid-glass-pill text-[#475569] hover:text-[#0F172A] transition cursor-pointer hover:scale-105"
-                title="Pengaturan & Google Sheets"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-pill text-[#334155] hover:text-[#047857] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
+                title="Pengaturan, Pengguna & Hak Akses"
               >
-                <Settings className="w-4 h-4" />
+                <Settings className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline">Pengaturan</span>
               </button>
             )}
 

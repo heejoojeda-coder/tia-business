@@ -47,7 +47,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     key: 'settings',
-    label: 'Pengaturan & Sheets',
+    label: 'Pengaturan & User',
     shortLabel: 'Pengaturan',
     icon: <Settings className="w-5 h-5" />,
   },
