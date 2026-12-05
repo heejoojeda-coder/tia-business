@@ -1558,7 +1558,7 @@ export const PosModule: React.FC = () => {
             </button>
 
             <div className="text-center space-y-1 mds-numeric">
-              <h3 className="text-base font-extrabold uppercase tracking-tight">
+              <h3 className="text-base font-extrabold uppercase tracking-tight px-6">
                 HEEJOO JEDA — {db.settings.businessName}
               </h3>
               <p className="text-[10px] text-slate-500">
