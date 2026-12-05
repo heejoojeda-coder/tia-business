@@ -141,7 +141,7 @@ function buildEscPosBytes(tx: PosTransaction, settings: PortalSettings): Uint8Ar
   pushBytes(0x1b, 0x40)
   // Center + Bold
   pushBytes(0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01)
-  pushText((settings.businessName || 'HEEJOO X JEDA').toUpperCase())
+  pushText('Heejoo Jeda')
   pushBytes(0x1b, 0x45, 0x00)
   if (r.headerText) pushText(r.headerText)
   if (settings.businessAddress) pushText(settings.businessAddress)
@@ -256,9 +256,7 @@ function buildReceiptHtml(tx: PosTransaction, settings: PortalSettings): string 
             ? `<img src="${window.location.origin}/icon-heejoo-jeda.png" alt="Logo" style="width:42px;height:42px;object-fit:contain;margin:0 auto 4px;" />`
             : ''
         }
-        <div style="font-size:14px;font-weight:800;text-transform:uppercase;">${escapeHtml(
-          settings.businessName || 'HEEJOO X JEDA'
-        )}</div>
+        <div style="font-size:14px;font-weight:800;">Heejoo Jeda</div>
         ${r.headerText ? `<div style="font-size:10px;color:#444;">${escapeHtml(r.headerText)}</div>` : ''}
         <div style="font-size:10px;color:#555;margin-top:2px;">
           ${escapeHtml(settings.businessAddress || '')}${

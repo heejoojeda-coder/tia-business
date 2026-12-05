@@ -460,7 +460,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         }`
     )
     const text = [
-      `*HEEJOO JEDA — ${db.settings.businessName}*`,
+      `*Heejoo Jeda*`,
       `Nota: ${tx.invoiceNo}`,
       `Waktu: ${formatDateTime(tx.date)}`,
       `Pesanan: ${tx.orderType || 'Dine In'}${
@@ -1658,8 +1658,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   className="w-11 h-11 object-contain mx-auto mb-1"
                 />
               )}
-              <h3 className="text-base font-extrabold uppercase tracking-tight px-6">
-                {db.settings.businessName || 'HEEJOO X JEDA'}
+              <h3 className="text-base font-extrabold tracking-tight px-6">
+                Heejoo Jeda
               </h3>
               {rSet.headerText && (
                 <p className="text-[10.5px] text-slate-500">{rSet.headerText}</p>

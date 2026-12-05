@@ -1000,7 +1000,7 @@ export const SettingsPage: React.FC = () => {
                     className="w-10 h-10 object-contain mx-auto mb-1"
                   />
                 )}
-                <div className="font-extrabold text-sm uppercase">{businessName || 'HEEJOO X JEDA'}</div>
+                <div className="font-extrabold text-sm">Heejoo Jeda</div>
                 {receiptForm.headerText && (
                   <div className="text-[10px] text-slate-500">{receiptForm.headerText}</div>
                 )}
