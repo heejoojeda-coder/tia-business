@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { createSeedDatabase } from '../data/seedData'
+import { createSeedDatabase, DEFAULT_ATTENDANCE_SETTINGS } from '../data/seedData'
 import {
   callSheetsApi,
   loginWithPasswordApi,
@@ -7,7 +7,9 @@ import {
   signInWithGoogle,
 } from '../services/sheetsApi'
 import {
+  AttendanceCorrectionRequest,
   AttendanceRecord,
+  AttendanceStatus,
   AuthSession,
   BudgetItem,
   DatabaseState,
@@ -15,6 +17,7 @@ import {
   Employee,
   FinanceAccount,
   FinanceTransaction,
+  LeaveRequest,
   ModuleKey,
   PayrollRecord,
   PortalSettings,
@@ -76,6 +79,24 @@ interface AppContextValue {
   updateEmployee: (id: string, emp: Partial<Employee>) => Promise<void>
   deleteEmployee: (id: string) => Promise<void>
   upsertAttendance: (rec: Omit<AttendanceRecord, 'id'>) => Promise<void>
+  createLeaveRequest: (
+    req: Omit<LeaveRequest, 'id' | 'status' | 'requestedAt' | 'totalDays'>
+  ) => Promise<void>
+  reviewLeaveRequest: (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => Promise<void>
+  deleteLeaveRequest: (id: string) => Promise<void>
+  createAttendanceCorrection: (
+    req: Omit<AttendanceCorrectionRequest, 'id' | 'status' | 'requestedAt'>
+  ) => Promise<void>
+  reviewAttendanceCorrection: (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => Promise<void>
+  deleteAttendanceCorrection: (id: string) => Promise<void>
   generatePayrollForPeriod: (period: string) => Promise<number>
   updatePayroll: (id: string, data: Partial<PayrollRecord>) => Promise<void>
   markPayrollPaid: (id: string, accountId: string) => Promise<void>
@@ -116,8 +137,12 @@ function loadLocalDb(): DatabaseState {
       if (parsed && parsed.version && parsed.settings) {
         return {
           ...parsed,
+          leaveRequests: parsed.leaveRequests ?? [],
+          attendanceCorrections: parsed.attendanceCorrections ?? [],
           settings: {
             ...parsed.settings,
+            attendanceSettings:
+              parsed.settings.attendanceSettings ?? DEFAULT_ATTENDANCE_SETTINGS,
             googleClientId: conn.googleClientId || parsed.settings.googleClientId || '',
             appsScriptUrl: conn.appsScriptUrl || parsed.settings.appsScriptUrl || '',
           },
@@ -230,10 +255,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           budgets: remoteDb.budgets ?? prev.budgets,
           employees: remoteDb.employees ?? prev.employees,
           attendance: remoteDb.attendance ?? prev.attendance,
+          leaveRequests: remoteDb.leaveRequests ?? prev.leaveRequests ?? [],
+          attendanceCorrections:
+            remoteDb.attendanceCorrections ?? prev.attendanceCorrections ?? [],
           payrolls: remoteDb.payrolls ?? prev.payrolls,
           settings: {
             ...prev.settings,
             ...(remoteDb.settings || {}),
+            attendanceSettings:
+              remoteDb.settings?.attendanceSettings ??
+              prev.settings.attendanceSettings ??
+              DEFAULT_ATTENDANCE_SETTINGS,
             googleClientId: connOverride?.googleClientId ?? prev.settings.googleClientId,
             appsScriptUrl: connOverride?.appsScriptUrl ?? prev.settings.appsScriptUrl,
             spreadsheetUrl: meta?.spreadsheetUrl || prev.settings.spreadsheetUrl,

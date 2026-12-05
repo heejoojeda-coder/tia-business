@@ -530,6 +530,168 @@ function upsertAttendance_(record, user) {
   return rec;
 }
 
+function enumerateDates_(startStr, endStr) {
+  const out = [];
+  const start = new Date(startStr + 'T00:00:00Z');
+  const end = new Date(endStr + 'T00:00:00Z');
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return out;
+  const cur = new Date(start.getTime());
+  let guard = 0;
+  while (cur <= end && guard < 90) {
+    out.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    guard++;
+  }
+  return out;
+}
+
+function createLeaveRequest_(record, user) {
+  requirePerm_(user, 'hr');
+  if (!record || !record.employeeId || !record.startDate || !record.endDate || !record.type) {
+    throw new Error('Data pengajuan izin/cuti tidak lengkap.');
+  }
+  const dates = enumerateDates_(record.startDate, record.endDate);
+  if (!dates.length) throw new Error('Rentang tanggal tidak valid.');
+  const rec = {
+    id: newId_('lvr'),
+    employeeId: record.employeeId,
+    type: record.type,
+    startDate: record.startDate,
+    endDate: record.endDate,
+    totalDays: dates.length,
+    reason: String(record.reason || '').trim(),
+    status: 'Menunggu',
+    requestedAt: new Date().toISOString(),
+    requestedBy: record.requestedBy || user.name,
+    reviewedBy: '',
+    reviewedAt: '',
+    reviewNote: '',
+  };
+  upsertRow_('leaveRequests', rec);
+  return rec;
+}
+
+function reviewLeaveRequest_(p, user) {
+  if (user.role !== 'owner') {
+    throw new Error('Hanya Owner yang dapat menyetujui atau menolak pengajuan izin/cuti.');
+  }
+  const rec = findById_('leaveRequests', p.id);
+  if (!rec) throw new Error('Pengajuan izin/cuti tidak ditemukan.');
+  if (p.status !== 'Disetujui' && p.status !== 'Ditolak') {
+    throw new Error('Status persetujuan tidak valid.');
+  }
+  rec.status = p.status;
+  rec.reviewedBy = user.name;
+  rec.reviewedAt = new Date().toISOString();
+  rec.reviewNote = String(p.reviewNote || '').trim();
+  upsertRow_('leaveRequests', rec);
+
+  if (p.status === 'Disetujui') {
+    const attStatus = rec.type === 'Sakit' ? 'Sakit' : rec.type === 'Izin' ? 'Izin' : 'Cuti';
+    const dates = enumerateDates_(rec.startDate, rec.endDate);
+    const allAtt = readAll_('attendance');
+    dates.forEach(function (d) {
+      const existing = allAtt.find(function (a) {
+        return a.employeeId === rec.employeeId && a.date === d;
+      });
+      const attRec = Object.assign({}, existing || {}, {
+        id: existing ? existing.id : newId_('att'),
+        employeeId: rec.employeeId,
+        date: d,
+        status: attStatus,
+        notes: '[' + rec.type + ' Disetujui Owner] ' + (rec.reason || ''),
+      });
+      upsertRow_('attendance', attRec);
+    });
+  }
+  return rec;
+}
+
+function deleteLeaveRequest_(id, user) {
+  requirePerm_(user, 'hr');
+  const rec = findById_('leaveRequests', id);
+  if (!rec) return null;
+  if (rec.status !== 'Menunggu' && user.role !== 'owner') {
+    throw new Error('Pengajuan yang sudah diproses hanya dapat dihapus oleh Owner.');
+  }
+  deleteRow_('leaveRequests', id);
+  return id;
+}
+
+function createAttendanceCorrection_(record, user) {
+  requirePerm_(user, 'hr');
+  if (!record || !record.employeeId || !record.date || !record.requestedStatus) {
+    throw new Error('Data pengajuan koreksi absen tidak lengkap.');
+  }
+  const existing = readAll_('attendance').find(function (a) {
+    return a.employeeId === record.employeeId && a.date === record.date;
+  });
+  const rec = {
+    id: newId_('cor'),
+    employeeId: record.employeeId,
+    date: record.date,
+    originalCheckIn: existing ? (existing.checkIn || '') : (record.originalCheckIn || ''),
+    originalCheckOut: existing ? (existing.checkOut || '') : (record.originalCheckOut || ''),
+    originalStatus: existing ? (existing.status || '') : (record.originalStatus || ''),
+    requestedCheckIn: record.requestedCheckIn || '',
+    requestedCheckOut: record.requestedCheckOut || '',
+    requestedStatus: record.requestedStatus,
+    reason: String(record.reason || '').trim(),
+    status: 'Menunggu',
+    requestedAt: new Date().toISOString(),
+    requestedBy: record.requestedBy || user.name,
+    reviewedBy: '',
+    reviewedAt: '',
+    reviewNote: '',
+  };
+  upsertRow_('attendanceCorrections', rec);
+  return rec;
+}
+
+function reviewAttendanceCorrection_(p, user) {
+  if (user.role !== 'owner') {
+    throw new Error('Hanya Owner yang dapat menyetujui atau menolak koreksi absen.');
+  }
+  const rec = findById_('attendanceCorrections', p.id);
+  if (!rec) throw new Error('Pengajuan koreksi absen tidak ditemukan.');
+  if (p.status !== 'Disetujui' && p.status !== 'Ditolak') {
+    throw new Error('Status persetujuan tidak valid.');
+  }
+  rec.status = p.status;
+  rec.reviewedBy = user.name;
+  rec.reviewedAt = new Date().toISOString();
+  rec.reviewNote = String(p.reviewNote || '').trim();
+  upsertRow_('attendanceCorrections', rec);
+
+  if (p.status === 'Disetujui') {
+    const existing = readAll_('attendance').find(function (a) {
+      return a.employeeId === rec.employeeId && a.date === rec.date;
+    });
+    const attRec = Object.assign({}, existing || {}, {
+      id: existing ? existing.id : newId_('att'),
+      employeeId: rec.employeeId,
+      date: rec.date,
+      checkIn: rec.requestedCheckIn || (existing ? existing.checkIn : ''),
+      checkOut: rec.requestedCheckOut || (existing ? existing.checkOut : ''),
+      status: rec.requestedStatus,
+      notes: '[Koreksi Disetujui Owner] ' + (rec.reason || ''),
+    });
+    upsertRow_('attendance', attRec);
+  }
+  return rec;
+}
+
+function deleteAttendanceCorrection_(id, user) {
+  requirePerm_(user, 'hr');
+  const rec = findById_('attendanceCorrections', id);
+  if (!rec) return null;
+  if (rec.status !== 'Menunggu' && user.role !== 'owner') {
+    throw new Error('Koreksi yang sudah diproses hanya dapat dihapus oleh Owner.');
+  }
+  deleteRow_('attendanceCorrections', id);
+  return id;
+}
+
 function generatePayroll_(period, user) {
   requirePerm_(user, 'hr');
   if (!period) throw new Error('Periode wajib diisi.');
@@ -610,6 +772,7 @@ function updateSettings_(partial, user) {
   }
   if (partial.receiptSettings) setSetting_('receiptSettings', partial.receiptSettings);
   if (partial.printerSettings) setSetting_('printerSettings', partial.printerSettings);
+  if (partial.attendanceSettings) setSetting_('attendanceSettings', partial.attendanceSettings);
   return publicSettings_();
 }
 
@@ -680,6 +843,7 @@ function sheet_(coll) {
 }
 
 function fmt_(field) {
+  if (DECIMAL_FIELDS.indexOf(field) >= 0) return '0.000000';
   return NUMBER_FIELDS.indexOf(field) >= 0 ? '#,##0' : '@';
 }
 
@@ -699,7 +863,16 @@ function decodeValue_(field, v) {
   }
   if (v instanceof Date) {
     const tz = Session.getScriptTimeZone();
-    if (field === 'checkIn' || field === 'checkOut') return Utilities.formatDate(v, tz, 'HH:mm');
+    if (
+      field === 'checkIn' ||
+      field === 'checkOut' ||
+      field === 'originalCheckIn' ||
+      field === 'originalCheckOut' ||
+      field === 'requestedCheckIn' ||
+      field === 'requestedCheckOut'
+    ) {
+      return Utilities.formatDate(v, tz, 'HH:mm');
+    }
     if (field === 'period') return Utilities.formatDate(v, tz, 'yyyy-MM');
     return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
   }
@@ -799,6 +972,7 @@ function publicSettings_() {
     rolePermissions: s.rolePermissions,
     receiptSettings: s.receiptSettings || null,
     printerSettings: s.printerSettings || null,
+    attendanceSettings: s.attendanceSettings || null,
   };
 }
 
