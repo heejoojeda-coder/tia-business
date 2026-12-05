@@ -21,10 +21,14 @@ const GOOGLE_CLIENT_ID = 'TEMPEL_CLIENT_ID_ANDA.apps.googleusercontent.com';
 
 const SCHEMA = {
   users: ['id', 'name', 'email', 'role', 'active', 'lastLogin'],
-  products: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active'],
+  products: [
+    'id', 'sku', 'name', 'brand', 'category', 'description', 'buyPrice', 'sellPrice', 'stock',
+    'minStock', 'unit', 'active', 'recipeIngredients', 'overheadCost', 'targetMargin',
+  ],
   posTransactions: [
-    'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
-    'tax', 'total', 'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
+    'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'orderType', 'tableNumber', 'items',
+    'subtotal', 'discount', 'discountPercent', 'tax', 'total', 'totalCost', 'grossProfit',
+    'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
   ],
   financeAccounts: ['id', 'name', 'type', 'accountNumber', 'initialBalance'],
   financeTransactions: [
@@ -56,12 +60,12 @@ const SHEET_NAMES = {
 };
 
 const NUMBER_FIELDS = [
-  'buyPrice', 'sellPrice', 'stock', 'minStock', 'subtotal', 'discount', 'tax', 'total', 'paidAmount',
-  'changeAmount', 'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus',
-  'deduction', 'netSalary',
+  'buyPrice', 'sellPrice', 'stock', 'minStock', 'overheadCost', 'targetMargin', 'subtotal', 'discount',
+  'discountPercent', 'tax', 'total', 'totalCost', 'grossProfit', 'paidAmount', 'changeAmount',
+  'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary',
 ];
 const BOOL_FIELDS = ['active'];
-const JSON_FIELDS = ['items'];
+const JSON_FIELDS = ['items', 'recipeIngredients'];
 const ROLES = ['owner', 'kasir', 'keuangan', 'hrd'];
 
 const DEFAULT_SETTINGS = {
@@ -349,11 +353,16 @@ function posCheckout_(p, user) {
     date: now.toISOString(),
     cashierName: user.name,
     customerName: p.customerName || 'Pelanggan Umum',
+    orderType: p.orderType || 'Dine In',
+    tableNumber: p.tableNumber || '-',
     items: items,
     subtotal: Number(p.subtotal) || 0,
     discount: Number(p.discount) || 0,
+    discountPercent: Number(p.discountPercent) || 0,
     tax: Number(p.tax) || 0,
     total: Number(p.total) || 0,
+    totalCost: Number(p.totalCost) || 0,
+    grossProfit: Number(p.grossProfit) || 0,
     paidAmount: Number(p.paidAmount) || 0,
     changeAmount: Number(p.changeAmount) || 0,
     paymentMethod: p.paymentMethod || 'Tunai',
@@ -517,12 +526,18 @@ function ensureSetup_() {
 function sheet_(coll) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const name = SHEET_NAMES[coll];
+  const cols = SCHEMA[coll];
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
-    const cols = SCHEMA[coll];
     sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
     sh.setFrozenRows(1);
+  } else {
+    // Pastikan header kolom selalu sinkron dengan SCHEMA terbaru
+    const existingCols = sh.getLastColumn();
+    if (existingCols < cols.length) {
+      sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
+    }
   }
   return sh;
 }
