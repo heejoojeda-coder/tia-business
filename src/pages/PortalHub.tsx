@@ -448,8 +448,8 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
           </p>
         </div>
 
-        {/* Modules Launcher — Liquid Glass Floating Tiles */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-7 items-stretch justify-center max-w-3xl mx-auto w-full mb-7 sm:mb-9">
+        {/* Modules Launcher — Floating Icons Tanpa Cover Kotak, Elegan dengan Ambient Shadow & Lift */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-12 items-start justify-center max-w-3xl mx-auto w-full mb-8 sm:mb-10">
           {modules.map((mod) => (
             <button
               key={mod.key}
@@ -462,9 +462,9 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                 }
                 if (mod.allowed) setActiveModule(mod.key)
               }}
-              className={`group relative overflow-hidden flex flex-col items-center text-center px-5 py-6 rounded-[28px] liquid-glass-tile transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none ${
+              className={`group relative flex flex-col items-center text-center bg-transparent border-0 p-2 rounded-3xl transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none ${
                 mod.allowed
-                  ? 'cursor-pointer hover:-translate-y-1.5 active:scale-[0.98]'
+                  ? 'cursor-pointer hover:-translate-y-2 active:scale-95'
                   : 'opacity-55 cursor-not-allowed grayscale-[40%]'
               }`}
               title={
@@ -475,21 +475,20 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
                   : `Tidak tersedia untuk role ${ROLE_LABELS[currentRole || 'kasir']}`
               }
             >
-              {/* Specular Top Reflection Sheen */}
-              <div className="pointer-events-none absolute inset-x-6 top-0 h-[1px] bg-gradient-to-r from-transparent via-white to-transparent opacity-90" />
-
-              {/* Big App Icon — Transparan penuh di luar garis hijau */}
-              <div className="relative w-28 h-28 sm:w-32 sm:h-32 md:w-36 md:h-36 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
+              {/* Big Floating App Icon — Tanpa Cover Kotak, dengan Ambient Glow Halus saat Hover */}
+              <div className="relative w-32 h-32 sm:w-36 sm:h-36 md:w-40 md:h-40 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
+                {/* Soft radial ambient halo di belakang icon saat hover */}
+                <div className="absolute inset-3 rounded-full bg-emerald-400/0 group-hover:bg-emerald-400/25 blur-2xl transition-all duration-300" />
                 <img
                   src={mod.iconSrc}
                   alt={mod.title}
                   draggable={false}
-                  className={`w-full h-full object-contain drop-shadow-[0_12px_18px_rgba(15,23,42,0.16)] transition-all duration-300 pointer-events-none ${
+                  className={`relative z-10 w-full h-full object-contain drop-shadow-[0_18px_26px_rgba(15,23,42,0.22)] transition-all duration-300 pointer-events-none ${
                     mod.allowed ? mod.glowClass : ''
                   }`}
                 />
                 {!mod.allowed && (
-                  <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="absolute inset-0 z-20 flex items-center justify-center">
                     <div className="w-10 h-10 rounded-full bg-slate-900/85 border border-white/30 flex items-center justify-center text-white shadow-lg">
                       <Lock className="w-5 h-5" />
                     </div>
@@ -499,13 +498,13 @@ export const PortalHub: React.FC<PortalHubProps> = ({ onRequireLogin }) => {
 
               {/* Title & Subtitle (MDS Flobamora Typography) */}
               <h3
-                className={`text-base sm:text-lg font-extrabold text-[#0F172A] mt-4 transition-colors leading-[1.25] ${
+                className={`text-lg sm:text-[19px] font-extrabold text-[#0F172A] mt-4 transition-colors leading-[1.25] whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
                   mod.allowed ? mod.hoverText : ''
                 }`}
               >
                 {mod.title}
               </h3>
-              <p className="text-xs text-[#475569] font-semibold mt-1 leading-[1.4]">
+              <p className="text-xs sm:text-[13px] text-[#334155] font-semibold mt-0.5 leading-[1.4]">
                 {mod.allowed ? mod.subtitle : `Khusus ${mod.title}`}
               </p>
             </button>
