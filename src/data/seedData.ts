@@ -1,4 +1,22 @@
-import { DatabaseState, PrinterSettings, ReceiptSettings, RolePermissions, UserRole } from '../types'
+import {
+  AttendanceSettings,
+  DatabaseState,
+  PrinterSettings,
+  ReceiptSettings,
+  RolePermissions,
+  UserRole,
+} from '../types'
+
+export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
+  officeName: 'HEEJOO X JEDA (Komplek Komodo Gym)',
+  officeLat: -8.4967,
+  officeLng: 119.8877,
+  radiusMeters: 100,
+  workStartTime: '08:00',
+  lateToleranceMinutes: 15,
+  requireSelfie: true,
+  requireRadius: true,
+}
 
 export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
   showLogo: true,
@@ -120,6 +138,8 @@ export function createSeedDatabase(): DatabaseState {
       },
     ],
     attendance: [],
+    leaveRequests: [],
+    attendanceCorrections: [],
     payrolls: [],
     settings: {
       businessName: 'HEEJOO X JEDA',
@@ -131,6 +151,7 @@ export function createSeedDatabase(): DatabaseState {
       rolePermissions: DEFAULT_ROLE_PERMISSIONS,
       receiptSettings: DEFAULT_RECEIPT_SETTINGS,
       printerSettings: DEFAULT_PRINTER_SETTINGS,
+      attendanceSettings: DEFAULT_ATTENDANCE_SETTINGS,
     },
   }
 }

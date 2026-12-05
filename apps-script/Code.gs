@@ -41,7 +41,20 @@ const SCHEMA = {
     'maritalStatus', 'email', 'linkedUserId', 'phone', 'department', 'position', 'joinDate',
     'baseSalary', 'allowance', 'status',
   ],
-  attendance: ['id', 'employeeId', 'date', 'checkIn', 'checkOut', 'status', 'notes'],
+  attendance: [
+    'id', 'employeeId', 'date', 'checkIn', 'checkOut', 'status', 'notes',
+    'checkInLat', 'checkInLng', 'checkInDistance', 'checkInPhoto',
+    'checkOutLat', 'checkOutLng', 'checkOutDistance', 'checkOutPhoto',
+  ],
+  leaveRequests: [
+    'id', 'employeeId', 'type', 'startDate', 'endDate', 'totalDays', 'reason', 'status',
+    'requestedAt', 'requestedBy', 'reviewedBy', 'reviewedAt', 'reviewNote',
+  ],
+  attendanceCorrections: [
+    'id', 'employeeId', 'date', 'originalCheckIn', 'originalCheckOut', 'originalStatus',
+    'requestedCheckIn', 'requestedCheckOut', 'requestedStatus', 'reason', 'status',
+    'requestedAt', 'requestedBy', 'reviewedBy', 'reviewedAt', 'reviewNote',
+  ],
   payrolls: [
     'id', 'employeeId', 'period', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary', 'status',
     'paidDate', 'financeTxId',
@@ -58,6 +71,8 @@ const SHEET_NAMES = {
   budgets: 'Anggaran',
   employees: 'Pegawai',
   attendance: 'Absensi',
+  leaveRequests: 'PengajuanIzinCuti',
+  attendanceCorrections: 'KoreksiAbsensi',
   payrolls: 'Penggajian',
   settings: 'Pengaturan',
 };
@@ -66,7 +81,9 @@ const NUMBER_FIELDS = [
   'buyPrice', 'sellPrice', 'stock', 'minStock', 'overheadCost', 'targetMargin', 'subtotal', 'discount',
   'discountPercent', 'tax', 'total', 'totalCost', 'grossProfit', 'paidAmount', 'changeAmount',
   'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary',
+  'checkInLat', 'checkInLng', 'checkInDistance', 'checkOutLat', 'checkOutLng', 'checkOutDistance', 'totalDays',
 ];
+const DECIMAL_FIELDS = ['checkInLat', 'checkInLng', 'checkOutLat', 'checkOutLng'];
 const BOOL_FIELDS = ['active'];
 const JSON_FIELDS = ['items', 'recipeIngredients'];
 const ROLES = ['owner', 'kasir', 'keuangan', 'hrd'];
@@ -94,6 +111,8 @@ const READ_ACCESS = {
   budgets: ['finance'],
   employees: ['hr'],
   attendance: ['hr'],
+  leaveRequests: ['hr'],
+  attendanceCorrections: ['hr'],
   payrolls: ['hr', 'finance'],
 };
 
@@ -182,6 +201,18 @@ function handle_(action, p, user) {
       return posCheckout_(p, user);
     case 'upsertAttendance':
       return upsertAttendance_(p.record, user);
+    case 'createLeaveRequest':
+      return createLeaveRequest_(p.record, user);
+    case 'reviewLeaveRequest':
+      return reviewLeaveRequest_(p, user);
+    case 'deleteLeaveRequest':
+      return deleteLeaveRequest_(p.id, user);
+    case 'createAttendanceCorrection':
+      return createAttendanceCorrection_(p.record, user);
+    case 'reviewAttendanceCorrection':
+      return reviewAttendanceCorrection_(p, user);
+    case 'deleteAttendanceCorrection':
+      return deleteAttendanceCorrection_(p.id, user);
     case 'generatePayroll':
       return generatePayroll_(p.period, user);
     case 'updatePayroll':
