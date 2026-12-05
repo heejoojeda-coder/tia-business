@@ -43,6 +43,9 @@ interface AppContextValue {
   activeModule: ModuleKey
   setActiveModule: (mod: ModuleKey) => void
   canAccess: (mod: ModuleKey) => boolean
+  myEmployee: Employee | null
+  myTodayAttendance: AttendanceRecord | null
+  needsClockInForPos: boolean
 
   // Auth
   loginDemo: (role: UserRole) => void
@@ -369,6 +372,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveModuleState(mod)
     }
   }
+
+  // Cocokkan user yang login dengan data pegawai miliknya
+  const myEmployee = useMemo<Employee | null>(() => {
+    if (!session) return null
+    const email = (session.user.email || '').trim().toLowerCase()
+    const username = (session.user.username || '').trim().toLowerCase()
+    const exact = db.employees.find((e) => {
+      const linked = (e.linkedUserId || '').trim().toLowerCase()
+      const empEmail = (e.email || '').trim().toLowerCase()
+      return (
+        (email && (linked === email || empEmail === email)) ||
+        (username && (linked === username || empEmail === username))
+      )
+    })
+    if (exact) return exact
+    // Di Mode Demo, fallback ke pegawai aktif pertama agar alur Clock In/Out bisa langsung diuji
+    if (session.mode === 'demo' && session.user.role !== 'owner') {
+      return db.employees.find((e) => e.status !== 'Nonaktif') || null
+    }
+    return null
+  }, [session, db.employees])
+
+  const myTodayAttendance = useMemo<AttendanceRecord | null>(() => {
+    if (!myEmployee) return null
+    const today = getTodayISO()
+    return db.attendance.find((a) => a.employeeId === myEmployee.id && a.date === today) || null
+  }, [myEmployee, db.attendance])
+
+  // Wajib Clock In sebelum membuka Kasir bagi role non-Owner
+  const needsClockInForPos = Boolean(
+    session && session.user.role !== 'owner' && !myTodayAttendance?.checkIn
+  )
 
   // ===== AUTH =====
   const loginDemo = (role: UserRole) => {
@@ -1153,6 +1188,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeModule,
       setActiveModule,
       canAccess,
+      myEmployee,
+      myTodayAttendance,
+      needsClockInForPos,
       loginDemo,
       loginGoogle,
       loginPassword,
@@ -1193,7 +1231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateUser,
       deleteUser,
     }),
-    [db, session, activeModule, syncStatus, lastSyncedAt, syncError]
+    [db, session, activeModule, syncStatus, lastSyncedAt, syncError, myEmployee, myTodayAttendance, needsClockInForPos]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

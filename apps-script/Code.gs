@@ -373,6 +373,31 @@ function requirePerm_(user, mod) {
   if (!perms_(user)[mod]) throw new Error('Anda tidak memiliki hak akses untuk modul ini.');
 }
 
+function findEmployeeForUser_(user) {
+  if (!user) return null;
+  const email = String(user.email || '').trim().toLowerCase();
+  const username = String(user.username || '').trim().toLowerCase();
+  if (!email && !username) return null;
+  const all = readAll_('employees');
+  return (
+    all.find(function (e) {
+      const linked = String(e.linkedUserId || '').trim().toLowerCase();
+      const empEmail = String(e.email || '').trim().toLowerCase();
+      return (
+        (email && (linked === email || empEmail === email)) ||
+        (username && (linked === username || empEmail === username))
+      );
+    }) || null
+  );
+}
+
+function requireHrOrSelf_(user, employeeId) {
+  if (perms_(user).hr) return;
+  const myEmp = findEmployeeForUser_(user);
+  if (myEmp && String(myEmp.id) === String(employeeId)) return;
+  throw new Error('Anda hanya dapat mengelola data absensi/pengajuan milik Anda sendiri.');
+}
+
 function snapshot_(user) {
   const p = perms_(user);
   const out = {};
@@ -381,6 +406,25 @@ function snapshot_(user) {
     const rows = allowed ? readAll_(coll) : [];
     out[coll] = coll === 'users' ? rows.map(sanitizeUser_) : rows;
   });
+
+  // Self-service: pengguna non-HRD tetap menerima data pegawai & absensi/izin miliknya sendiri (tanpa data gaji/pegawai lain)
+  if (!p.hr) {
+    const myEmp = findEmployeeForUser_(user);
+    if (myEmp) {
+      const safeEmp = Object.assign({}, myEmp, { baseSalary: 0, allowance: 0 });
+      out.employees = [safeEmp];
+      out.attendance = readAll_('attendance').filter(function (a) {
+        return String(a.employeeId) === String(myEmp.id);
+      });
+      out.leaveRequests = readAll_('leaveRequests').filter(function (r) {
+        return String(r.employeeId) === String(myEmp.id);
+      });
+      out.attendanceCorrections = readAll_('attendanceCorrections').filter(function (c) {
+        return String(c.employeeId) === String(myEmp.id);
+      });
+    }
+  }
+
   out.settings = publicSettings_();
   return out;
 }
@@ -529,8 +573,8 @@ function posCheckout_(p, user) {
 }
 
 function upsertAttendance_(record, user) {
-  requirePerm_(user, 'hr');
   if (!record || !record.employeeId || !record.date) throw new Error('Data absensi tidak lengkap.');
+  requireHrOrSelf_(user, record.employeeId);
   const existing = readAll_('attendance').find(function (a) {
     return a.employeeId === record.employeeId && a.date === record.date;
   });
@@ -556,10 +600,10 @@ function enumerateDates_(startStr, endStr) {
 }
 
 function createLeaveRequest_(record, user) {
-  requirePerm_(user, 'hr');
   if (!record || !record.employeeId || !record.startDate || !record.endDate || !record.type) {
     throw new Error('Data pengajuan izin/cuti tidak lengkap.');
   }
+  requireHrOrSelf_(user, record.employeeId);
   const dates = enumerateDates_(record.startDate, record.endDate);
   if (!dates.length) throw new Error('Rentang tanggal tidak valid.');
   const rec = {
@@ -618,9 +662,9 @@ function reviewLeaveRequest_(p, user) {
 }
 
 function deleteLeaveRequest_(id, user) {
-  requirePerm_(user, 'hr');
   const rec = findById_('leaveRequests', id);
   if (!rec) return null;
+  requireHrOrSelf_(user, rec.employeeId);
   if (rec.status !== 'Menunggu' && user.role !== 'owner') {
     throw new Error('Pengajuan yang sudah diproses hanya dapat dihapus oleh Owner.');
   }
@@ -629,10 +673,10 @@ function deleteLeaveRequest_(id, user) {
 }
 
 function createAttendanceCorrection_(record, user) {
-  requirePerm_(user, 'hr');
   if (!record || !record.employeeId || !record.date || !record.requestedStatus) {
     throw new Error('Data pengajuan koreksi absen tidak lengkap.');
   }
+  requireHrOrSelf_(user, record.employeeId);
   const existing = readAll_('attendance').find(function (a) {
     return a.employeeId === record.employeeId && a.date === record.date;
   });
@@ -692,9 +736,9 @@ function reviewAttendanceCorrection_(p, user) {
 }
 
 function deleteAttendanceCorrection_(id, user) {
-  requirePerm_(user, 'hr');
   const rec = findById_('attendanceCorrections', id);
   if (!rec) return null;
+  requireHrOrSelf_(user, rec.employeeId);
   if (rec.status !== 'Menunggu' && user.role !== 'owner') {
     throw new Error('Koreksi yang sudah diproses hanya dapat dihapus oleh Owner.');
   }
