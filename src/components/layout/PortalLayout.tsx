@@ -119,14 +119,18 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <div className="min-h-screen flex bg-slate-50">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-slate-900 text-slate-200 shrink-0 no-print">
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-800">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
-            <LayoutGrid className="w-5 h-5" />
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#071f1a] text-slate-200 shrink-0 no-print">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-emerald-900/50">
+          <div className="w-9 h-9 rounded-xl bg-white overflow-hidden flex items-center justify-center shadow-sm shrink-0">
+            <img
+              src="/icon-heejoo-jeda.jpg"
+              alt="Logo Heejoo Jeda"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="min-w-0">
             <div className="font-bold text-sm text-white truncate">{db.settings.businessName}</div>
-            <div className="text-[11px] text-slate-400 truncate">Portal Hub • Google Sheets DB</div>
+            <div className="text-[11px] text-emerald-300/75 truncate">HEEJOO JEDA • Portal Hub</div>
           </div>
         </div>
 
@@ -139,8 +143,8 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
                 onClick={() => setActiveModule(item.key)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
                   active
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
                 }`}
               >
                 {item.icon}
@@ -207,11 +211,15 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] bg-slate-900 text-slate-200 flex flex-col h-full shadow-2xl">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800">
+          <div className="relative w-72 max-w-[85vw] bg-[#071f1a] text-slate-200 flex flex-col h-full shadow-2xl">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-emerald-900/50">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
-                  <LayoutGrid className="w-4 h-4" />
+                <div className="w-8 h-8 rounded-lg bg-white overflow-hidden flex items-center justify-center">
+                  <img
+                    src="/icon-heejoo-jeda.jpg"
+                    alt="Logo Heejoo Jeda"
+                    className="w-full h-full object-cover"
+                  />
                 </div>
                 <span className="font-bold text-sm text-white">{db.settings.businessName}</span>
               </div>
@@ -233,7 +241,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
                       setMobileMenuOpen(false)
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium ${
-                      active ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'
+                      active ? 'bg-emerald-600 text-white' : 'text-emerald-100/80 hover:bg-emerald-900/50'
                     }`}
                   >
                     {item.icon}
@@ -278,7 +286,7 @@ export const PortalLayout: React.FC<{ children: React.ReactNode }> = ({ children
 
           <div className="flex items-center gap-2.5">
             {renderSyncBadge()}
-            <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
               {ROLE_LABELS[session.user.role]}
             </span>
           </div>
