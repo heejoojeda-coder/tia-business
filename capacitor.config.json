@@ -3,8 +3,12 @@
   "appName": "TIA Business Hub",
   "webDir": "dist",
   "server": {
+    "url": "https://tiabusiness-hub.vercel.app",
+    "cleartext": false,
     "androidScheme": "https",
     "allowNavigation": [
+      "tiabusiness-hub.vercel.app",
+      "*.vercel.app",
       "accounts.google.com",
       "*.googleusercontent.com",
       "script.google.com",
