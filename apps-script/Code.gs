@@ -24,7 +24,7 @@ const SCHEMA = {
   users: ['id', 'name', 'email', 'username', 'passwordHash', 'role', 'active', 'lastLogin'],
   products: [
     'id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'unit', 'active',
-    'brand', 'description', 'recipeIngredients', 'overheadCost', 'targetMargin',
+    'brand', 'description', 'recipeIngredients', 'overheadCost', 'targetMargin', 'imageUrl',
   ],
   posTransactions: [
     'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
@@ -210,6 +210,8 @@ function handle_(action, p, user) {
       return deleteGeneric_(p.collection, p.id, user);
     case 'posCheckout':
       return posCheckout_(p, user);
+    case 'uploadProductImage':
+      return uploadProductImage_(p, user);
     case 'upsertAttendance':
       return upsertAttendance_(p.record, user);
     case 'createLeaveRequest':
@@ -575,6 +577,36 @@ function posCheckout_(p, user) {
     createdBy: user.name,
   });
   return tx;
+}
+
+function getOrCreateProductPhotoFolder_() {
+  const folderName = 'TIA Business Hub - Foto Produk';
+  const folders = DriveApp.getFoldersByName(folderName);
+  if (folders.hasNext()) {
+    return folders.next();
+  }
+  return DriveApp.createFolder(folderName);
+}
+
+function uploadProductImage_(p, user) {
+  requirePerm_(user, 'pos');
+  if (!p || !p.base64) {
+    throw new Error('Data file gambar kosong.');
+  }
+  const mimeType = String(p.mimeType || 'image/jpeg');
+  const rawName = String(p.fileName || ('produk-' + Date.now() + '.jpg'))
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 80);
+  const bytes = Utilities.base64Decode(String(p.base64));
+  const blob = Utilities.newBlob(bytes, mimeType, rawName);
+  const folder = getOrCreateProductPhotoFolder_();
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const fileId = file.getId();
+  return {
+    fileId: fileId,
+    imageUrl: 'https://lh3.googleusercontent.com/d/' + fileId,
+  };
 }
 
 function upsertAttendance_(record, user) {

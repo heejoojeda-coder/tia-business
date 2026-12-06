@@ -66,6 +66,7 @@ export interface Product {
   recipeIngredients?: RecipeIngredientItem[]
   overheadCost?: number
   targetMargin?: number
+  imageUrl?: string
 }
 
 export interface PosCartItem {

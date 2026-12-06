@@ -83,6 +83,7 @@ interface AppContextValue {
   addProduct: (p: Omit<Product, 'id'>) => Promise<void>
   updateProduct: (id: string, p: Partial<Product>) => Promise<void>
   deleteProduct: (id: string) => Promise<void>
+  uploadProductImage: (file: File, productName?: string) => Promise<string>
   createPosTransaction: (tx: Omit<PosTransaction, 'id' | 'invoiceNo' | 'date'>) => Promise<PosTransaction>
 
   // Finance actions
@@ -688,6 +689,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       products: prev.products.filter((item) => item.id !== id),
     }))
+  }
+
+  const uploadProductImage = async (file: File, productName?: string): Promise<string> => {
+    if (!file.type.startsWith('image/')) {
+      throw new Error('File harus berupa gambar (JPG, PNG, WEBP, dll.).')
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error('Ukuran file foto melebihi 15 MB. Pilih foto dengan ukuran maksimal 15 MB.')
+    }
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onerror = () => reject(new Error('Gagal membaca file foto.'))
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.readAsDataURL(file)
+    })
+
+    if (!isCloud) {
+      return dataUrl
+    }
+
+    const commaIdx = dataUrl.indexOf(',')
+    const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl
+    const ext = (file.name.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '') || 'jpg'
+    const cleanBase = (productName || file.name.replace(/\.[^.]+$/, '') || 'produk')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 40)
+    const fileName = `${cleanBase}_${Date.now()}.${ext}`
+
+    const res = await runCloudAction<{ fileId: string; imageUrl: string }>('uploadProductImage', {
+      fileName,
+      mimeType: file.type || 'image/jpeg',
+      base64,
+    })
+    if (!res?.imageUrl) {
+      throw new Error(
+        'Gagal mendapatkan URL foto dari Google Drive. Pastikan Apps Script sudah diperbarui & izin Google Drive sudah disetujui Owner.'
+      )
+    }
+    return res.imageUrl
   }
 
   const createPosTransaction = async (
@@ -1342,6 +1384,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addProduct,
       updateProduct,
       deleteProduct,
+      uploadProductImage,
       createPosTransaction,
       addFinanceTransaction,
       deleteFinanceTransaction,
