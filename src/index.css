@@ -172,6 +172,33 @@
   background: #94a3b8;
 }
 
+/* Mobile Banking App UI Utilities */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mbank-header-gradient {
+  background: linear-gradient(145deg, #042819 0%, #065f46 54%, #007d85 100%);
+}
+
+.mbank-balance-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow:
+    0 12px 32px -12px rgba(4, 40, 25, 0.18),
+    0 2px 8px -2px rgba(15, 23, 42, 0.06);
+}
+
+.mbank-fab-gradient {
+  background: linear-gradient(135deg, #059669 0%, #007d85 100%);
+  box-shadow:
+    0 10px 24px -6px rgba(0, 125, 133, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 @media print {
   .no-print {
     display: none !important;
