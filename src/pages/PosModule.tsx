@@ -15,7 +15,7 @@ import {
   Plus,
   Printer,
   Receipt,
-  Salad,
+  Sandwich,
   Search,
   Share2,
   ShoppingBag,
@@ -1015,7 +1015,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               tone="text-[#0F172A]"
               accent="emerald"
               badge={`Share ${heejooShareToday}%`}
-              icon={<Salad className="w-4 h-4" />}
+              icon={<Sandwich className="w-4 h-4" />}
               sparkline={sparkHeejoo}
             />
 
