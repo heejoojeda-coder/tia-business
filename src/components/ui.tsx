@@ -11,7 +11,7 @@ export const Modal: React.FC<{
 }> = ({ open, title, subtitle, onClose, children, wide }) => {
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-4 no-print">
       <div
         className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm transition-opacity"
         onClick={onClose}
@@ -19,9 +19,9 @@ export const Modal: React.FC<{
       <div
         className={`relative bg-white/98 backdrop-blur-xl rounded-3xl border border-slate-200/80 shadow-[0_28px_60px_-16px_rgba(15,23,42,0.32)] w-full ${
           wide ? 'max-w-2xl' : 'max-w-lg'
-        } max-h-[90vh] overflow-y-auto`}
+        } max-h-[90dvh] flex flex-col overflow-hidden`}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 sticky top-0 z-10 bg-white/90 backdrop-blur-md">
+        <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0 bg-white/95 backdrop-blur-md">
           <div className="min-w-0">
             <h3 className="font-extrabold text-slate-900 tracking-tight truncate">{title}</h3>
             {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
@@ -29,12 +29,15 @@ export const Modal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
+            aria-label="Tutup"
+            className="p-2.5 -mr-1 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6">
+          {children}
+        </div>
       </div>
     </div>
   )
@@ -51,7 +54,7 @@ export const Field: React.FC<{ label: string; children: React.ReactNode }> = ({
 )
 
 export const inputCls =
-  'w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-[#007D85] transition'
+  'w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(15,23,42,0.03)] focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-[#007D85] transition'
 
 export const btnPrimary =
   'inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#047857] via-[#059669] to-[#007D85] hover:brightness-105 active:scale-[0.99] text-white text-xs font-bold shadow-[0_8px_20px_-8px_rgba(4,120,87,0.55)] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
@@ -68,7 +71,7 @@ export const TabBar = <T extends string>({
   active: T
   onChange: (k: T) => void
 }) => (
-  <div className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-white/90 border border-slate-200/80 shadow-[0_4px_16px_-10px_rgba(15,23,42,0.1)] no-print">
+  <div className="flex w-full sm:inline-flex sm:w-auto overflow-x-auto no-scrollbar sm:flex-wrap gap-1.5 p-1.5 rounded-2xl bg-white/90 border border-slate-200/80 shadow-[0_4px_16px_-10px_rgba(15,23,42,0.1)] no-print">
     {tabs.map((t) => {
       const isActive = active === t.key
       return (
@@ -76,7 +79,7 @@ export const TabBar = <T extends string>({
           key={t.key}
           type="button"
           onClick={() => onChange(t.key)}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
             isActive
               ? 'bg-gradient-to-r from-[#047857] to-[#007D85] text-white shadow-[0_6px_16px_-6px_rgba(4,120,87,0.5)]'
               : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
@@ -226,7 +229,7 @@ export const StatCard: React.FC<{
 
       <div className="relative mt-2 sm:mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <div className={`text-lg sm:text-2xl font-extrabold tracking-tight mds-numeric truncate ${tone}`}>
+          <div className={`text-base sm:text-2xl font-extrabold tracking-tight mds-numeric truncate ${tone}`}>
             {value}
           </div>
           {hint && <div className="text-[11px] text-slate-500 mt-1 leading-snug">{hint}</div>}
@@ -235,7 +238,7 @@ export const StatCard: React.FC<{
         {spark && (
           <svg
             viewBox="0 0 88 28"
-            className="w-20 h-7 shrink-0 overflow-visible"
+            className="hidden sm:block w-20 h-7 shrink-0 overflow-visible"
             aria-hidden="true"
           >
             <defs>
