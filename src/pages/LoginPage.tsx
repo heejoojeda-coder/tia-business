@@ -200,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
   }
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-between overflow-x-hidden selection:bg-[#059669] selection:text-white font-sans text-[#0F172A]">
+    <div className="relative min-h-dvh w-full flex flex-col justify-between overflow-x-hidden selection:bg-[#059669] selection:text-white font-sans text-[#0F172A]">
       {/* 1. BACKGROUND GAMBAR FULL SCREEN DENGAN PENGATUR KEJERNIHAN */}
       <div
         className="fixed inset-0 z-0 bg-cover bg-center bg-no-repeat transition-all duration-500 scale-100"
@@ -219,7 +219,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
       </div>
 
       {/* 2. TOP NAV / HEADER BRANDING — LIQUID GLASS */}
-      <header className="relative z-10 w-full px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between border-b liquid-glass-bar">
+      <header className="relative z-10 w-full px-4 sm:px-8 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 sm:py-4 flex items-center justify-between border-b liquid-glass-bar">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="w-11 h-11 flex items-center justify-center shrink-0">
             <img
@@ -287,8 +287,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
       {/* 3. MAIN LOGIN CONTAINER */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:py-10">
         <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Sisi Kiri: Branding & Highlight Khusus Modul */}
-          <div className="lg:col-span-6 space-y-5 p-1 sm:p-2 bg-transparent">
+          {/* Sisi Kiri: Branding & Highlight Khusus Modul (di bawah form pada mobile) */}
+          <div className="lg:col-span-6 order-last lg:order-first space-y-5 p-1 sm:p-2 bg-transparent">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full liquid-glass-pill text-[#14532D] text-xs font-bold">
               {activeKey === 'pos' ? (
                 <Receipt className="w-3.5 h-3.5 text-[#059669] shrink-0" />
@@ -335,21 +335,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
             </div>
           </div>
 
-          {/* Sisi Kanan: Kartu Login Liquid Glass Premium */}
-          <div className="lg:col-span-6 w-full max-w-md mx-auto">
-            <div className="liquid-glass-card rounded-[28px] p-6 sm:p-8 relative overflow-hidden">
+          {/* Sisi Kanan: Kartu Login Liquid Glass Premium (tampil pertama di mobile) */}
+          <div className="lg:col-span-6 order-first lg:order-last w-full max-w-md mx-auto">
+            <div className="liquid-glass-card rounded-[28px] p-5 sm:p-8 relative overflow-hidden">
               {/* Top Accent Line + Specular Sheen */}
               <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85]" />
 
               <div className="mb-5">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <img
                       src={theme.iconSrc}
                       alt={theme.cardTitle}
-                      className="w-8 h-8 object-contain"
+                      className="w-8 h-8 object-contain shrink-0"
                     />
-                    <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight">
+                    <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F172A] tracking-tight truncate">
                       {theme.cardTitle}
                     </h2>
                   </div>
@@ -385,7 +385,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="username atau email@gmail.com"
                       disabled={loadingPassword || loading}
-                      className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white/85 border border-slate-200/90 rounded-[12px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 focus:border-[#059669] transition"
+                      className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm bg-white/85 border border-slate-200/90 rounded-[12px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 focus:border-[#059669] transition"
                     />
                   </div>
                 </div>
@@ -404,12 +404,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onBackToHub, targetModule 
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Masukkan password"
                       disabled={loadingPassword || loading}
-                      className="w-full pl-10 pr-10 py-2.5 text-sm bg-white/85 border border-slate-200/90 rounded-[12px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 focus:border-[#059669] transition"
+                      className="w-full pl-10 pr-11 py-2.5 text-base sm:text-sm bg-white/85 border border-slate-200/90 rounded-[12px] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#059669]/40 focus:border-[#059669] transition"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer p-0.5"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] cursor-pointer p-2 rounded-lg"
                       tabIndex={-1}
                       aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                     >

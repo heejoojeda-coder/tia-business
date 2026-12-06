@@ -251,7 +251,7 @@ export const DevicePermissionsPanel: React.FC = () => {
             <p className="mt-0.5 text-rose-800">
               Di perangkat mobile, akses <strong>Kamera</strong> dan <strong>Lokasi GPS</strong>{' '}
               hanya diizinkan browser jika aplikasi dibuka melalui alamat <strong>HTTPS</strong>{' '}
-              (mis. <code>https://tiabusiness-hub.vercel.app</code>).
+              (mis. <code className="break-all">https://tiabusiness-hub.vercel.app</code>).
             </p>
           </div>
         </div>
@@ -456,17 +456,17 @@ export const DevicePermissionsPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowGuide((v) => !v)}
-          className="w-full flex items-center justify-between text-xs font-bold text-slate-800 cursor-pointer"
+          className="w-full flex items-center justify-between gap-2 text-left text-xs font-bold text-slate-800 cursor-pointer"
         >
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-start gap-1.5 min-w-0">
             {hasAnyDenied ? (
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             ) : (
-              <HelpCircle className="w-4 h-4 text-slate-500" />
+              <HelpCircle className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
             )}
             <span>Cara Membuka Blokir Izin Kamera / Lokasi di HP (Android &amp; iPhone)</span>
           </span>
-          <span className="text-[11px] text-[#007D85]">{showGuide || hasAnyDenied ? 'Tutup' : 'Lihat'}</span>
+          <span className="text-[11px] text-[#007D85] shrink-0 ml-2">{showGuide || hasAnyDenied ? 'Tutup' : 'Lihat'}</span>
         </button>
 
         {(showGuide || hasAnyDenied) && (

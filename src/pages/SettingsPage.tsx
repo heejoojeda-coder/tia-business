@@ -616,7 +616,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={openAddUserModal}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer shrink-0 shadow-xs"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer shrink-0 shadow-xs"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Tambah User</span>
@@ -624,8 +624,8 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <div className="sm:col-span-6 relative">
+            <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div className="col-span-2 sm:col-span-6 relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -635,7 +635,7 @@ export const SettingsPage: React.FC = () => {
                   className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="col-span-1 sm:col-span-3">
                 <select
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value as 'all' | UserRole)}
@@ -649,7 +649,7 @@ export const SettingsPage: React.FC = () => {
                   ))}
                 </select>
               </div>
-              <div className="sm:col-span-3">
+              <div className="col-span-1 sm:col-span-3">
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
@@ -662,8 +662,128 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Users Table */}
-            <div className="overflow-x-auto">
+            {/* Mobile Card List — Daftar Pengguna (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {filteredUsers.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  Tidak ada pengguna yang cocok dengan filter pencarian.
+                </div>
+              ) : (
+                filteredUsers.map((u) => {
+                  const isPrimaryOwner = u.email.toLowerCase() === PRIMARY_OWNER_EMAIL
+                  const isSelf = u.email.toLowerCase() === session?.user.email.toLowerCase()
+                  const lockStatus = isPrimaryOwner || isSelf
+
+                  return (
+                    <div
+                      key={u.id}
+                      className={`rounded-2xl border border-slate-200/85 p-3.5 space-y-2.5 ${
+                        u.active ? 'bg-slate-50/50' : 'bg-slate-100/70 opacity-75'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                              u.active
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {u.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                              <span className="truncate">{u.name}</span>
+                              {isPrimaryOwner && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[9.5px] font-bold">
+                                  Owner Utama
+                                </span>
+                              )}
+                              {isSelf && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[9.5px] font-bold">
+                                  Anda
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">{u.email}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={lockStatus}
+                          onClick={() => handleToggleUserActive(u)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${
+                            u.active
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-200 text-slate-600'
+                          } ${lockStatus ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              u.active ? 'bg-emerald-500' : 'bg-slate-400'
+                            }`}
+                          />
+                          {u.active ? 'Aktif' : 'Nonaktif'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                        <select
+                          value={u.role}
+                          disabled={isPrimaryOwner}
+                          onChange={(e) =>
+                            updateUser(u.id, { role: e.target.value as UserRole })
+                              .then(() =>
+                                flashNotice(
+                                  `Role "${u.name}" diubah menjadi ${
+                                    ROLE_LABELS[e.target.value as UserRole]
+                                  }.`
+                                )
+                              )
+                              .catch((err) =>
+                                flashNotice(
+                                  err instanceof Error ? err.message : 'Gagal update role.',
+                                  'error'
+                                )
+                              )
+                          }
+                          className="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold disabled:opacity-60"
+                        >
+                          {ALL_ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_LABELS[r]}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditUserModal(u)}
+                            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 cursor-pointer"
+                            title="Edit pengguna"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u)}
+                            disabled={lockStatus}
+                            className="p-2 rounded-xl bg-rose-50 text-rose-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                            title="Hapus pengguna"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Desktop Users Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -810,13 +930,61 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Matriks Hak Akses per Role */}
-          <div className="premium-card rounded-3xl p-5">
+          <div className="premium-card rounded-3xl p-4 sm:p-5">
             <h3 className="font-bold text-slate-900 mb-1">Matriks Hak Akses per Role</h3>
             <p className="text-xs text-slate-500 mb-4">
               Atur modul mana saja yang dapat dibuka oleh masing-masing role. Perubahan berlaku
               langsung di aplikasi dan diverifikasi di server Google Apps Script.
             </p>
-            <div className="overflow-x-auto">
+
+            {/* Mobile Card List — RBAC (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {ALL_ROLES.map((role) => {
+                const p = db.settings.rolePermissions[role]
+                return (
+                  <div
+                    key={role}
+                    className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-slate-900 text-xs">
+                        {ROLE_LABELS[role]}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-bold">
+                        {userStats.byRole[role]} user
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {MODULE_LABELS.map((mod) => {
+                        const checked = role === 'owner' ? true : p[mod.key]
+                        return (
+                          <label
+                            key={mod.key}
+                            className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold transition ${
+                              checked
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                : 'bg-white border-slate-200 text-slate-600'
+                            } ${role === 'owner' ? 'opacity-70' : 'cursor-pointer'}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={role === 'owner'}
+                              onChange={() => handleTogglePermission(role, mod.key)}
+                              className="w-4 h-4 rounded accent-emerald-600 shrink-0"
+                            />
+                            <span className="truncate">{mod.label}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
