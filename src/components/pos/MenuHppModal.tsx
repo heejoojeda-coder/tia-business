@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react'
-import { Calculator, Layers, Plus, Trash2, X } from 'lucide-react'
+import React, { useMemo, useRef, useState } from 'react'
+import { Calculator, Image as ImageIcon, Layers, Loader2, Plus, Trash2, Upload, X } from 'lucide-react'
+import { useApp } from '../../context/AppContext'
 import { MasterIngredient, Product, ProductBrand, RecipeIngredientItem } from '../../types'
 import {
   hitungBiayaBahan,
@@ -25,6 +26,7 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const { uploadProductImage } = useApp()
   const [name, setName] = useState(editingProduct?.name || '')
   const [brand, setBrand] = useState<ProductBrand>(
     editingProduct ? inferProductBrand(editingProduct) : 'HEEJOO'
@@ -32,6 +34,10 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
   const [sku, setSku] = useState(editingProduct?.sku || '')
   const [category, setCategory] = useState(editingProduct?.category || 'Minuman Dingin')
   const [description, setDescription] = useState(editingProduct?.description || '')
+  const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl || '')
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const photoInputRef = useRef<HTMLInputElement | null>(null)
   const [unit, setUnit] = useState(editingProduct?.unit || 'Cup')
   const [stock, setStock] = useState(editingProduct?.stock ?? 20)
   const [minStock, setMinStock] = useState(editingProduct?.minStock ?? 5)
@@ -103,9 +109,25 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
     setSelectedMasterId('')
   }
 
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingPhoto(true)
+    setPhotoError(null)
+    try {
+      const url = await uploadProductImage(file, name || editingProduct?.name)
+      setImageUrl(url)
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Gagal mengunggah foto produk.')
+    } finally {
+      setUploadingPhoto(false)
+      e.target.value = ''
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || saving) return
+    if (!name.trim() || saving || uploadingPhoto) return
     setSaving(true)
     try {
       const prefix = brand === 'HEEJOO' ? 'HJO' : 'JDA'
@@ -115,6 +137,7 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
         brand,
         category,
         description: description.trim(),
+        imageUrl: imageUrl.trim() || undefined,
         buyPrice: finalHpp,
         sellPrice: Number(sellPrice || recommendedPrice || 0),
         stock: Number(stock || 0),
@@ -160,6 +183,82 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+          {/* Foto Produk (Kualitas Asli tanpa kompresi) */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div className="w-24 h-24 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+              {imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt={name || 'Foto Produk'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="text-center text-slate-400 p-2">
+                  <ImageIcon className="w-6 h-6 mx-auto opacity-60" />
+                  <span className="text-[10px] block mt-1">Belum ada foto</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 min-w-0 space-y-2 w-full">
+              <div>
+                <div className="font-bold text-[#0F172A]">Foto Produk (Kualitas Asli)</div>
+                <p className="text-[11px] text-slate-500">
+                  Foto diunggah tanpa kompresi ke Google Drive Owner agar tetap tajam di layar Kasir.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => photoInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs cursor-pointer disabled:opacity-60"
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {uploadingPhoto
+                      ? 'Mengunggah foto asli...'
+                      : imageUrl
+                      ? 'Ganti Foto'
+                      : 'Unggah Foto / Kamera'}
+                  </span>
+                </button>
+                {imageUrl && (
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => setImageUrl('')}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Hapus Foto</span>
+                  </button>
+                )}
+              </div>
+              <input
+                type="url"
+                value={imageUrl.startsWith('data:') ? '' : imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="Atau tempel URL foto produk (opsional)..."
+                className="w-full px-3 py-1.5 border border-slate-200 bg-white rounded-xl text-[11px] focus:outline-none focus:border-[#00A3AD]"
+              />
+              {photoError && (
+                <div className="text-[11px] text-rose-600 font-semibold">{photoError}</div>
+              )}
+            </div>
+          </div>
+
           {/* Brand & Basic Info */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div className="sm:col-span-2 lg:col-span-1">
