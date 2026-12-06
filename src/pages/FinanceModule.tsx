@@ -962,15 +962,22 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                 .reduce((s, t) => s + t.amount, 0)
               const pct = b.monthlyLimit > 0 ? Math.round((used / b.monthlyLimit) * 100) : 0
               return (
-                <div key={b.id}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="font-semibold text-slate-800">{b.category}</span>
-                    <span className="text-slate-500">
-                      {formatRupiah(used)} / {formatRupiah(b.monthlyLimit)} ({pct}%)
-                      <button onClick={() => deleteBudget(b.id)} className="ml-2 text-rose-500 cursor-pointer">
-                        <Trash2 className="w-3.5 h-3.5 inline" />
-                      </button>
-                    </span>
+                <div key={b.id} className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-800 block truncate">{b.category}</span>
+                      <span className="mds-numeric text-[11px] text-slate-500">
+                        {formatRupiah(used)} / {formatRupiah(b.monthlyLimit)} ({pct}%)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteBudget(b.id)}
+                      className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
+                      aria-label={`Hapus anggaran ${b.category}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                   <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
                     <div
@@ -1000,44 +1007,48 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
 
       {/* ===== REPORT ===== */}
       {tab === 'report' && (
-        <div className="premium-card rounded-3xl p-6 sm:p-8 max-w-3xl">
-          <div className="text-center mb-6">
-            <div className="font-extrabold text-lg">{db.settings.businessName}</div>
+        <div className="premium-card rounded-3xl p-4 sm:p-8 max-w-3xl">
+          <div className="text-center mb-5 sm:mb-6">
+            <div className="font-extrabold text-base sm:text-lg">{db.settings.businessName}</div>
             <div className="text-sm font-semibold text-slate-700">Laporan Laba Rugi</div>
             <div className="text-xs text-slate-500">
               Periode {new Date(`${month}-01`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
             </div>
           </div>
-          <div className="space-y-5 text-sm">
+          <div className="space-y-5 text-xs sm:text-sm">
             <div>
               <div className="font-bold text-emerald-700 mb-2">PENDAPATAN</div>
               {groupByCategory('income').map(([cat, amt]) => (
-                <div key={cat} className="flex justify-between py-1 pl-4 text-slate-700">
-                  <span>{cat}</span><span>{formatRupiah(amt)}</span>
+                <div key={cat} className="flex justify-between gap-2 py-1 pl-3 sm:pl-4 text-slate-700">
+                  <span className="min-w-0 truncate">{cat}</span>
+                  <span className="mds-numeric whitespace-nowrap shrink-0">{formatRupiah(amt)}</span>
                 </div>
               ))}
-              <div className="flex justify-between py-2 border-t border-slate-200 font-bold">
-                <span>Total Pendapatan</span><span>{formatRupiah(monthIncome)}</span>
+              <div className="flex justify-between gap-2 py-2 border-t border-slate-200 font-bold">
+                <span>Total Pendapatan</span>
+                <span className="mds-numeric whitespace-nowrap">{formatRupiah(monthIncome)}</span>
               </div>
             </div>
             <div>
               <div className="font-bold text-rose-700 mb-2">BEBAN / PENGELUARAN</div>
               {groupByCategory('expense').map(([cat, amt]) => (
-                <div key={cat} className="flex justify-between py-1 pl-4 text-slate-700">
-                  <span>{cat}</span><span>{formatRupiah(amt)}</span>
+                <div key={cat} className="flex justify-between gap-2 py-1 pl-3 sm:pl-4 text-slate-700">
+                  <span className="min-w-0 truncate">{cat}</span>
+                  <span className="mds-numeric whitespace-nowrap shrink-0">{formatRupiah(amt)}</span>
                 </div>
               ))}
-              <div className="flex justify-between py-2 border-t border-slate-200 font-bold">
-                <span>Total Beban</span><span>{formatRupiah(monthExpense)}</span>
+              <div className="flex justify-between gap-2 py-2 border-t border-slate-200 font-bold">
+                <span>Total Beban</span>
+                <span className="mds-numeric whitespace-nowrap">{formatRupiah(monthExpense)}</span>
               </div>
             </div>
-            <div className={`flex justify-between p-3 rounded-xl font-extrabold text-base ${monthIncome - monthExpense >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>
+            <div className={`flex justify-between gap-2 p-3 rounded-xl font-extrabold text-sm sm:text-base ${monthIncome - monthExpense >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>
               <span>{monthIncome - monthExpense >= 0 ? 'LABA BERSIH' : 'RUGI BERSIH'}</span>
-              <span>{formatRupiah(monthIncome - monthExpense)}</span>
+              <span className="mds-numeric whitespace-nowrap">{formatRupiah(monthIncome - monthExpense)}</span>
             </div>
           </div>
-          <div className="mt-6 flex justify-end no-print">
-            <button onClick={() => window.print()} className={btnSecondary}>Cetak Laporan</button>
+          <div className="mt-5 sm:mt-6 flex justify-end no-print">
+            <button onClick={() => window.print()} className={`${btnSecondary} w-full sm:w-auto`}>Cetak Laporan</button>
           </div>
         </div>
       )}
@@ -1063,7 +1074,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Tanggal">
               <input type="date" required value={txForm.date} onChange={(e) => setTxForm({ ...txForm, date: e.target.value })} className={inputCls} />
             </Field>
@@ -1097,7 +1108,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
           <Field label="Nama Akun">
             <input required value={accForm.name} onChange={(e) => setAccForm({ ...accForm, name: e.target.value })} className={inputCls} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Jenis">
               <select value={accForm.type} onChange={(e) => setAccForm({ ...accForm, type: e.target.value as FinanceAccount['type'] })} className={inputCls}>
                 <option value="cash">Kas Tunai</option>

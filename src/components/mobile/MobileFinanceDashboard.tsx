@@ -139,18 +139,18 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
       {/* Hero Card Total Saldo (Gaya M-Banking) */}
       <section className="mbank-balance-card rounded-3xl p-4 border border-white/90 space-y-3.5">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="text-[11px] font-semibold text-slate-500">
               Total Saldo Kas &amp; Rekening
             </div>
-            <div className="mds-numeric text-2xl font-extrabold text-[#0F172A] tracking-tight mt-0.5">
+            <div className="mds-numeric text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight mt-0.5 truncate">
               {masked(summary.totalBalance)}
             </div>
           </div>
           <button
             type="button"
             onClick={() => setHideAmount((v) => !v)}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer shrink-0"
             aria-label="Toggle saldo"
           >
             {hideAmount ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -215,7 +215,7 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
                 key={acc.id}
                 type="button"
                 onClick={() => onNavigateSubPage('accounts')}
-                className="min-w-[175px] rounded-2xl p-3.5 text-left bg-gradient-to-br from-[#064E3B] to-[#007D85] text-white shadow-sm shrink-0 active:scale-[0.98] transition cursor-pointer"
+                className="min-w-[175px] max-w-[205px] rounded-2xl p-3.5 text-left bg-gradient-to-br from-[#064E3B] to-[#007D85] text-white shadow-sm shrink-0 active:scale-[0.98] transition cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
@@ -239,12 +239,12 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
         </section>
       )}
 
-      {/* Grid Menu Ikon 4 Kolom */}
+      {/* Grid Menu Ikon 3 Kolom (6 item simetris 3x2) */}
       <section className="bg-white rounded-3xl p-4 border border-slate-200/75 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]">
         <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">
           Layanan Keuangan
         </h3>
-        <div className="grid grid-cols-4 gap-y-4 gap-x-2">
+        <div className="grid grid-cols-3 gap-y-4 gap-x-2">
           {menuIcons.map((item) => (
             <button
               key={item.label}
