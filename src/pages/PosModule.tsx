@@ -1611,19 +1611,19 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 </div>
 
                 {/* Brand Segmented Filter: Semua | HEEJOO | JEDA */}
-                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+                <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
                   {(
                     [
-                      { key: 'ALL', label: 'Semua Brand' },
-                      { key: 'HEEJOO', label: 'HEEJOO' },
-                      { key: 'JEDA', label: 'JEDA' },
+                      { key: 'ALL', label: 'Semua Brand', shortLabel: 'Semua' },
+                      { key: 'HEEJOO', label: 'HEEJOO', shortLabel: 'HEEJOO' },
+                      { key: 'JEDA', label: 'JEDA', shortLabel: 'JEDA' },
                     ] as const
                   ).map((b) => (
                     <button
                       key={b.key}
                       type="button"
                       onClick={() => setBrandFilter(b.key)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                      className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-extrabold text-center transition cursor-pointer ${
                         brandFilter === b.key
                           ? b.key === 'HEEJOO'
                             ? 'bg-[#059669] text-white shadow-xs'
@@ -1633,7 +1633,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                           : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
-                      {b.label}
+                      <span className="sm:hidden">{b.shortLabel}</span>
+                      <span className="hidden sm:inline">{b.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1863,23 +1864,25 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                             {formatRupiah(item.subtotal)}
                           </div>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => updateCartQty(item.productId, -1)}
-                            className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            aria-label="Kurangi jumlah"
+                            className="w-8 h-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-100 active:scale-95 transition cursor-pointer"
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="mds-numeric text-xs font-extrabold px-1.5">
+                          <span className="mds-numeric text-xs font-extrabold min-w-[20px] text-center">
                             {item.qty}
                           </span>
                           <button
                             type="button"
                             onClick={() => updateCartQty(item.productId, 1)}
-                            className="w-6 h-6 rounded-lg bg-[#059669] text-white flex items-center justify-center hover:bg-[#047857] cursor-pointer"
+                            aria-label="Tambah jumlah"
+                            className="w-8 h-8 rounded-xl bg-[#059669] text-white flex items-center justify-center hover:bg-[#047857] active:scale-95 transition cursor-pointer"
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -2542,32 +2545,32 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
           </div>
 
           {/* Kartu Pelaporan Terpisah HEEJOO vs JEDA */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-5 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#059669] text-white">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+            <div className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-[#059669] text-white">
                   LAPORAN BRAND HEEJOO
                 </span>
                 <span className="mds-numeric text-xs font-extrabold text-[#047857]">
                   Kontribusi {heejooShareReport}%
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="min-w-0">
                   <div className="text-[10px] uppercase font-bold text-[#475569]">Omzet</div>
-                  <div className="mds-numeric text-base font-extrabold text-[#0F172A]">
+                  <div className="mds-numeric text-xs sm:text-base font-extrabold text-[#0F172A] truncate">
                     {formatRupiah(reportHeejoo.omset)}
                   </div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10px] uppercase font-bold text-[#475569]">Total HPP</div>
-                  <div className="mds-numeric text-base font-bold text-[#475569]">
+                  <div className="mds-numeric text-xs sm:text-base font-bold text-[#475569] truncate">
                     {formatRupiah(reportHeejoo.hpp)}
                   </div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10px] uppercase font-bold text-[#047857]">Laba Kotor</div>
-                  <div className="mds-numeric text-base font-extrabold text-[#047857]">
+                  <div className="mds-numeric text-xs sm:text-base font-extrabold text-[#047857] truncate">
                     {formatRupiah(reportHeejoo.laba)}
                   </div>
                 </div>
@@ -2577,31 +2580,31 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               </div>
             </div>
 
-            <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-5 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#D97706] text-white">
+            <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold bg-[#D97706] text-white">
                   LAPORAN BRAND JEDA
                 </span>
                 <span className="mds-numeric text-xs font-extrabold text-[#92400E]">
                   Kontribusi {jedaShareReport}%
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="min-w-0">
                   <div className="text-[10px] uppercase font-bold text-[#475569]">Omzet</div>
-                  <div className="mds-numeric text-base font-extrabold text-[#0F172A]">
+                  <div className="mds-numeric text-xs sm:text-base font-extrabold text-[#0F172A] truncate">
                     {formatRupiah(reportJeda.omset)}
                   </div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10px] uppercase font-bold text-[#475569]">Total HPP</div>
-                  <div className="mds-numeric text-base font-bold text-[#475569]">
+                  <div className="mds-numeric text-xs sm:text-base font-bold text-[#475569] truncate">
                     {formatRupiah(reportJeda.hpp)}
                   </div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10px] uppercase font-bold text-[#92400E]">Laba Kotor</div>
-                  <div className="mds-numeric text-base font-extrabold text-[#92400E]">
+                  <div className="mds-numeric text-xs sm:text-base font-extrabold text-[#92400E] truncate">
                     {formatRupiah(reportJeda.laba)}
                   </div>
                 </div>
@@ -2657,7 +2660,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-extrabold text-[#0F172A]">
                   Riwayat Transaksi ({visibleReportTransactions.length})
                 </h4>
@@ -2665,7 +2668,67 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   Total: {formatRupiah(activeReportSummary.omset)}
                 </span>
               </div>
-              <div className="overflow-x-auto">
+
+              {/* Mobile Card List — Riwayat Transaksi (< md) */}
+              <div className="md:hidden divide-y divide-slate-100 px-3.5">
+                {visibleReportTransactions.length === 0 ? (
+                  <div className="text-center py-8 text-xs text-slate-400">
+                    Belum ada transaksi pada periode &amp; brand ini.
+                  </div>
+                ) : (
+                  visibleReportTransactions.map((tx) => {
+                    const brandsInTx = Array.from(
+                      new Set(tx.items.map((it) => inferProductBrand(it)))
+                    )
+                    const itemCount = tx.items.reduce((s, it) => s + it.qty, 0)
+                    return (
+                      <div key={tx.id} className="py-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="mds-numeric text-xs font-extrabold text-[#0F172A]">
+                                {tx.invoiceNo}
+                              </span>
+                              {brandsInTx.map((b) => (
+                                <span
+                                  key={b}
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${getBrandBadgeStyle(
+                                    b
+                                  )}`}
+                                >
+                                  {b}
+                                </span>
+                              ))}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                              {tx.customerName || 'Pelanggan Umum'} • {itemCount} item
+                            </div>
+                            <div className="text-[10.5px] text-slate-400">
+                              {formatDateTime(tx.date)} • {tx.paymentMethod}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <span className="mds-numeric text-xs font-extrabold text-[#047857]">
+                              {formatRupiah(tx.total)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setReceipt(tx)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold text-[11px] cursor-pointer"
+                            >
+                              <Receipt className="w-3 h-3" />
+                              <span>Struk</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-[#475569] uppercase text-[10px] border-b border-slate-200">
                     <tr>
