@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Award,
   Banknote,
   BarChart3,
@@ -20,8 +21,12 @@ import {
   List,
   Loader2,
   LogOut,
+  MoreHorizontal,
   Package,
   PiggyBank,
+  Plus,
+  Printer,
+  Repeat,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -33,14 +38,16 @@ import {
 import { useApp } from '../../context/AppContext'
 import { ROLE_LABELS } from '../../data/seedData'
 import { ModuleKey, UserRole } from '../../types'
+import { requestFinanceAddTx } from '../../utils/mobileActions'
 import {
   ClockOutBeforeLogoutModal,
   EmployeeSelfServiceModal,
+  SelfServiceTab,
 } from '../hr/EmployeeSelfServiceModal'
 import { ShiftSalesReportModal } from '../hr/ShiftSalesReportModal'
 import { DevicePermissionsModal } from '../DevicePermissionsPanel'
 import { NotificationBell } from '../NotificationBell'
-import { MobileBottomNav, MobileNavTabKey } from './MobileBottomNav'
+import { MobileBottomNav, MobileNavItem } from './MobileBottomNav'
 
 interface FlatSubMenuItem {
   key: string
@@ -121,6 +128,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
   children,
 }) => {
   const {
+    db,
     session,
     activeModule,
     canAccess,
@@ -133,8 +141,9 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
     needsClockInForPos,
   } = useApp()
 
-  const [menuSheetOpen, setMenuSheetOpen] = useState(false)
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false)
   const [selfServiceOpen, setSelfServiceOpen] = useState(false)
+  const [selfServiceTab, setSelfServiceTab] = useState<SelfServiceTab>('clock')
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
   const [shiftReportOpen, setShiftReportOpen] = useState(false)
@@ -155,6 +164,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
   const config = MOBILE_MODULE_CONFIG[activeModule]
   const activeItem = config.items.find((i) => i.key === activeSubPage) || config.items[0]
   const isModuleDashboard = activeSubPage === 'dashboard' && activeModule !== 'settings'
+  const showBottomNav = activeModule !== 'settings'
 
   const handleRequestLogout = () => {
     if (
@@ -170,14 +180,95 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
     logout()
   }
 
-  const bottomActiveTab: MobileNavTabKey =
-    activeModule === 'pos'
-      ? 'pos'
-      : activeModule === 'finance'
-      ? 'finance'
-      : activeModule === 'hr'
-      ? 'hr'
-      : 'menu'
+  const openSelfService = (tab: SelfServiceTab) => {
+    setSelfServiceTab(tab)
+    setSelfServiceOpen(true)
+  }
+
+  const pendingLeaves = canAccess('hr')
+    ? db.leaveRequests.filter((l) => l.status === 'Menunggu').length
+    : 0
+
+  // ===== Bottom bar kontekstual per modul (item ke-3 = tombol tengah) =====
+  const moreLabel = activeModule === 'pos' ? 'Pengaturan' : 'Lainnya'
+  const moreItem: MobileNavItem = {
+    key: 'more',
+    label: moreLabel,
+    icon: activeModule === 'pos' ? Settings : MoreHorizontal,
+    active: moreSheetOpen,
+    onClick: () => setMoreSheetOpen(true),
+  }
+
+  let navItems: MobileNavItem[] = []
+  if (activeModule === 'pos') {
+    navItems = [
+      { key: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard, active: activeSubPage === 'dashboard', onClick: () => onSelectSubPage('dashboard') },
+      { key: 'menu', label: 'Menu', icon: UtensilsCrossed, active: activeSubPage.startsWith('menu'), onClick: () => onSelectSubPage('menu:daftar') },
+      { key: 'pos', label: 'Kasir', icon: ShoppingCart, active: activeSubPage === 'pos', badge: Boolean(needsClockInForPos), onClick: () => onSelectSubPage('pos') },
+      { key: 'reports', label: 'Laporan', icon: TrendingUp, active: activeSubPage === 'reports', onClick: () => onSelectSubPage('reports') },
+      moreItem,
+    ]
+  } else if (activeModule === 'finance') {
+    navItems = [
+      { key: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard, active: activeSubPage === 'dashboard', onClick: () => onSelectSubPage('dashboard') },
+      { key: 'transactions', label: 'Mutasi', icon: ArrowLeftRight, active: activeSubPage === 'transactions', onClick: () => onSelectSubPage('transactions') },
+      {
+        key: 'add',
+        label: 'Catat',
+        icon: Plus,
+        onClick: () => {
+          requestFinanceAddTx('expense')
+          if (activeSubPage === 'dashboard') onSelectSubPage('transactions')
+        },
+      },
+      { key: 'accounts', label: 'Rekening', icon: Landmark, active: activeSubPage === 'accounts', onClick: () => onSelectSubPage('accounts') },
+      { key: 'report', label: 'Laporan', icon: BarChart3, active: activeSubPage === 'report', onClick: () => onSelectSubPage('report') },
+    ]
+  } else if (activeModule === 'hr') {
+    navItems = [
+      { key: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard, active: activeSubPage === 'dashboard', onClick: () => onSelectSubPage('dashboard') },
+      { key: 'attendance', label: 'Absensi', icon: CalendarCheck, active: activeSubPage === 'attendance', onClick: () => onSelectSubPage('attendance') },
+      { key: 'performance', label: 'Performa', icon: Award, active: activeSubPage === 'performance', onClick: () => onSelectSubPage('performance') },
+      { key: 'leaves', label: 'Izin', icon: CalendarOff, active: activeSubPage === 'leaves', badge: pendingLeaves, onClick: () => onSelectSubPage('leaves') },
+      moreItem,
+    ]
+  }
+
+  const sheetTitle =
+    activeModule === 'pos' ? 'Pengaturan Kasir' : activeModule === 'hr' ? 'Menu Lainnya' : config.title
+
+  const clockStatusText = myTodayAttendance?.checkOut
+    ? `Selesai • ${myTodayAttendance.checkIn} - ${myTodayAttendance.checkOut}`
+    : myTodayAttendance?.checkIn
+    ? `Clock In ${myTodayAttendance.checkIn} • Ketuk untuk Clock Out`
+    : 'Belum Clock In • Ketuk untuk absen'
+
+  const SheetRow: React.FC<{
+    icon: React.ReactNode
+    label: string
+    hint?: string
+    onClick: () => void
+  }> = ({ icon, label, hint, onClick }) => (
+    <button
+      type="button"
+      onClick={() => {
+        setMoreSheetOpen(false)
+        onClick()
+      }}
+      className="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl bg-slate-50 hover:bg-slate-100 active:scale-[0.99] transition text-left cursor-pointer"
+    >
+      <span className="flex items-center gap-3 min-w-0">
+        <span className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center shrink-0">
+          {icon}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-xs font-bold text-slate-800 truncate">{label}</span>
+          {hint && <span className="block text-[11px] text-slate-500 truncate">{hint}</span>}
+        </span>
+      </span>
+      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+    </button>
+  )
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F7F9] text-[#0F172A]">
@@ -200,7 +291,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                 type="button"
                 onClick={isModuleDashboard ? onBackToHub : onBack}
                 className="w-9 h-9 rounded-full bg-white/12 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white shrink-0 active:scale-95 transition cursor-pointer"
-                aria-label="Kembali"
+                aria-label={isModuleDashboard ? 'Kembali ke Portal Hub' : 'Kembali'}
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -238,14 +329,16 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                 <NotificationBell variant="topbar" />
               </div>
 
-              <button
-                type="button"
-                onClick={() => setMenuSheetOpen(true)}
-                className="w-8 h-8 rounded-full bg-white/12 border border-white/15 flex items-center justify-center text-white cursor-pointer"
-                aria-label="Menu Modul"
-              >
-                <LayoutGrid className="w-4 h-4" />
-              </button>
+              {showBottomNav && (
+                <button
+                  type="button"
+                  onClick={() => setMoreSheetOpen(true)}
+                  className="w-8 h-8 rounded-full bg-white/12 border border-white/15 flex items-center justify-center text-white cursor-pointer"
+                  aria-label="Semua menu modul"
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -280,43 +373,35 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
 
       {/* Main Content */}
       <main
-        className={`relative z-30 flex-1 px-3.5 pb-28 w-full max-w-2xl mx-auto ${
-          isModuleDashboard ? '-mt-10' : 'pt-3.5'
-        }`}
+        className={`relative z-30 flex-1 px-3.5 w-full max-w-2xl mx-auto ${
+          showBottomNav ? 'pb-28' : 'pb-8'
+        } ${isModuleDashboard ? '-mt-10' : 'pt-3.5'}`}
       >
         {children}
       </main>
 
-      {/* Bottom Navigation Bar */}
-      <MobileBottomNav
-        activeTab={bottomActiveTab}
-        role={session.user.role}
-        hasClockInBadge={Boolean(canAccess('pos') && needsClockInForPos)}
-        onSelectHub={onBackToHub}
-        onOpenModule={(mod, sub) => onOpenModule(mod, sub)}
-        onQuickClockIn={myEmployee ? () => setSelfServiceOpen(true) : undefined}
-        onOpenAccountOrMenu={() => setMenuSheetOpen(true)}
-        rightTabMode="menu"
-      />
+      {/* Bottom Navigation Bar kontekstual per modul */}
+      {showBottomNav && <MobileBottomNav items={navItems} />}
 
-      {/* Bottom Sheet: Menu Modul & Akun Cepat */}
-      {menuSheetOpen && (
+      {/* Bottom Sheet: Pengaturan / Lainnya */}
+      {moreSheetOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/55 backdrop-blur-xs no-print">
-          <div className="fixed inset-0" onClick={() => setMenuSheetOpen(false)} />
-          <div className="relative z-10 w-full max-w-md bg-white rounded-t-3xl max-h-[84vh] flex flex-col overflow-hidden shadow-2xl">
+          <div className="fixed inset-0" onClick={() => setMoreSheetOpen(false)} />
+          <div className="relative z-10 w-full max-w-md bg-white rounded-t-3xl max-h-[86vh] flex flex-col overflow-hidden shadow-2xl">
             <div className="pt-2.5 pb-2 px-5 border-b border-slate-100 flex flex-col items-center">
               <div className="w-10 h-1 rounded-full bg-slate-300 mb-2.5" />
               <div className="w-full flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-extrabold text-[#0F172A]">{config.title}</h3>
+                  <h3 className="text-sm font-extrabold text-[#0F172A]">{sheetTitle}</h3>
                   <p className="text-[11px] text-slate-500">
                     {session.user.name} • {ROLE_LABELS[session.user.role]}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setMenuSheetOpen(false)}
+                  onClick={() => setMoreSheetOpen(false)}
                   className="p-1.5 rounded-full bg-slate-100 text-slate-500 cursor-pointer"
+                  aria-label="Tutup"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -324,10 +409,49 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
             </div>
 
             <div className="p-4 space-y-4 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-              {/* Daftar Sub-Menu Modul Aktif */}
-              <div>
-                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                  Menu {config.title}
+              {/* Layanan Saya (shift, tukar shift, cuti/izin, koreksi, absensi) */}
+              {myEmployee && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Layanan Saya
+                  </div>
+                  <SheetRow
+                    icon={<Clock className="w-4 h-4 text-emerald-600" />}
+                    label="Absensi Clock In / Out"
+                    hint={clockStatusText}
+                    onClick={() => openSelfService('clock')}
+                  />
+                  <SheetRow
+                    icon={<CalendarDays className="w-4 h-4 text-violet-600" />}
+                    label="Jadwal Shift Saya"
+                    hint="Lihat jadwal mingguan & bulanan"
+                    onClick={() => openSelfService('shifts')}
+                  />
+                  <SheetRow
+                    icon={<Repeat className="w-4 h-4 text-indigo-600" />}
+                    label="Pengajuan Tukar Shift"
+                    hint="Ajukan tukar shift dengan rekan"
+                    onClick={() => openSelfService('shifts')}
+                  />
+                  <SheetRow
+                    icon={<CalendarOff className="w-4 h-4 text-amber-600" />}
+                    label="Pengajuan Cuti / Izin"
+                    hint="Ajukan cuti, izin, atau sakit"
+                    onClick={() => openSelfService('leaves')}
+                  />
+                  <SheetRow
+                    icon={<FileEdit className="w-4 h-4 text-rose-600" />}
+                    label="Koreksi Absen"
+                    hint="Ajukan perbaikan data absensi"
+                    onClick={() => openSelfService('corrections')}
+                  />
+                </div>
+              )}
+
+              {/* Semua halaman modul aktif */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Halaman {config.title}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {config.items.map((item) => {
@@ -338,7 +462,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                         type="button"
                         onClick={() => {
                           onSelectSubPage(item.key)
-                          setMenuSheetOpen(false)
+                          setMoreSheetOpen(false)
                         }}
                         className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl text-xs font-bold border text-left transition cursor-pointer ${
                           isActive
@@ -374,68 +498,40 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                 </div>
               )}
 
-              {/* Aksi Cepat */}
+              {/* Sistem */}
               <div className="space-y-1.5">
-                {myEmployee && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuSheetOpen(false)
-                      setSelfServiceOpen(true)
-                    }}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Clock className="w-4 h-4 text-emerald-600" />
-                      {myTodayAttendance?.checkOut
-                        ? `Absensi Selesai (${myTodayAttendance.checkOut})`
-                        : myTodayAttendance?.checkIn
-                        ? `Clock In ${myTodayAttendance.checkIn} • Clock Out`
-                        : 'Absensi Clock In Sekarang'}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuSheetOpen(false)
-                    setPermissionsOpen(true)
-                  }}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                    Izin Kamera, GPS &amp; Bluetooth
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
-                </button>
-
-                {activeModule !== 'settings' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuSheetOpen(false)
-                      onOpenModule('settings', 'general')
-                    }}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Sistem
+                </div>
+                <SheetRow
+                  icon={
+                    canAccess('settings') ? (
                       <Settings className="w-4 h-4 text-[#007D85]" />
-                      {canAccess('settings') ? 'Pengaturan Sistem' : 'Pengaturan Printer'}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </button>
-                )}
-
+                    ) : (
+                      <Printer className="w-4 h-4 text-violet-600" />
+                    )
+                  }
+                  label={canAccess('settings') ? 'Pengaturan Sistem & Printer' : 'Pengaturan Printer'}
+                  hint="Printer struk, bisnis & pengguna"
+                  onClick={() => onOpenModule('settings', 'general')}
+                />
+                <SheetRow
+                  icon={<ShieldCheck className="w-4 h-4 text-indigo-600" />}
+                  label="Izin Kamera, GPS & Bluetooth"
+                  onClick={() => setPermissionsOpen(true)}
+                />
+                <SheetRow
+                  icon={<LayoutGrid className="w-4 h-4 text-slate-700" />}
+                  label="Kembali ke Portal Hub"
+                  onClick={onBackToHub}
+                />
                 <button
                   type="button"
                   onClick={() => {
-                    setMenuSheetOpen(false)
+                    setMoreSheetOpen(false)
                     handleRequestLogout()
                   }}
-                  className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 text-xs font-extrabold text-rose-700 cursor-pointer mt-1"
+                  className="w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-xs font-extrabold text-rose-700 cursor-pointer mt-1"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Keluar dari Akun</span>
@@ -449,7 +545,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
       {/* Existing Modals */}
       <EmployeeSelfServiceModal
         open={selfServiceOpen}
-        initialTab="clock"
+        initialTab={selfServiceTab}
         onClose={() => {
           setSelfServiceOpen(false)
           setLogoutAfterClockOut(false)
@@ -488,7 +584,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
         onClockOutNow={() => {
           setLogoutReminderOpen(false)
           setLogoutAfterClockOut(true)
-          setSelfServiceOpen(true)
+          openSelfService('clock')
         }}
       />
 
