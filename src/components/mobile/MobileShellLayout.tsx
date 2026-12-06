@@ -61,12 +61,14 @@ const MOBILE_MODULE_CONFIG: Record<
   {
     title: string
     subtitle: string
+    headerBg: string
     items: FlatSubMenuItem[]
   }
 > = {
   pos: {
     title: 'Kasir & Penjualan',
     subtitle: 'Heejoo Jeda POS',
+    headerBg: '/bg-mobile-header-kasir.jpg',
     items: [
       { key: 'dashboard', label: 'Dashboard Kasir', shortLabel: 'Ringkasan', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
       { key: 'pos', label: 'Kasir POS', shortLabel: 'Kasir POS', icon: <ShoppingCart className="w-3.5 h-3.5" /> },
@@ -79,6 +81,7 @@ const MOBILE_MODULE_CONFIG: Record<
   finance: {
     title: 'Manajemen Keuangan',
     subtitle: 'Arus Kas & Laba Rugi',
+    headerBg: '/bg-mobile-header-keuangan.jpg',
     items: [
       { key: 'dashboard', label: 'Ringkasan Keuangan', shortLabel: 'Ringkasan', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
       { key: 'transactions', label: 'Mutasi Transaksi', shortLabel: 'Mutasi', icon: <List className="w-3.5 h-3.5" /> },
@@ -90,6 +93,7 @@ const MOBILE_MODULE_CONFIG: Record<
   hr: {
     title: 'Manajemen HRD',
     subtitle: 'Pegawai, Absensi & Gaji',
+    headerBg: '/bg-mobile-header-hrd.jpg',
     items: [
       { key: 'dashboard', label: 'Dashboard HRD', shortLabel: 'Ringkasan', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
       { key: 'employees', label: 'Data Pegawai', shortLabel: 'Pegawai', icon: <Users className="w-3.5 h-3.5" /> },
@@ -104,6 +108,7 @@ const MOBILE_MODULE_CONFIG: Record<
   settings: {
     title: 'Pengaturan Sistem',
     subtitle: 'Konfigurasi & Perangkat',
+    headerBg: '/bg-mobile-header-kasir.jpg',
     items: [
       { key: 'general', label: 'Pengaturan & User', shortLabel: 'Pengaturan', icon: <Settings className="w-3.5 h-3.5" /> },
     ],
@@ -276,16 +281,27 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
       {/* Sticky Top App Header + Sub-Tab Pill Bar */}
       <div className={`${isModuleDashboard ? 'relative z-0' : 'sticky top-0 z-30'} no-print`}>
         <header
-          className={`mbank-header-gradient text-white pt-[max(0.65rem,env(safe-area-inset-top))] px-3.5 shadow-sm relative overflow-hidden ${
-            isModuleDashboard ? 'pb-14 rounded-b-[28px]' : 'pb-3'
+          className={`bg-[#042819] text-white pt-[max(0.75rem,env(safe-area-inset-top))] px-3.5 shadow-sm relative overflow-hidden ${
+            isModuleDashboard ? 'pb-24 rounded-b-[28px]' : 'pb-3'
           }`}
         >
-          {isModuleDashboard && (
-            <>
-              <div className="pointer-events-none absolute -top-12 -right-10 w-40 h-40 rounded-full bg-teal-300/15 blur-2xl" />
-              <div className="pointer-events-none absolute bottom-0 -left-10 w-32 h-32 rounded-full bg-emerald-300/15 blur-2xl" />
-            </>
-          )}
+          {/* Ilustrasi Background Header Mobile (Botanical, Bunga & Ikon Makanan Sehat senada Sidebar) */}
+          <div
+            className="pointer-events-none absolute inset-0 bg-no-repeat"
+            style={{
+              backgroundImage: `url('${config.headerBg}')`,
+              backgroundSize: 'cover',
+              backgroundPosition: isModuleDashboard ? 'center center' : 'right center',
+            }}
+          />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: isModuleDashboard
+                ? 'linear-gradient(110deg, rgba(4, 40, 25, 0.56) 0%, rgba(4, 40, 25, 0.22) 52%, rgba(4, 40, 25, 0.14) 100%)'
+                : 'linear-gradient(95deg, rgba(4, 40, 25, 0.72) 0%, rgba(4, 40, 25, 0.45) 60%, rgba(4, 40, 25, 0.28) 100%)',
+            }}
+          />
           <div className="relative z-10 flex items-center justify-between gap-2 max-w-2xl mx-auto">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -378,7 +394,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
       <main
         className={`relative flex-1 px-3.5 w-full max-w-2xl mx-auto ${
           showBottomNav ? 'pb-28' : 'pb-8'
-        } ${isModuleDashboard ? '-mt-10' : 'pt-3.5'}`}
+        } ${isModuleDashboard ? '-mt-12' : 'pt-3.5'}`}
       >
         {children}
       </main>
