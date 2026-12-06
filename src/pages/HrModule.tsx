@@ -334,35 +334,37 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
 
   return (
     <div className="space-y-5">
-      <TabBar
-        tabs={[
-          { key: 'dashboard', label: 'Dashboard HRD', icon: <LayoutDashboard className="w-4 h-4" /> },
-          { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
-          {
-            key: 'shifts',
-            label: pendingSwapsCount > 0 ? `Jadwal Shift (${pendingSwapsCount})` : 'Jadwal Shift',
-            icon: <CalendarDays className="w-4 h-4" />,
-          },
-          { key: 'attendance', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
-          {
-            key: 'leaves',
-            label: pendingLeavesCount > 0 ? `Izin & Cuti (${pendingLeavesCount})` : 'Izin & Cuti',
-            icon: <CalendarOff className="w-4 h-4" />,
-          },
-          {
-            key: 'corrections',
-            label:
-              pendingCorrectionsCount > 0
-                ? `Koreksi Absen (${pendingCorrectionsCount})`
-                : 'Koreksi Absen',
-            icon: <FileEdit className="w-4 h-4" />,
-          },
-          { key: 'performance', label: 'Performa & Penjualan', icon: <Award className="w-4 h-4" /> },
-          { key: 'payroll', label: 'Penggajian', icon: <Banknote className="w-4 h-4" /> },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
+      <div className="hidden md:block">
+        <TabBar
+          tabs={[
+            { key: 'dashboard', label: 'Dashboard HRD', icon: <LayoutDashboard className="w-4 h-4" /> },
+            { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
+            {
+              key: 'shifts',
+              label: pendingSwapsCount > 0 ? `Jadwal Shift (${pendingSwapsCount})` : 'Jadwal Shift',
+              icon: <CalendarDays className="w-4 h-4" />,
+            },
+            { key: 'attendance', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
+            {
+              key: 'leaves',
+              label: pendingLeavesCount > 0 ? `Izin & Cuti (${pendingLeavesCount})` : 'Izin & Cuti',
+              icon: <CalendarOff className="w-4 h-4" />,
+            },
+            {
+              key: 'corrections',
+              label:
+                pendingCorrectionsCount > 0
+                  ? `Koreksi Absen (${pendingCorrectionsCount})`
+                  : 'Koreksi Absen',
+              icon: <FileEdit className="w-4 h-4" />,
+            },
+            { key: 'performance', label: 'Performa & Penjualan', icon: <Award className="w-4 h-4" /> },
+            { key: 'payroll', label: 'Penggajian', icon: <Banknote className="w-4 h-4" /> },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+      </div>
 
       {notice && (
         <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium">

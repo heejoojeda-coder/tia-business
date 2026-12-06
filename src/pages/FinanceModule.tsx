@@ -271,24 +271,26 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
 
   return (
     <div className="space-y-5">
-      <TabBar
-        tabs={[
-          { key: 'dashboard', label: 'Ringkasan', icon: <BarChart3 className="w-4 h-4" /> },
-          { key: 'transactions', label: 'Arus Kas', icon: <List className="w-4 h-4" /> },
-          { key: 'accounts', label: 'Akun Kas & Bank', icon: <Landmark className="w-4 h-4" /> },
-          { key: 'budget', label: 'Anggaran', icon: <PiggyBank className="w-4 h-4" /> },
-          { key: 'report', label: 'Laporan Laba Rugi', icon: <Wallet className="w-4 h-4" /> },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
+      <div className="hidden md:block">
+        <TabBar
+          tabs={[
+            { key: 'dashboard', label: 'Ringkasan', icon: <BarChart3 className="w-4 h-4" /> },
+            { key: 'transactions', label: 'Arus Kas', icon: <List className="w-4 h-4" /> },
+            { key: 'accounts', label: 'Akun Kas & Bank', icon: <Landmark className="w-4 h-4" /> },
+            { key: 'budget', label: 'Anggaran', icon: <PiggyBank className="w-4 h-4" /> },
+            { key: 'report', label: 'Laporan Laba Rugi', icon: <Wallet className="w-4 h-4" /> },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 no-print">
         <div className="flex items-center gap-2 text-xs text-slate-500">
-          <span>Periode:</span>
+          <span className="font-semibold">Periode:</span>
           {MonthPicker}
         </div>
-        <button onClick={() => setTxModal(true)} className={btnPrimary}>
+        <button onClick={() => setTxModal(true)} className={`hidden md:inline-flex ${btnPrimary}`}>
           <Plus className="w-4 h-4" /> Catat Transaksi
         </button>
       </div>

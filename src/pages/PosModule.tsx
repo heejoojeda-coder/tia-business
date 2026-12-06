@@ -922,8 +922,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
 
   return (
     <div className="space-y-5">
-      {/* Top Navigation Bar Modul Kasir (Adopsi Le Manis & Co. dalam Tema MDS Flobamora) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Top Navigation Bar Modul Kasir — Desktop Only (di Mobile sudah ada Header + Pill Bar + Bottom Nav) */}
+      <div className="hidden md:flex bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <img
             src="/icon-kasir.png"
@@ -2047,8 +2047,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       {/* ========================================================= */}
       {mainTab === 'menu' && (
         <div className="space-y-4">
-          {/* Sub-Tab Selector */}
-          <div className="flex items-center gap-2 flex-wrap">
+          {/* Sub-Tab Selector — Desktop Only (di Mobile sudah ada di Horizontal Pill Bar) */}
+          <div className="hidden md:flex items-center gap-2 flex-wrap">
             {(
               [
                 { key: 'daftar', label: 'Daftar Menu & HPP', icon: UtensilsCrossed },
@@ -2123,7 +2123,124 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 </button>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+              {/* Mobile Card List — Daftar Menu & HPP (< md) */}
+              <div className="md:hidden space-y-2.5">
+                {filteredMenuProducts.map((p) => {
+                  const b = inferProductBrand(p)
+                  const m = hitungMarginAktual(p.sellPrice, p.buyPrice)
+                  const isLowStock = p.stock <= (p.minStock || 5)
+                  return (
+                    <div
+                      key={p.id}
+                      className="bg-white border border-slate-200/85 rounded-2xl p-3.5 shadow-2xs space-y-2.5"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-xl leading-none">{getProductEmoji(p)}</span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-[#0F172A] truncate">
+                              {p.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border shrink-0 ${getBrandBadgeStyle(
+                                b
+                              )}`}
+                            >
+                              {b}
+                            </span>
+                          </div>
+                          <div className="mds-numeric text-[10.5px] text-slate-400 truncate mt-0.5">
+                            {p.sku} • {p.category}
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 mt-1.5">
+                            <span className="mds-numeric text-sm font-extrabold text-[#007D85]">
+                              {formatRupiah(p.sellPrice)}
+                            </span>
+                            <span
+                              className={`mds-numeric text-[10.5px] font-bold px-2 py-0.5 rounded-full ${
+                                isLowStock
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              Stok: {p.stock} {p.unit}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 text-[11px]">
+                          <div>
+                            <span className="text-slate-400">HPP </span>
+                            <span className="mds-numeric font-bold text-slate-700">
+                              {formatRupiah(p.buyPrice)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Laba </span>
+                            <span className="mds-numeric font-extrabold text-emerald-700">
+                              +{formatRupiah(m.labaRp)} ({m.marginPersen}%)
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setViewingRecipeProduct(p)}
+                            className="p-2 rounded-xl bg-emerald-50 text-[#047857] cursor-pointer"
+                            title="Lihat Rincian Resep & HPP"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProduct(p)
+                              setShowMenuModal(true)
+                            }}
+                            className="p-2 rounded-xl bg-slate-100 text-[#475569] cursor-pointer"
+                            title="Edit Menu & HPP"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Hapus menu "${p.name}"?`)) {
+                                void deleteProduct(p.id)
+                              }
+                            }}
+                            className="p-2 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
+                            title="Hapus Menu"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+                {filteredMenuProducts.length === 0 && (
+                  <div className="bg-white border border-slate-200 rounded-2xl py-8 text-center text-xs text-slate-400">
+                    Tidak ada menu yang cocok dengan filter.
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-[#475569] uppercase text-[11px] border-b border-slate-200">
