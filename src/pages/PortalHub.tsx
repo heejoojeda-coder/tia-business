@@ -525,23 +525,23 @@ export const PortalHub: React.FC<PortalHubProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center">
+      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-8 flex flex-col justify-center">
         {/* Banner Ucapan Selamat Datang */}
-        <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-9">
+        <div className="text-center max-w-3xl mx-auto mb-5 sm:mb-9">
           {/* Greeting Pill Badge — Liquid Glass */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full liquid-glass-pill text-xs font-bold text-[#14532D] mb-3.5 transition-transform duration-300 hover:scale-[1.02]">
-            <GreetingIcon className={`w-4 h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
-            <span>{greetingInfo.text}</span>
-            <Sparkles className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full liquid-glass-pill text-[11px] sm:text-xs font-bold text-[#14532D] mb-2.5 sm:mb-3.5 transition-transform duration-300 hover:scale-[1.02]">
+            <GreetingIcon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
+            <span className="truncate max-w-[230px] sm:max-w-none">{greetingInfo.text}</span>
+            <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D97706] shrink-0" />
           </div>
 
-          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-[#0F172A] tracking-tight leading-[1.12] drop-shadow-[0_2px_12px_rgba(255,255,255,0.8)]">
+          <h2 className="text-2xl sm:text-5xl lg:text-6xl font-extrabold text-[#0F172A] tracking-tight leading-[1.12] drop-shadow-[0_2px_12px_rgba(255,255,255,0.8)]">
             TIA{' '}
             <span className="bg-gradient-to-r from-[#15803D] via-[#059669] to-[#007D85] bg-clip-text text-transparent">
               BUSINESS HUB
             </span>
           </h2>
-          <p className="mt-2 text-xs sm:text-sm text-[#475569] font-semibold">
+          <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#475569] font-semibold">
             Pilih aplikasi yang ingin Anda buka
           </p>
         </div>
@@ -659,7 +659,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
         )}
 
         {/* Modules Launcher — Floating Icons Tanpa Cover Kotak, Elegan dengan Ambient Shadow & Lift */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-12 items-start justify-center max-w-3xl mx-auto w-full mb-8 sm:mb-10">
+        <div className="grid grid-cols-3 gap-3 sm:gap-12 items-start justify-center max-w-3xl mx-auto w-full mb-6 sm:mb-10">
           {modules.map((mod) => (
             <button
               key={mod.key}
@@ -679,7 +679,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                   setActiveModule(mod.key)
                 }
               }}
-              className={`group relative flex flex-col items-center text-center bg-transparent border-0 p-2 rounded-3xl transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none cursor-pointer ${
+              className={`group relative flex flex-col items-center text-center bg-transparent border-0 p-1 sm:p-2 rounded-3xl transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none cursor-pointer ${
                 mod.allowed
                   ? 'hover:-translate-y-2 active:scale-95'
                   : 'opacity-70 grayscale-[35%] hover:opacity-90'
@@ -693,21 +693,21 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               }
             >
               {/* Big Floating App Icon — Tanpa Cover Kotak, dengan Ambient Glow Halus saat Hover */}
-              <div className="relative w-32 h-32 sm:w-36 sm:h-36 md:w-40 md:h-40 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
+              <div className="relative w-20 h-20 sm:w-36 sm:h-36 md:w-40 md:h-40 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
                 {/* Soft radial ambient halo di belakang icon saat hover */}
                 <div className="absolute inset-3 rounded-full bg-emerald-400/0 group-hover:bg-emerald-400/25 blur-2xl transition-all duration-300" />
                 <img
                   src={mod.iconSrc}
                   alt={mod.title}
                   draggable={false}
-                  className={`relative z-10 w-full h-full object-contain drop-shadow-[0_18px_26px_rgba(15,23,42,0.22)] transition-all duration-300 pointer-events-none ${
+                  className={`relative z-10 w-full h-full object-contain drop-shadow-[0_14px_20px_rgba(15,23,42,0.2)] sm:drop-shadow-[0_18px_26px_rgba(15,23,42,0.22)] transition-all duration-300 pointer-events-none ${
                     mod.allowed ? mod.glowClass : ''
                   }`}
                 />
                 {!mod.allowed && (
                   <div className="absolute inset-0 z-20 flex items-center justify-center">
-                    <div className="w-10 h-10 rounded-full bg-slate-900/85 border border-white/30 flex items-center justify-center text-white shadow-lg">
-                      <Lock className="w-5 h-5" />
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-slate-900/85 border border-white/30 flex items-center justify-center text-white shadow-lg">
+                      <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                   </div>
                 )}
@@ -715,19 +715,19 @@ export const PortalHub: React.FC<PortalHubProps> = ({
 
               {/* Title & Subtitle (MDS Flobamora Typography) */}
               <h3
-                className={`text-lg sm:text-[19px] font-extrabold text-[#0F172A] mt-4 transition-colors leading-[1.25] whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
+                className={`text-xs sm:text-[19px] font-extrabold text-[#0F172A] mt-2 sm:mt-4 transition-colors leading-[1.25] sm:whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
                   mod.allowed ? mod.hoverText : ''
                 }`}
               >
                 {mod.title}
               </h3>
-              <p className="text-xs sm:text-[13px] text-[#334155] font-semibold mt-0.5 leading-[1.4]">
+              <p className="hidden sm:block text-[13px] text-[#334155] font-semibold mt-0.5 leading-[1.4]">
                 {mod.allowed ? mod.subtitle : `Khusus ${mod.title}`}
               </p>
               {session && mod.key === 'pos' && mod.allowed && needsClockInForPos && (
-                <span className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">
-                  <Clock className="w-3 h-3" />
-                  Wajib Clock In Dulu
+                <span className="mt-1 sm:mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[9px] sm:text-[10px] font-bold">
+                  <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                  <span>Clock In</span>
                 </span>
               )}
             </button>
