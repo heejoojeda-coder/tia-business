@@ -721,23 +721,45 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
 
       {/* ===== TRANSACTIONS ===== */}
       {tab === 'transactions' && (
-        <div className="premium-card rounded-3xl p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h3 className="font-bold text-slate-900">Arus Kas</h3>
-            <div className="flex flex-wrap gap-2">
-              <select value={filterType} onChange={(e) => setFilterType(e.target.value as 'all' | FinanceTxType)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl">
+        <div className="premium-card rounded-3xl p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-slate-900 text-sm sm:text-base">Arus Kas</h3>
+              <button
+                className={`sm:hidden ${btnSecondary} !px-3 !py-1.5`}
+                onClick={() =>
+                  exportToCsv(
+                    `arus-kas-${month}.csv`,
+                    ['Tanggal', 'Jenis', 'Kategori', 'Akun', 'Keterangan', 'Sumber', 'Jumlah'],
+                    filteredTx.map((t) => [
+                      t.date,
+                      t.type === 'income' ? 'Pemasukan' : 'Pengeluaran',
+                      t.category,
+                      accountName(t.accountId),
+                      t.description,
+                      t.source,
+                      t.type === 'income' ? t.amount : -t.amount,
+                    ])
+                  )
+                }
+              >
+                Export CSV
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+              <select value={filterType} onChange={(e) => setFilterType(e.target.value as 'all' | FinanceTxType)} className="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
                 <option value="all">Semua Jenis</option>
                 <option value="income">Pemasukan</option>
                 <option value="expense">Pengeluaran</option>
               </select>
-              <select value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl">
+              <select value={filterAccount} onChange={(e) => setFilterAccount(e.target.value)} className="px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white">
                 <option value="all">Semua Akun</option>
                 {db.financeAccounts.map((a) => (
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
               </select>
               <button
-                className={btnSecondary}
+                className={`hidden sm:inline-flex ${btnSecondary}`}
                 onClick={() =>
                   exportToCsv(
                     `arus-kas-${month}.csv`,
@@ -758,7 +780,84 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
               </button>
             </div>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile Card List (< md) — gaya mutasi m-banking */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filteredTx.map((t) => {
+              const isInc = t.type === 'income'
+              return (
+                <div key={t.id} className="py-3 first:pt-1 last:pb-1 flex items-start gap-3">
+                  <div
+                    className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 ${
+                      isInc ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+                    }`}
+                  >
+                    {isInc ? (
+                      <ArrowDownCircle className="w-4 h-4" />
+                    ) : (
+                      <ArrowUpCircle className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-bold text-slate-900 leading-snug line-clamp-2">
+                      {t.description || t.category}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                      <span className="mds-numeric">{t.date}</span>
+                      <span>•</span>
+                      <span className="truncate max-w-[140px]">{accountName(t.accountId)}</span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full text-[9.5px] font-semibold bg-slate-100 text-slate-600">
+                        {t.category}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-semibold ${
+                          t.source === 'pos'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : t.source === 'hr'
+                            ? 'bg-sky-50 text-sky-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {t.source === 'pos' ? 'Kasir' : t.source === 'hr' ? 'HRD' : 'Manual'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span
+                      className={`mds-numeric text-xs font-extrabold whitespace-nowrap ${
+                        isInc ? 'text-[#047857]' : 'text-rose-600'
+                      }`}
+                    >
+                      {isInc ? '+' : '-'}
+                      {formatRupiah(t.amount)}
+                    </span>
+                    {t.source === 'manual' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.confirm('Hapus transaksi ini?') && deleteFinanceTransaction(t.id)
+                        }
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                        aria-label="Hapus transaksi"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+            {filteredTx.length === 0 && (
+              <div className="text-center text-slate-400 text-xs py-8">
+                Tidak ada transaksi pada periode ini.
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-slate-500">
