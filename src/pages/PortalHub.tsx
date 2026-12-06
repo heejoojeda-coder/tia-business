@@ -312,6 +312,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     if (hour >= 4 && hour < 11) {
       return {
         text: 'Selamat Pagi, Semangat Memulai Hari!',
+        shortText: 'Selamat Pagi, Semangat!',
         icon: Sunrise,
         color: 'text-[#D97706]',
       }
@@ -319,6 +320,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     if (hour >= 11 && hour < 15) {
       return {
         text: 'Selamat Siang, Semangat Berkarya!',
+        shortText: 'Selamat Siang, Semangat!',
         icon: Sun,
         color: 'text-[#D97706]',
       }
@@ -326,12 +328,14 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     if (hour >= 15 && hour < 18) {
       return {
         text: 'Selamat Sore, Kerja Kerasmu Sangat Berarti!',
+        shortText: 'Selamat Sore, Tetap Semangat!',
         icon: Sunset,
         color: 'text-orange-600',
       }
     }
     return {
       text: 'Selamat Malam, Waktunya Tenang & Syukuri Hari Ini!',
+      shortText: 'Selamat Malam, Waktunya Tenang!',
       icon: Moon,
       color: 'text-[#007D85]',
     }
@@ -351,6 +355,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     {
       key: 'pos' as const,
       title: 'Kasir',
+      mobileTitle: 'Kasir',
       subtitle: 'Penjualan (POS) & Stok',
       iconSrc: '/icon-kasir.png',
       glowClass: 'group-hover:drop-shadow-[0_18px_28px_rgba(5,150,105,0.45)]',
@@ -361,6 +366,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     {
       key: 'finance' as const,
       title: 'Manajemen Keuangan',
+      mobileTitle: 'Keuangan',
       subtitle: 'Arus Kas & Laba Rugi',
       iconSrc: '/icon-keuangan.png',
       glowClass: 'group-hover:drop-shadow-[0_18px_28px_rgba(0,125,133,0.45)]',
@@ -371,6 +377,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
     {
       key: 'hr' as const,
       title: 'Manajemen HRD',
+      mobileTitle: 'HRD',
       subtitle: 'Pegawai, Absensi & Gaji',
       iconSrc: '/icon-hrd.png',
       glowClass: 'group-hover:drop-shadow-[0_18px_28px_rgba(21,128,61,0.45)]',
@@ -405,10 +412,10 @@ export const PortalHub: React.FC<PortalHubProps> = ({
 
       {/* Top Header Navbar — Liquid Glass Premium */}
       <header className="relative z-20 border-b liquid-glass-bar sticky top-0">
-        <div className="w-full px-4 sm:px-8 lg:px-12 h-16 sm:h-20 flex items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-8 lg:px-12 h-15 sm:h-20 flex items-center justify-between gap-2 sm:gap-3">
           {/* Logo & Hub Branding */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center shrink-0">
               <img
                 src="/icon-heejoo-jeda.png"
                 alt="Logo Heejoo Jeda"
@@ -417,21 +424,21 @@ export const PortalHub: React.FC<PortalHubProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-lg font-extrabold tracking-tight text-[#0F172A] truncate">
+                <h1 className="text-[13px] sm:text-lg font-extrabold tracking-tight text-[#0F172A] whitespace-nowrap">
                   TIA BUSINESS HUB
                 </h1>
                 <span className="hidden sm:inline-flex px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-emerald-500/12 text-[#047857] border border-emerald-500/25 backdrop-blur-md shrink-0">
                   Workspace
                 </span>
               </div>
-              <p className="text-[11px] text-[#475569] font-medium truncate">
+              <p className="text-[10.5px] sm:text-[11px] text-[#475569] font-medium truncate">
                 Pusat Kendali Terpadu
               </p>
             </div>
           </div>
 
           {/* Right Controls: Role/Sync (saat login), Clock, Settings & Logout (saat login) */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {session &&
               (session.mode === 'google' || session.mode === 'password' ? (
                 <button
@@ -480,16 +487,20 @@ export const PortalHub: React.FC<PortalHubProps> = ({
             </div>
 
             {/* Lonceng Notifikasi Aplikasi (Clock In, Clock Out & Transaksi) */}
-            {session && <NotificationBell variant="hub" />}
+            {session && (
+              <div className="max-sm:[&_button]:!w-8 max-sm:[&_button]:!h-8 max-sm:[&_button]:!p-0 max-sm:[&_button]:!justify-center">
+                <NotificationBell variant="hub" />
+              </div>
+            )}
 
             {/* Izin Perangkat (Kamera, Lokasi GPS, Notifikasi) — selalu tersedia di mobile & desktop */}
             <button
               type="button"
               onClick={() => setPermissionsOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-pill text-[#047857] hover:text-[#065F46] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
+              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-full liquid-glass-pill text-[#047857] hover:text-[#065F46] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
               title="Pengaturan Izin Kamera, Lokasi GPS & Perangkat"
             >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="hidden sm:inline">Izin Aplikasi</span>
             </button>
 
@@ -498,10 +509,10 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               <button
                 type="button"
                 onClick={() => (onOpenModule ? onOpenModule('settings') : setActiveModule('settings'))}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-pill text-[#334155] hover:text-[#047857] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
+                className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-full liquid-glass-pill text-[#334155] hover:text-[#047857] text-xs font-bold transition cursor-pointer hover:scale-[1.03]"
                 title={canAccess('settings') ? 'Pengaturan, Pengguna & Hak Akses' : 'Pengaturan Printer'}
               >
-                <Settings className="w-4 h-4 shrink-0" />
+                <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span className="hidden md:inline">
                   {canAccess('settings') ? 'Pengaturan' : 'Printer'}
                 </span>
@@ -513,7 +524,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               <button
                 type="button"
                 onClick={handleRequestLogout}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/25 backdrop-blur-md text-[#B91C1C] text-xs font-bold transition cursor-pointer shadow-2xs"
+                className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3.5 sm:py-2 rounded-full bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/25 backdrop-blur-md text-[#B91C1C] text-xs font-bold transition cursor-pointer shadow-2xs"
                 title="Keluar dari Sesi Login"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -529,9 +540,10 @@ export const PortalHub: React.FC<PortalHubProps> = ({
         {/* Banner Ucapan Selamat Datang */}
         <div className="text-center max-w-3xl mx-auto mb-5 sm:mb-9">
           {/* Greeting Pill Badge — Liquid Glass */}
-          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full liquid-glass-pill text-[11px] sm:text-xs font-bold text-[#14532D] mb-2.5 sm:mb-3.5 transition-transform duration-300 hover:scale-[1.02]">
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full liquid-glass-pill text-[11px] sm:text-xs font-bold text-[#14532D] mb-2.5 sm:mb-3.5 transition-transform duration-300 hover:scale-[1.02]">
             <GreetingIcon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
-            <span className="truncate max-w-[230px] sm:max-w-none">{greetingInfo.text}</span>
+            <span className="sm:hidden">{greetingInfo.shortText}</span>
+            <span className="hidden sm:inline">{greetingInfo.text}</span>
             <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D97706] shrink-0" />
           </div>
 
@@ -544,6 +556,13 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#475569] font-semibold">
             Pilih aplikasi yang ingin Anda buka
           </p>
+          {/* Info Tanggal & Jam Ringkas khusus Mobile */}
+          <div className="sm:hidden mt-2.5 inline-flex items-center gap-2 px-3 py-1 rounded-full liquid-glass-pill text-[11px] font-semibold text-[#475569]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#059669] animate-pulse" />
+            <span>{formatTanggal(liveTime)}</span>
+            <span className="text-slate-300">|</span>
+            <span className="mds-numeric font-bold text-[#007D85]">{formatJam(liveTime)}</span>
+          </div>
         </div>
 
         {/* Kartu Ringkas Absensi & Izin Saya (Employee Self-Service) */}
@@ -715,11 +734,12 @@ export const PortalHub: React.FC<PortalHubProps> = ({
 
               {/* Title & Subtitle (MDS Flobamora Typography) */}
               <h3
-                className={`text-xs sm:text-[19px] font-extrabold text-[#0F172A] mt-2 sm:mt-4 transition-colors leading-[1.25] sm:whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
+                className={`text-xs sm:text-[19px] font-extrabold text-[#0F172A] mt-2 sm:mt-4 transition-colors leading-[1.25] whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
                   mod.allowed ? mod.hoverText : ''
                 }`}
               >
-                {mod.title}
+                <span className="sm:hidden">{mod.mobileTitle}</span>
+                <span className="hidden sm:inline">{mod.title}</span>
               </h3>
               <p className="hidden sm:block text-[13px] text-[#334155] font-semibold mt-0.5 leading-[1.4]">
                 {mod.allowed ? mod.subtitle : `Khusus ${mod.title}`}
@@ -746,18 +766,17 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               </div>
 
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#047857] flex items-center gap-1.5 flex-wrap">
-                    <span>{quoteHeader}</span>
+                <div className="flex items-start justify-between gap-2 mb-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#047857]">
+                      {quoteHeader}
+                    </span>
                     {currentQuote.tag && (
-                      <>
-                        <span className="text-slate-400/70">•</span>
-                        <span className="text-[#92400E] font-bold normal-case text-[11px]">
-                          {currentQuote.tag}
-                        </span>
-                      </>
+                      <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-400/18 border border-amber-500/25 text-[#92400E] font-bold text-[10px] leading-tight">
+                        {currentQuote.tag}
+                      </span>
                     )}
-                  </span>
+                  </div>
                   <button
                     type="button"
                     onClick={handleNextQuote}
