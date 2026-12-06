@@ -1175,16 +1175,34 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                     }`}
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <span className="text-2xl leading-none">{getProductEmoji(p)}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getBrandBadgeStyle(
-                            b
-                          )}`}
-                        >
-                          {b}
-                        </span>
-                      </div>
+                      {p.imageUrl ? (
+                        <div className="relative h-28 sm:h-32 w-full rounded-xl overflow-hidden bg-slate-100 mb-2.5 border border-slate-100">
+                          <img
+                            src={p.imageUrl}
+                            alt={p.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                          <span
+                            className={`absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border shadow-2xs ${getBrandBadgeStyle(
+                              b
+                            )}`}
+                          >
+                            {b}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <span className="text-2xl leading-none">{getProductEmoji(p)}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getBrandBadgeStyle(
+                              b
+                            )}`}
+                          >
+                            {b}
+                          </span>
+                        </div>
+                      )}
                       <div className="text-xs sm:text-sm font-extrabold text-[#0F172A] leading-snug line-clamp-2">
                         {p.name}
                       </div>
@@ -1622,9 +1640,27 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                         return (
                           <tr key={p.id} className="hover:bg-slate-50/70">
                             <td className="px-4 py-3">
-                              <div className="font-bold text-[#0F172A]">{p.name}</div>
-                              <div className="mds-numeric text-[10px] text-[#64748B]">
-                                {p.sku} • {p.category}
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+                                  {p.imageUrl ? (
+                                    <img
+                                      src={p.imageUrl}
+                                      alt={p.name}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <span className="text-lg leading-none">
+                                      {getProductEmoji(p)}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-bold text-[#0F172A]">{p.name}</div>
+                                  <div className="mds-numeric text-[10px] text-[#64748B]">
+                                    {p.sku} • {p.category}
+                                  </div>
+                                </div>
                               </div>
                             </td>
                             <td className="px-4 py-3">
