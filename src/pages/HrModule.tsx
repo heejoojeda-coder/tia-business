@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarOff,
   Camera,
+  Clock,
   FileEdit,
   LayoutDashboard,
   Link2,
@@ -21,6 +22,14 @@ import { ROLE_LABELS } from '../data/seedData'
 import { AttendanceStatus, Employee, EmployeeStatus, PayrollRecord } from '../types'
 import { exportToCsv, formatDate, formatRupiah, getCurrentMonthISO, getTodayISO } from '../utils/format'
 import { formatDistance } from '../utils/geo'
+import {
+  evaluateClockIn,
+  evaluateClockOut,
+  formatDurationMinutes,
+  formatShortDuration,
+  resolveEmployeeSchedule,
+  SHIFT_PRESETS,
+} from '../utils/workSchedule'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
 import { ClockInOutPanel } from '../components/hr/ClockInOutPanel'
 import { LeaveRequestsTab } from '../components/hr/LeaveRequestsTab'
@@ -60,6 +69,8 @@ const emptyEmployee: Omit<Employee, 'id'> = {
   baseSalary: 0,
   allowance: 0,
   status: 'Aktif',
+  workStartTime: '',
+  workEndTime: '',
 }
 
 const KTP_EMPLOYEES: Omit<Employee, 'id'>[] = [
@@ -268,6 +279,8 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       ...form,
       linkedUserId: cleanLinked,
       email: (form.email || cleanLinked).trim().toLowerCase(),
+      workStartTime: (form.workStartTime || '').trim() || undefined,
+      workEndTime: (form.workEndTime || '').trim() || undefined,
     }
     try {
       if (editingId) await updateEmployee(editingId, payload)
@@ -381,8 +394,11 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   onClick={() =>
                     exportToCsv(
                       'data-pegawai.csv',
-                      ['NIP', 'Nama', 'Email', 'Telepon', 'Departemen', 'Jabatan', 'Tgl Masuk', 'Gaji Pokok', 'Tunjangan', 'Status'],
-                      db.employees.map((e) => [e.nip, e.name, e.email, e.phone, e.department, e.position, e.joinDate, e.baseSalary, e.allowance, e.status])
+                      ['NIP', 'Nama', 'Email', 'Telepon', 'Departemen', 'Jabatan', 'Jam Masuk', 'Jam Pulang', 'Tgl Masuk', 'Gaji Pokok', 'Tunjangan', 'Status'],
+                      db.employees.map((e) => {
+                        const sch = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
+                        return [e.nip, e.name, e.email, e.phone, e.department, e.position, sch.workStartTime, sch.workEndTime, e.joinDate, e.baseSalary, e.allowance, e.status]
+                      })
                     )
                   }
                 >
@@ -399,6 +415,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   <tr className="border-b border-slate-200 text-left text-slate-500">
                     <th className="py-2.5 pr-3">Pegawai &amp; NIK</th>
                     <th className="py-2.5 px-3">Departemen / Jabatan</th>
+                    <th className="py-2.5 px-3">Jam Kerja</th>
                     <th className="py-2.5 px-3">User ID (Email) &amp; Akun</th>
                     <th className="py-2.5 px-3">Tgl Masuk</th>
                     <th className="py-2.5 px-3 text-right">Gaji Pokok</th>
@@ -410,6 +427,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   {filteredEmployees.map((e) => {
                     const linkedUser = findLinkedPortalUser(e)
                     const userEmail = e.linkedUserId || e.email
+                    const schedule = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
                     return (
                     <tr key={e.id}>
                       <td className="py-2.5 pr-3">
@@ -428,6 +446,35 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                       <td className="py-2.5 px-3">
                         <div className="font-medium">{e.position}</div>
                         <div className="text-[11px] text-slate-500">{e.department}</div>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openForm(e)}
+                          className="text-left group cursor-pointer"
+                          title="Klik untuk ubah jam kerja karyawan"
+                        >
+                          <div className="inline-flex items-center gap-1 font-bold text-slate-800 group-hover:text-indigo-600">
+                            <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                            <span>
+                              {schedule.workStartTime} – {schedule.workEndTime}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1">
+                            <span
+                              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                schedule.isCustom
+                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {schedule.isCustom ? 'Jadwal Khusus' : 'Default Kantor'}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {formatShortDuration(schedule.scheduledDurationMinutes)}
+                            </span>
+                          </div>
+                        </button>
                       </td>
                       <td className="py-2.5 px-3">
                         {userEmail ? (
@@ -538,11 +585,46 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             <div className="divide-y divide-slate-100">
               {activeEmployees.map((emp) => {
                 const rec = dayAttendance.find((a) => a.employeeId === emp.id)
+                const empSchedule = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
+                const checkInEval = rec?.checkIn ? evaluateClockIn(rec.checkIn, empSchedule) : null
+                const checkOutEval = rec?.checkOut
+                  ? evaluateClockOut(rec.checkOut, empSchedule, rec.checkIn)
+                  : null
                 return (
                   <div key={emp.id} className="py-3 flex flex-col lg:flex-row lg:items-center gap-3">
-                    <div className="lg:w-56">
+                    <div className="lg:w-60">
                       <div className="text-sm font-semibold text-slate-900">{emp.name}</div>
-                      <div className="text-[11px] text-slate-500">{emp.position}</div>
+                      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                        <span>{emp.position}</span>
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                          <Clock className="w-2.5 h-2.5 text-indigo-500" />
+                          {empSchedule.workStartTime}–{empSchedule.workEndTime}
+                        </span>
+                      </div>
+                      {(checkInEval || checkOutEval) && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1">
+                          {checkInEval && checkInEval.isLate && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                              {checkInEval.label}
+                            </span>
+                          )}
+                          {checkOutEval?.isEarlyLeave && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold">
+                              {checkOutEval.label}
+                            </span>
+                          )}
+                          {checkOutEval?.isOvertime && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                              {checkOutEval.label}
+                            </span>
+                          )}
+                          {checkOutEval?.workedMinutes !== null && checkOutEval?.workedMinutes !== undefined && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                              Kerja {formatShortDuration(checkOutEval.workedMinutes)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {(rec?.checkInPhoto || rec?.checkOutPhoto || rec?.checkInDistance !== undefined) && (
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                           {rec?.checkInPhoto && (
@@ -617,7 +699,16 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           type="time"
                           value={rec?.checkIn || ''}
                           disabled={!rec}
-                          onChange={(e) => rec && upsertAttendance({ ...rec, checkIn: e.target.value })}
+                          onChange={(e) => {
+                            if (!rec) return
+                            const nextIn = e.target.value
+                            const nextEval = evaluateClockIn(nextIn, empSchedule)
+                            const nextStatus: AttendanceStatus =
+                              (rec.status === 'Hadir' || rec.status === 'Terlambat') && nextEval
+                                ? nextEval.status
+                                : rec.status
+                            upsertAttendance({ ...rec, checkIn: nextIn, status: nextStatus })
+                          }}
                           className="px-2 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
                         />
                       </label>
@@ -961,6 +1052,86 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
           <Field label="Tunjangan (Rp)">
             <input type="number" min={0} value={form.allowance} onChange={(e) => setForm({ ...form, allowance: Number(e.target.value) })} className={inputCls} />
           </Field>
+
+          {/* Jadwal Jam Kerja Khusus Karyawan */}
+          {(() => {
+            const previewSchedule = resolveEmployeeSchedule(form, db.settings.attendanceSettings)
+            const defaultSchedule = resolveEmployeeSchedule(null, db.settings.attendanceSettings)
+            return (
+              <div className="sm:col-span-2 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                    <Clock className="w-4 h-4 text-emerald-600" />
+                    <span>Jadwal Jam Kerja Karyawan (Sinkron Clock In &amp; Out)</span>
+                  </div>
+                  {(form.workStartTime || form.workEndTime) && (
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, workStartTime: '', workEndTime: '' })}
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      Reset ke Default ({defaultSchedule.workStartTime}–{defaultSchedule.workEndTime})
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {SHIFT_PRESETS.map((preset) => {
+                    const active =
+                      form.workStartTime === preset.start && form.workEndTime === preset.end
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setForm({ ...form, workStartTime: preset.start, workEndTime: preset.end })
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                          active
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-100/60'
+                        }`}
+                      >
+                        {preset.label} ({preset.start}–{preset.end})
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Jam Masuk (Clock In)">
+                    <input
+                      type="time"
+                      value={form.workStartTime || ''}
+                      onChange={(e) => setForm({ ...form, workStartTime: e.target.value })}
+                      className={inputCls}
+                    />
+                  </Field>
+                  <Field label="Jam Pulang (Clock Out)">
+                    <input
+                      type="time"
+                      value={form.workEndTime || ''}
+                      onChange={(e) => setForm({ ...form, workEndTime: e.target.value })}
+                      className={inputCls}
+                    />
+                  </Field>
+                </div>
+
+                <p className="text-[11px] text-emerald-900/80">
+                  Jadwal aktif:{' '}
+                  <strong>
+                    {previewSchedule.workStartTime} – {previewSchedule.workEndTime}
+                  </strong>{' '}
+                  ({formatDurationMinutes(previewSchedule.scheduledDurationMinutes)} • toleransi telat{' '}
+                  {previewSchedule.lateToleranceMinutes} mnt).{' '}
+                  {previewSchedule.isCustom
+                    ? 'Menggunakan jadwal khusus karyawan ini.'
+                    : 'Mengikuti jam kerja default kantor (kosongkan untuk default).'}
+                </p>
+              </div>
+            )
+          })()}
+
           <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setEmpModal(false)} className={btnSecondary}>Batal</button>
             <button type="submit" className={btnPrimary}>Simpan</button>
