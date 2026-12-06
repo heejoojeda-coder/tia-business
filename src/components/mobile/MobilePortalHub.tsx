@@ -159,13 +159,13 @@ export const MobilePortalHub: React.FC<MobilePortalHubProps> = ({
     }
   }, [hideBalance])
 
-  const greetingText = useMemo(() => {
+  const [greetingText] = useState<string>(() => {
     const h = new Date().getHours()
     if (h >= 4 && h < 11) return 'Selamat Pagi'
     if (h >= 11 && h < 15) return 'Selamat Siang'
     if (h >= 15 && h < 18) return 'Selamat Sore'
     return 'Selamat Malam'
-  }, [])
+  })
 
   const todayISO = getTodayISO()
 

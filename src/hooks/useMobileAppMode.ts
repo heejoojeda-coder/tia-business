@@ -30,8 +30,6 @@ export function useMobileAppMode(): MobileAppModeState {
       setIsSmallViewport(ev.matches)
     }
 
-    setIsSmallViewport(mql.matches)
-
     if (typeof mql.addEventListener === 'function') {
       mql.addEventListener('change', handleChange)
       return () => mql.removeEventListener('change', handleChange)
