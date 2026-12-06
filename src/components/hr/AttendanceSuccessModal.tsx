@@ -100,7 +100,7 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
           boxShadow:
             '0 20px 45px -12px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
         }}
-        className="relative w-full max-w-[330px] sm:max-w-[410px] max-h-[90vh] overflow-y-auto rounded-[22px] sm:rounded-[26px] border border-white/85 p-4 sm:p-5 box-border"
+        className="relative w-full max-w-[330px] sm:max-w-[390px] overflow-hidden rounded-[22px] sm:rounded-[26px] border border-white/85 p-4 sm:p-5 box-border"
       >
         {/* Ambient liquid glow */}
         <div
@@ -225,23 +225,23 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
         </div>
 
         {/* Compact Frosted Info Box */}
-        <div className="relative z-10 mt-3.5 mb-3.5 rounded-2xl bg-white/55 backdrop-blur-md border border-white/80 p-2.5 sm:p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 shadow-xs">
-          {/* Nama */}
-          <div className="col-span-2 sm:col-span-1 flex items-center sm:items-start gap-2 pb-2 sm:pb-0 border-b sm:border-b-0 sm:border-r border-slate-200/70 sm:pr-2">
-            <div className="w-6 h-6 rounded-full bg-sky-500/15 flex items-center justify-center shrink-0">
-              <User className="w-3 h-3 text-sky-700" />
+        <div className="relative z-10 mt-3.5 mb-3.5 rounded-2xl bg-white/55 backdrop-blur-md border border-white/80 p-3 grid grid-cols-2 gap-2.5 shadow-xs">
+          {/* Nama (baris penuh agar tidak terpotong) */}
+          <div className="col-span-2 flex items-center gap-2.5 pb-2 border-b border-slate-200/70">
+            <div className="w-7 h-7 rounded-full bg-sky-500/15 flex items-center justify-center shrink-0">
+              <User className="w-3.5 h-3.5 text-sky-700" />
             </div>
-            <div className="min-w-0">
-              <div className="text-[10px] text-slate-500 leading-none">Nama</div>
-              <div className="text-[11.5px] font-bold text-slate-900 leading-tight mt-0.5 truncate">
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] text-slate-500 leading-none">Nama Karyawan</div>
+              <div className="text-xs font-bold text-slate-900 leading-snug mt-0.5 break-words">
                 {data.employee.name}
               </div>
             </div>
           </div>
 
           {/* Waktu */}
-          <div className="flex items-start gap-2 sm:border-r border-slate-200/70 sm:pr-2">
-            <div className="w-6 h-6 rounded-full bg-sky-500/15 flex items-center justify-center shrink-0">
+          <div className="flex items-start gap-2 border-r border-slate-200/70 pr-2">
+            <div className="w-6 h-6 rounded-full bg-sky-500/15 flex items-center justify-center shrink-0 mt-0.5">
               <Clock className="w-3 h-3 text-sky-700" />
             </div>
             <div className="min-w-0">
@@ -258,15 +258,15 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
 
           {/* Jabatan */}
           <div className="flex items-start gap-2">
-            <div className="w-6 h-6 rounded-full bg-sky-500/15 flex items-center justify-center shrink-0">
+            <div className="w-6 h-6 rounded-full bg-sky-500/15 flex items-center justify-center shrink-0 mt-0.5">
               <Briefcase className="w-3 h-3 text-sky-700" />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] text-slate-500 leading-none">Jabatan</div>
-              <div className="text-[11.5px] font-bold text-slate-900 leading-tight mt-0.5 truncate">
+              <div className="text-[11.5px] font-bold text-slate-900 leading-tight mt-0.5 break-words">
                 {data.employee.position || 'Karyawan'}
               </div>
-              <div className="text-[10px] text-slate-500 leading-tight truncate">
+              <div className="text-[10px] text-slate-500 leading-tight">
                 {data.employee.department}
               </div>
             </div>

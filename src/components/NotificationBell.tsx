@@ -9,7 +9,7 @@ const KIND_ICON: Record<AppNotificationKind, { bg: string; icon: React.ReactNode
     icon: <LogIn className="w-3.5 h-3.5" />,
   },
   clock_out: {
-    bg: 'bg-indigo-100 text-indigo-700',
+    bg: 'bg-indigo-100 text-[#007D85]',
     icon: <LogOut className="w-3.5 h-3.5" />,
   },
   transaction: {
@@ -76,7 +76,7 @@ export const NotificationBell: React.FC<{ variant?: 'topbar' | 'hub' }> = ({
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] premium-card rounded-3xl shadow-2xl z-50 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
             <div>
               <div className="text-xs font-extrabold text-slate-900">Notifikasi Aplikasi</div>

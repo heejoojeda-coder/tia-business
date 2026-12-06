@@ -13,8 +13,8 @@ const KIND_STYLES: Record<
     icon: <LogIn className="w-4 h-4" />,
   },
   clock_out: {
-    border: 'border-indigo-200 bg-white',
-    iconBg: 'bg-indigo-100 text-indigo-700',
+    border: 'border-teal-200 bg-white',
+    iconBg: 'bg-indigo-100 text-[#007D85]',
     icon: <LogOut className="w-4 h-4" />,
   },
   transaction: {

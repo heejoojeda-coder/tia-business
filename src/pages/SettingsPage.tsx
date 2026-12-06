@@ -43,7 +43,7 @@ import {
   PairedBluetoothDevice,
   printReceipt,
 } from '../utils/printer'
-import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard } from '../components/ui'
+import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
 import { DevicePermissionsPanel } from '../components/DevicePermissionsPanel'
 
 type SettingsTab = 'rbac' | 'business' | 'receipt' | 'printer' | 'permissions' | 'sheets'
@@ -535,80 +535,30 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {isFullSettings && (
-          <>
-            <button
-              onClick={() => setTab('rbac')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                tab === 'rbac'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <Shield className="w-4 h-4" />
-              <span>Pengguna &amp; Hak Akses</span>
-            </button>
-            <button
-              onClick={() => setTab('business')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                tab === 'business'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              <span>Profil Bisnis</span>
-            </button>
-            <button
-              onClick={() => setTab('receipt')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                tab === 'receipt'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <Receipt className="w-4 h-4" />
-              <span>Pengaturan Struk</span>
-            </button>
-            <button
-              onClick={() => setTab('permissions')}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                tab === 'permissions'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Izin Perangkat</span>
-            </button>
-          </>
-        )}
-        <button
-          onClick={() => setTab('printer')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-            tab === 'printer'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <Printer className="w-4 h-4" />
-          <span>Pengaturan Printer</span>
-        </button>
-        {isFullSettings && (
-          <button
-            onClick={() => setTab('sheets')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-              tab === 'sheets'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Cloud className="w-4 h-4" />
-            <span>Database Google Sheets &amp; Backup</span>
-          </button>
-        )}
-      </div>
+      <TabBar
+        tabs={[
+          ...(isFullSettings
+            ? [
+                { key: 'rbac' as SettingsTab, label: 'Pengguna & Hak Akses', icon: <Shield className="w-4 h-4" /> },
+                { key: 'business' as SettingsTab, label: 'Profil Bisnis', icon: <Building2 className="w-4 h-4" /> },
+                { key: 'receipt' as SettingsTab, label: 'Pengaturan Struk', icon: <Receipt className="w-4 h-4" /> },
+                { key: 'permissions' as SettingsTab, label: 'Izin Perangkat', icon: <ShieldCheck className="w-4 h-4" /> },
+              ]
+            : []),
+          { key: 'printer' as SettingsTab, label: 'Pengaturan Printer', icon: <Printer className="w-4 h-4" /> },
+          ...(isFullSettings
+            ? [
+                {
+                  key: 'sheets' as SettingsTab,
+                  label: 'Google Sheets & Backup',
+                  icon: <Cloud className="w-4 h-4" />,
+                },
+              ]
+            : []),
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
 
       {/* TAB 1: USER MANAGEMENT & RBAC */}
       {tab === 'rbac' && (
@@ -638,7 +588,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Daftar Pengguna */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="premium-card rounded-3xl p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-slate-900">Manajemen Pengguna</h3>
@@ -844,7 +794,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Matriks Hak Akses per Role */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <div className="premium-card rounded-3xl p-5">
             <h3 className="font-bold text-slate-900 mb-1">Matriks Hak Akses per Role</h3>
             <p className="text-xs text-slate-500 mb-4">
               Atur modul mana saja yang dapat dibuka oleh masing-masing role. Perubahan berlaku
@@ -902,7 +852,7 @@ export const SettingsPage: React.FC = () => {
       {tab === 'business' && (
         <form
           onSubmit={handleSaveBusiness}
-          className="bg-white rounded-2xl border border-slate-200 p-5 max-w-2xl space-y-4"
+          className="premium-card rounded-3xl p-5 max-w-2xl space-y-4"
         >
           <div>
             <h3 className="font-bold text-slate-900">Profil Bisnis &amp; Pengaturan Struk</h3>
@@ -971,7 +921,7 @@ export const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleSaveReceipt}
-            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
+            className="lg:col-span-7 premium-card rounded-3xl p-5 space-y-4"
           >
             <div>
               <h3 className="font-bold text-slate-900">Pengaturan Tampilan Struk</h3>
@@ -1151,7 +1101,7 @@ export const SettingsPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleSavePrinter}
-            className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 space-y-5"
+            className="lg:col-span-8 premium-card rounded-3xl p-5 space-y-5"
           >
             <div>
               <h3 className="font-bold text-slate-900">Pengaturan Printer Kasir (Thermal &amp; Umum)</h3>
@@ -1228,7 +1178,7 @@ export const SettingsPage: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
-                    <Printer className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <Printer className="w-4 h-4 text-[#007D85] shrink-0" />
                     <span>Dialog Print Browser (iOS / USB / WiFi)</span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
@@ -1450,7 +1400,7 @@ export const SettingsPage: React.FC = () => {
 
       {/* TAB: IZIN PERANGKAT */}
       {tab === 'permissions' && (
-        <div className="max-w-3xl bg-white rounded-2xl border border-slate-200 p-5">
+        <div className="max-w-3xl premium-card rounded-3xl p-5">
           <DevicePermissionsPanel />
         </div>
       )}
@@ -1459,7 +1409,7 @@ export const SettingsPage: React.FC = () => {
       {tab === 'sheets' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-5">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="premium-card rounded-3xl p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="font-bold text-slate-900">
@@ -1565,7 +1515,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {/* Backup & Restore */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div className="premium-card rounded-3xl p-5 space-y-4">
               <div>
                 <h3 className="font-bold text-slate-900">Backup &amp; Restore (JSON)</h3>
                 <p className="text-xs text-slate-500">

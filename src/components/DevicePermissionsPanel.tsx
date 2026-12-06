@@ -352,7 +352,7 @@ export const DevicePermissionsPanel: React.FC = () => {
         {/* 2. Kamera */}
         <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-50 text-[#007D85] flex items-center justify-center shrink-0">
               <Camera className="w-4 h-4" />
             </div>
             <div>
@@ -466,7 +466,7 @@ export const DevicePermissionsPanel: React.FC = () => {
             )}
             <span>Cara Membuka Blokir Izin Kamera / Lokasi di HP (Android &amp; iPhone)</span>
           </span>
-          <span className="text-[11px] text-indigo-600">{showGuide || hasAnyDenied ? 'Tutup' : 'Lihat'}</span>
+          <span className="text-[11px] text-[#007D85]">{showGuide || hasAnyDenied ? 'Tutup' : 'Lihat'}</span>
         </button>
 
         {(showGuide || hasAnyDenied) && (
