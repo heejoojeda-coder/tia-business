@@ -380,12 +380,12 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       {/* ===== EMPLOYEES ===== */}
       {tab === 'employees' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
             <StatCard label="Total Pegawai" value={`${db.employees.length}`} />
             <StatCard label="Aktif" value={`${db.employees.filter((e) => e.status === 'Aktif').length}`} tone="text-emerald-600" />
             <StatCard label="Cuti" value={`${db.employees.filter((e) => e.status === 'Cuti').length}`} tone="text-amber-600" />
             <StatCard
-              label="Total Gaji Pokok + Tunjangan"
+              label="Gaji + Tunjangan"
               value={formatRupiah(activeEmployees.reduce((s, e) => s + e.baseSalary + e.allowance, 0))}
             />
           </div>
@@ -439,7 +439,104 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 </button>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Employee Card List (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {filteredEmployees.map((e) => {
+                const linkedUser = findLinkedPortalUser(e)
+                const schedule = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
+                return (
+                  <div
+                    key={e.id}
+                    className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-sm shrink-0">
+                          {e.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 truncate">
+                            {e.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {e.position} • {e.department}
+                          </div>
+                          <div className="mds-numeric text-[10px] text-slate-400 truncate">
+                            {e.nip}
+                            {e.nik ? ` • NIK ${e.nik}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          e.status === 'Aktif'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : e.status === 'Cuti'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {e.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-600">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-semibold">
+                        <Clock className="w-3 h-3 text-[#00A3AD]" />
+                        {schedule.workStartTime}–{schedule.workEndTime}
+                      </span>
+                      {linkedUser ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                          <Link2 className="w-3 h-3" />
+                          {ROLE_LABELS[linkedUser.role]}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
+                          Belum Terhubung Akun
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Gaji Pokok</span>
+                        <span className="mds-numeric text-xs font-extrabold text-slate-900">
+                          {formatRupiah(e.baseSalary)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openForm(e)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.confirm(`Hapus pegawai ${e.name}?`) && deleteEmployee(e.id)
+                          }
+                          className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
+                          aria-label="Hapus pegawai"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+              {filteredEmployees.length === 0 && (
+                <div className="text-center text-xs text-slate-400 py-8">
+                  Tidak ada data pegawai ditemukan.
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -805,7 +902,104 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 Export CSV
               </button>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Employee Card List (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {filteredEmployees.map((e) => {
+                const linkedUser = findLinkedPortalUser(e)
+                const schedule = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
+                return (
+                  <div
+                    key={e.id}
+                    className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-sm shrink-0">
+                          {e.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 truncate">
+                            {e.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {e.position} • {e.department}
+                          </div>
+                          <div className="mds-numeric text-[10px] text-slate-400 truncate">
+                            {e.nip}
+                            {e.nik ? ` • NIK ${e.nik}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          e.status === 'Aktif'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : e.status === 'Cuti'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {e.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-600">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-semibold">
+                        <Clock className="w-3 h-3 text-[#00A3AD]" />
+                        {schedule.workStartTime}–{schedule.workEndTime}
+                      </span>
+                      {linkedUser ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                          <Link2 className="w-3 h-3" />
+                          {ROLE_LABELS[linkedUser.role]}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
+                          Belum Terhubung Akun
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Gaji Pokok</span>
+                        <span className="mds-numeric text-xs font-extrabold text-slate-900">
+                          {formatRupiah(e.baseSalary)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openForm(e)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.confirm(`Hapus pegawai ${e.name}?`) && deleteEmployee(e.id)
+                          }
+                          className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
+                          aria-label="Hapus pegawai"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+              {filteredEmployees.length === 0 && (
+                <div className="text-center text-xs text-slate-400 py-8">
+                  Tidak ada data pegawai ditemukan.
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -910,7 +1104,104 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Employee Card List (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {filteredEmployees.map((e) => {
+                const linkedUser = findLinkedPortalUser(e)
+                const schedule = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
+                return (
+                  <div
+                    key={e.id}
+                    className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-sm shrink-0">
+                          {e.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 truncate">
+                            {e.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {e.position} • {e.department}
+                          </div>
+                          <div className="mds-numeric text-[10px] text-slate-400 truncate">
+                            {e.nip}
+                            {e.nik ? ` • NIK ${e.nik}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          e.status === 'Aktif'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : e.status === 'Cuti'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {e.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-600">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-semibold">
+                        <Clock className="w-3 h-3 text-[#00A3AD]" />
+                        {schedule.workStartTime}–{schedule.workEndTime}
+                      </span>
+                      {linkedUser ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                          <Link2 className="w-3 h-3" />
+                          {ROLE_LABELS[linkedUser.role]}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
+                          Belum Terhubung Akun
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Gaji Pokok</span>
+                        <span className="mds-numeric text-xs font-extrabold text-slate-900">
+                          {formatRupiah(e.baseSalary)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openForm(e)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.confirm(`Hapus pegawai ${e.name}?`) && deleteEmployee(e.id)
+                          }
+                          className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
+                          aria-label="Hapus pegawai"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+              {filteredEmployees.length === 0 && (
+                <div className="text-center text-xs text-slate-400 py-8">
+                  Tidak ada data pegawai ditemukan.
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">

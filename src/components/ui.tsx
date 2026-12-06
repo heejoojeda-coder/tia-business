@@ -194,7 +194,7 @@ export const StatCard: React.FC<{
   const sparkId = React.useId()
 
   return (
-    <div className="premium-card premium-card-hover relative overflow-hidden rounded-2xl p-4 sm:p-5">
+    <div className="premium-card premium-card-hover relative overflow-hidden rounded-2xl p-3.5 sm:p-5">
       {/* Subtle corner glow */}
       <div
         className={`pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-gradient-to-br ${style.glow} blur-2xl`}
@@ -224,9 +224,9 @@ export const StatCard: React.FC<{
         )}
       </div>
 
-      <div className="relative mt-3 flex items-end justify-between gap-2">
+      <div className="relative mt-2 sm:mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <div className={`text-xl sm:text-2xl font-extrabold tracking-tight mds-numeric truncate ${tone}`}>
+          <div className={`text-lg sm:text-2xl font-extrabold tracking-tight mds-numeric truncate ${tone}`}>
             {value}
           </div>
           {hint && <div className="text-[11px] text-slate-500 mt-1 leading-snug">{hint}</div>}
