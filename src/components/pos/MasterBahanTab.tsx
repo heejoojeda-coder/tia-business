@@ -204,21 +204,25 @@ export const MasterBahanTab: React.FC<MasterBahanTabProps> = ({
 
       {/* Modal Tambah / Edit Bahan */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl sm:rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
               <h4 className="font-extrabold text-sm text-[#0F172A]">
                 {editingItem ? 'Edit Bahan Baku' : 'Tambah Bahan Baku Baru'}
               </h4>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                aria-label="Tutup"
+                className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs">
+            <form
+              onSubmit={handleSubmit}
+              className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5"
+            >
               <div>
                 <label className="block font-bold text-[#0F172A] mb-1">Nama Bahan Baku *</label>
                 <input

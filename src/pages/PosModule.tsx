@@ -1659,7 +1659,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             {/* Product Grid */}
-            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${cart.length > 0 ? 'pb-20 xl:pb-0' : ''}`}>
+            <div className={`grid grid-cols-2 sm:grid-cols-3 gap-3 ${cart.length > 0 ? 'pb-32 xl:pb-0' : ''}`}>
               {filteredPosProducts.map((p) => {
                 const b = inferProductBrand(p)
                 const inCart = cart.find((i) => i.productId === p.id)
@@ -2014,7 +2014,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
 
           {/* Floating Cart Bar khusus Mobile & Tablet (< xl) */}
           {cart.length > 0 && !mobileCartOpen && (
-            <div className="xl:hidden fixed bottom-[92px] lg:bottom-4 inset-x-3 sm:inset-x-6 z-30 no-print">
+            <div className="xl:hidden fixed bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-4 inset-x-3 sm:inset-x-6 z-30 no-print">
               <button
                 type="button"
                 onClick={() => setMobileCartOpen(true)}
@@ -2743,12 +2743,13 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       {receipt && (() => {
         const rSet = getEffectiveReceiptSettings(db.settings)
         return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
-          <div className="bg-white text-slate-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl relative text-xs receipt-print">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white text-slate-900 w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl p-5 sm:p-6 shadow-2xl relative text-xs receipt-print">
             <button
               type="button"
               onClick={() => setReceipt(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 no-print cursor-pointer"
+              aria-label="Tutup struk"
+              className="absolute top-3.5 right-3.5 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 no-print cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
