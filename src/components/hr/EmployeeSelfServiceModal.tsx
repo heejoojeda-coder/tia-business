@@ -26,6 +26,12 @@ import {
   GeoPosition,
   getCurrentPosition,
 } from '../../utils/geo'
+import {
+  evaluateClockIn,
+  evaluateClockOut,
+  formatShortDuration,
+  resolveEmployeeSchedule,
+} from '../../utils/workSchedule'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal } from '../ui'
 
 export type SelfServiceTab = 'clock' | 'leaves' | 'corrections'
@@ -52,13 +58,6 @@ function getCurrentTimeHHMM(): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function isLateCheckIn(checkInTime: string, workStartTime: string, toleranceMinutes: number): boolean {
-  const [ch, cm] = checkInTime.split(':').map(Number)
-  const [wh, wm] = workStartTime.split(':').map(Number)
-  if (Number.isNaN(ch) || Number.isNaN(cm) || Number.isNaN(wh) || Number.isNaN(wm)) return false
-  return ch * 60 + cm > wh * 60 + wm + (toleranceMinutes || 0)
-}
-
 export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> = ({
   open,
   initialTab = 'clock',
@@ -79,7 +78,17 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
   } = useApp()
 
   const attSettings = db.settings.attendanceSettings || DEFAULT_ATTENDANCE_SETTINGS
+  const mySchedule = resolveEmployeeSchedule(myEmployee, attSettings)
   const today = getTodayISO()
+  const myTodayInEval = myTodayAttendance?.checkIn
+    ? evaluateClockIn(myTodayAttendance.checkIn, mySchedule)
+    : null
+  const myTodayOutEval = myTodayAttendance?.checkOut
+    ? evaluateClockOut(myTodayAttendance.checkOut, mySchedule, myTodayAttendance.checkIn)
+    : null
+  const liveNowHHMM = getCurrentTimeHHMM()
+  const liveInEval = evaluateClockIn(liveNowHHMM, mySchedule)
+  const liveOutEval = evaluateClockOut(liveNowHHMM, mySchedule, myTodayAttendance?.checkIn)
 
   const [activeTab, setActiveTab] = useState<SelfServiceTab>(initialTab)
   const [notice, setNotice] = useState<string | null>(null)
@@ -102,8 +111,8 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
 
   // Correction form state
   const [corrDate, setCorrDate] = useState(today)
-  const [corrCheckIn, setCorrCheckIn] = useState('08:00')
-  const [corrCheckOut, setCorrCheckOut] = useState('17:00')
+  const [corrCheckIn, setCorrCheckIn] = useState(mySchedule.workStartTime)
+  const [corrCheckOut, setCorrCheckOut] = useState(mySchedule.workEndTime)
   const [corrStatus, setCorrStatus] = useState<AttendanceStatus>('Hadir')
   const [corrReason, setCorrReason] = useState('')
   const [corrSubmitting, setCorrSubmitting] = useState(false)
@@ -175,6 +184,8 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
       setNotice(null)
       setSelfieDataUrl(null)
       setCameraError(null)
+      setCorrCheckIn(myTodayAttendance?.checkIn || mySchedule.workStartTime)
+      setCorrCheckOut(myTodayAttendance?.checkOut || mySchedule.workEndTime)
       if (initialTab === 'clock' && myEmployee && clockMode !== 'done') {
         fetchGeo()
         if (attSettings.requireSelfie) startCamera()
@@ -281,19 +292,19 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
     try {
       const timeNow = getCurrentTimeHHMM()
       if (clockMode === 'in') {
-        const late = isLateCheckIn(
-          timeNow,
-          attSettings.workStartTime,
-          attSettings.lateToleranceMinutes
-        )
-        const nextStatus: AttendanceStatus = late ? 'Terlambat' : 'Hadir'
+        const inEval = evaluateClockIn(timeNow, mySchedule)
+        const nextStatus: AttendanceStatus = inEval?.status || 'Hadir'
+        const gpsNote = `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
+        const schedNote = inEval?.isLate
+          ? ` • ${inEval.label} (Jadwal ${mySchedule.workStartTime})`
+          : ` • Jadwal ${mySchedule.workStartTime}–${mySchedule.workEndTime}`
         await upsertAttendance({
           employeeId: myEmployee.id,
           date: today,
           checkIn: timeNow,
           checkOut: myTodayAttendance?.checkOut,
           status: nextStatus,
-          notes: `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`,
+          notes: `${gpsNote}${schedNote}`,
           checkInLat: geo?.lat,
           checkInLng: geo?.lng,
           checkInDistance: distanceMeters ?? undefined,
@@ -303,15 +314,19 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
         setSelfieDataUrl(null)
         onClockSuccess?.('in')
       } else {
+        const outEval = evaluateClockOut(timeNow, mySchedule, myTodayAttendance?.checkIn)
+        const outTag =
+          outEval && (outEval.isEarlyLeave || outEval.isOvertime) ? ` • ${outEval.label}` : ''
+        const baseNotes =
+          myTodayAttendance?.notes ||
+          `Clock Out via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
         await upsertAttendance({
           employeeId: myEmployee.id,
           date: today,
           checkIn: myTodayAttendance?.checkIn,
           checkOut: timeNow,
           status: myTodayAttendance?.status || 'Hadir',
-          notes:
-            myTodayAttendance?.notes ||
-            `Clock Out via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`,
+          notes: outTag && !baseNotes.includes(outTag) ? `${baseNotes}${outTag}` : baseNotes,
           checkInLat: myTodayAttendance?.checkInLat,
           checkInLng: myTodayAttendance?.checkInLng,
           checkInDistance: myTodayAttendance?.checkInDistance,
@@ -419,8 +434,14 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <div className="text-sm font-extrabold text-slate-900">{myEmployee.name}</div>
-                <div className="text-[11px] text-slate-500">
-                  {myEmployee.nip} • {myEmployee.position} ({myEmployee.department})
+                <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
+                  <span>
+                    {myEmployee.nip} • {myEmployee.position} ({myEmployee.department})
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                    <Clock className="w-3 h-3" />
+                    Jam Kerja {mySchedule.workStartTime} – {mySchedule.workEndTime}
+                  </span>
                 </div>
               </div>
               <div className="flex gap-1.5">
@@ -461,28 +482,50 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div className="text-[10px] font-bold uppercase text-slate-400">
-                      Clock In Hari Ini ({today})
+                      Clock In ({mySchedule.workStartTime})
                     </div>
                     <div className="text-lg font-extrabold text-slate-900 mt-0.5">
                       {myTodayAttendance?.checkIn || '--:--'}
                     </div>
                     {myTodayAttendance?.status && (
-                      <div className="text-[11px] font-semibold text-emerald-700">
-                        Status: {myTodayAttendance.status}
+                      <div
+                        className={`text-[11px] font-semibold ${
+                          myTodayInEval?.isLate ? 'text-amber-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        {myTodayAttendance.status}
+                        {myTodayInEval ? ` • ${myTodayInEval.label}` : ''}
                       </div>
                     )}
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div className="text-[10px] font-bold uppercase text-slate-400">
-                      Clock Out Hari Ini
+                      Clock Out ({mySchedule.workEndTime})
                     </div>
                     <div className="text-lg font-extrabold text-slate-900 mt-0.5">
                       {myTodayAttendance?.checkOut || '--:--'}
                     </div>
-                    {myTodayAttendance?.checkOutDistance !== undefined && (
-                      <div className="text-[11px] text-indigo-700">
-                        Jarak: {formatDistance(myTodayAttendance.checkOutDistance)}
+                    {myTodayOutEval ? (
+                      <div
+                        className={`text-[11px] font-semibold ${
+                          myTodayOutEval.isEarlyLeave
+                            ? 'text-rose-700'
+                            : myTodayOutEval.isOvertime
+                            ? 'text-indigo-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {myTodayOutEval.label}
+                        {myTodayOutEval.workedMinutes !== null
+                          ? ` • ${formatShortDuration(myTodayOutEval.workedMinutes)}`
+                          : ''}
                       </div>
+                    ) : (
+                      myTodayAttendance?.checkOutDistance !== undefined && (
+                        <div className="text-[11px] text-indigo-700">
+                          Jarak: {formatDistance(myTodayAttendance.checkOutDistance)}
+                        </div>
+                      )
                     )}
                   </div>
                 </div>
@@ -501,6 +544,40 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                   </div>
                 ) : (
                   <>
+                    {/* Status Sinkronisasi Jadwal Kerja */}
+                    <div
+                      className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                        clockMode === 'in'
+                          ? liveInEval?.isLate
+                            ? 'bg-amber-50 border-amber-200 text-amber-900'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : liveOutEval?.isEarlyLeave
+                          ? 'bg-amber-50 border-amber-200 text-amber-900'
+                          : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                      }`}
+                    >
+                      <div>
+                        <div className="font-bold flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>
+                            Jadwal Kerja Anda: {mySchedule.workStartTime} – {mySchedule.workEndTime}
+                          </span>
+                        </div>
+                        <div className="text-[11px] opacity-85 mt-0.5">
+                          {clockMode === 'in'
+                            ? `Pukul ${liveNowHHMM} • Akan tercatat ${liveInEval?.status || 'Hadir'} (${
+                                liveInEval?.label || 'Tepat waktu'
+                              }, toleransi ${mySchedule.lateToleranceMinutes} mnt)`
+                            : `Pukul ${liveNowHHMM} • ${liveOutEval?.label || 'Sesuai jadwal'}${
+                                liveOutEval?.workedMinutes !== null &&
+                                liveOutEval?.workedMinutes !== undefined
+                                  ? ` • Total kerja ${formatShortDuration(liveOutEval.workedMinutes)}`
+                                  : ''
+                              }`}
+                        </div>
+                      </div>
+                    </div>
+
                     {/* GPS Status */}
                     <div
                       className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
@@ -799,8 +876,8 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                           const rec = db.attendance.find(
                             (a) => a.employeeId === myEmployee.id && a.date === e.target.value
                           )
-                          setCorrCheckIn(rec?.checkIn || '08:00')
-                          setCorrCheckOut(rec?.checkOut || '17:00')
+                          setCorrCheckIn(rec?.checkIn || mySchedule.workStartTime)
+                          setCorrCheckOut(rec?.checkOut || mySchedule.workEndTime)
                           setCorrStatus(rec?.status || 'Hadir')
                         }}
                         className={inputCls}

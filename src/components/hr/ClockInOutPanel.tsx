@@ -24,6 +24,12 @@ import {
   getCurrentPosition,
 } from '../../utils/geo'
 import { getTodayISO } from '../../utils/format'
+import {
+  evaluateClockIn,
+  evaluateClockOut,
+  formatShortDuration,
+  resolveEmployeeSchedule,
+} from '../../utils/workSchedule'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal } from '../ui'
 import { ShiftSalesReportModal } from './ShiftSalesReportModal'
 
@@ -43,15 +49,6 @@ interface ClockInOutPanelProps {
 function getCurrentTimeHHMM(): string {
   const d = new Date()
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
-function isLateCheckIn(checkInTime: string, workStartTime: string, toleranceMinutes: number): boolean {
-  const [ch, cm] = checkInTime.split(':').map(Number)
-  const [wh, wm] = workStartTime.split(':').map(Number)
-  if (Number.isNaN(ch) || Number.isNaN(cm) || Number.isNaN(wh) || Number.isNaN(wm)) return false
-  const checkMins = ch * 60 + cm
-  const limitMins = wh * 60 + wm + (toleranceMinutes || 0)
-  return checkMins > limitMins
 }
 
 export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
@@ -131,9 +128,19 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
 
   const today = getTodayISO()
   const selectedEmployee = activeEmployees.find((e) => e.id === selectedEmpId)
+  const selectedSchedule = resolveEmployeeSchedule(selectedEmployee, attSettings)
   const todayRecord: AttendanceRecord | undefined = db.attendance.find(
     (a) => a.employeeId === selectedEmpId && a.date === today
   )
+  const todayInEval = todayRecord?.checkIn
+    ? evaluateClockIn(todayRecord.checkIn, selectedSchedule)
+    : null
+  const todayOutEval = todayRecord?.checkOut
+    ? evaluateClockOut(todayRecord.checkOut, selectedSchedule, todayRecord.checkIn)
+    : null
+  const liveTimeHHMM = getCurrentTimeHHMM()
+  const liveClockInEval = evaluateClockIn(liveTimeHHMM, selectedSchedule)
+  const liveClockOutEval = evaluateClockOut(liveTimeHHMM, selectedSchedule, todayRecord?.checkIn)
 
   const distanceMeters =
     geo !== null
@@ -272,21 +279,19 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
     try {
       const timeNow = getCurrentTimeHHMM()
       if (modalMode === 'in') {
-        const late = isLateCheckIn(
-          timeNow,
-          attSettings.workStartTime,
-          attSettings.lateToleranceMinutes
-        )
-        const nextStatus: AttendanceStatus = late ? 'Terlambat' : 'Hadir'
+        const inEval = evaluateClockIn(timeNow, selectedSchedule)
+        const nextStatus: AttendanceStatus = inEval?.status || 'Hadir'
+        const gpsNote = `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
+        const schedNote = inEval?.isLate
+          ? ` • ${inEval.label} (Jadwal ${selectedSchedule.workStartTime})`
+          : ` • Jadwal ${selectedSchedule.workStartTime}–${selectedSchedule.workEndTime}`
         await upsertAttendance({
           employeeId: selectedEmployee.id,
           date: today,
           checkIn: timeNow,
           checkOut: todayRecord?.checkOut,
           status: nextStatus,
-          notes:
-            todayRecord?.notes ||
-            `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`,
+          notes: todayRecord?.notes || `${gpsNote}${schedNote}`,
           checkInLat: geo?.lat,
           checkInLng: geo?.lng,
           checkInDistance: distanceMeters ?? undefined,
@@ -297,18 +302,24 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
           checkOutPhoto: todayRecord?.checkOutPhoto,
         })
         onNotice(
-          `Clock In ${selectedEmployee.name} berhasil pukul ${timeNow} (${nextStatus}).`
+          `Clock In ${selectedEmployee.name} berhasil pukul ${timeNow} (${nextStatus}${
+            inEval ? ` • ${inEval.label}` : ''
+          }).`
         )
       } else {
+        const outEval = evaluateClockOut(timeNow, selectedSchedule, todayRecord?.checkIn)
+        const outTag =
+          outEval && (outEval.isEarlyLeave || outEval.isOvertime) ? ` • ${outEval.label}` : ''
+        const baseNotes =
+          todayRecord?.notes ||
+          `Clock Out via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
         await upsertAttendance({
           employeeId: selectedEmployee.id,
           date: today,
           checkIn: todayRecord?.checkIn,
           checkOut: timeNow,
           status: todayRecord?.status || 'Hadir',
-          notes:
-            todayRecord?.notes ||
-            `Clock Out via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`,
+          notes: outTag && !baseNotes.includes(outTag) ? `${baseNotes}${outTag}` : baseNotes,
           checkInLat: todayRecord?.checkInLat,
           checkInLng: todayRecord?.checkInLng,
           checkInDistance: todayRecord?.checkInDistance,
@@ -318,7 +329,11 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
           checkOutDistance: distanceMeters ?? undefined,
           checkOutPhoto: selfieDataUrl || undefined,
         })
-        onNotice(`Clock Out ${selectedEmployee.name} berhasil pukul ${timeNow}.`)
+        onNotice(
+          `Clock Out ${selectedEmployee.name} berhasil pukul ${timeNow}${
+            outEval ? ` (${outEval.label})` : ''
+          }.`
+        )
         setShiftReportInfo({
           employee: selectedEmployee,
           dateISO: today,
@@ -386,8 +401,9 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
             )}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Lokasi: <span className="font-medium text-slate-700">{attSettings.officeName}</span> • Jam
-            Masuk {attSettings.workStartTime} (toleransi {attSettings.lateToleranceMinutes} mnt)
+            Lokasi: <span className="font-medium text-slate-700">{attSettings.officeName}</span> • Default
+            Jam Kerja {attSettings.workStartTime}–{attSettings.workEndTime || '17:00'} (toleransi{' '}
+            {attSettings.lateToleranceMinutes} mnt)
           </p>
         </div>
 
@@ -424,25 +440,57 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
             className={inputCls}
           >
             {activeEmployees.length === 0 && <option value="">Belum ada pegawai aktif</option>}
-            {activeEmployees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name} — {e.position}
-              </option>
-            ))}
+            {activeEmployees.map((e) => {
+              const sch = resolveEmployeeSchedule(e, attSettings)
+              return (
+                <option key={e.id} value={e.id}>
+                  {e.name} ({sch.workStartTime}–{sch.workEndTime})
+                </option>
+              )
+            })}
           </select>
+          {selectedEmployee && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 font-semibold text-slate-700">
+                <Clock className="w-3 h-3 text-indigo-500" />
+                Jadwal: {selectedSchedule.workStartTime} – {selectedSchedule.workEndTime}
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                  selectedSchedule.isCustom
+                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                    : 'bg-slate-200/70 text-slate-600'
+                }`}
+              >
+                {selectedSchedule.isCustom ? 'Jam Khusus' : 'Default Kantor'}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-4 grid grid-cols-2 gap-2.5">
           <div className="bg-white rounded-xl p-2.5 border border-slate-200 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-semibold uppercase text-slate-400">Clock In</div>
+              <div className="text-[10px] font-semibold uppercase text-slate-400">
+                Clock In <span className="font-normal">({selectedSchedule.workStartTime})</span>
+              </div>
               <div className="text-sm font-bold text-slate-900">
                 {todayRecord?.checkIn || '--:--'}
               </div>
-              {todayRecord?.checkInDistance !== undefined && (
-                <div className="text-[10px] text-emerald-600">
-                  {formatDistance(todayRecord.checkInDistance)}
+              {todayInEval ? (
+                <div
+                  className={`text-[10px] font-semibold ${
+                    todayInEval.isLate ? 'text-amber-600' : 'text-emerald-600'
+                  }`}
+                >
+                  {todayInEval.label}
                 </div>
+              ) : (
+                todayRecord?.checkInDistance !== undefined && (
+                  <div className="text-[10px] text-emerald-600">
+                    {formatDistance(todayRecord.checkInDistance)}
+                  </div>
+                )
               )}
             </div>
             {todayRecord?.checkInPhoto && (
@@ -472,14 +520,33 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
 
           <div className="bg-white rounded-xl p-2.5 border border-slate-200 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-semibold uppercase text-slate-400">Clock Out</div>
+              <div className="text-[10px] font-semibold uppercase text-slate-400">
+                Clock Out <span className="font-normal">({selectedSchedule.workEndTime})</span>
+              </div>
               <div className="text-sm font-bold text-slate-900">
                 {todayRecord?.checkOut || '--:--'}
               </div>
-              {todayRecord?.checkOutDistance !== undefined && (
-                <div className="text-[10px] text-indigo-600">
-                  {formatDistance(todayRecord.checkOutDistance)}
+              {todayOutEval ? (
+                <div
+                  className={`text-[10px] font-semibold ${
+                    todayOutEval.isEarlyLeave
+                      ? 'text-rose-600'
+                      : todayOutEval.isOvertime
+                      ? 'text-indigo-600'
+                      : 'text-emerald-600'
+                  }`}
+                >
+                  {todayOutEval.label}
+                  {todayOutEval.workedMinutes !== null
+                    ? ` • ${formatShortDuration(todayOutEval.workedMinutes)}`
+                    : ''}
                 </div>
+              ) : (
+                todayRecord?.checkOutDistance !== undefined && (
+                  <div className="text-[10px] text-indigo-600">
+                    {formatDistance(todayRecord.checkOutDistance)}
+                  </div>
+                )
               )}
             </div>
             {todayRecord?.checkOutPhoto && (
@@ -541,6 +608,43 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
         onClose={closeClockModal}
       >
         <div className="space-y-4">
+          {/* 0. Info Jadwal Kerja Karyawan */}
+          <div
+            className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              modalMode === 'in'
+                ? liveClockInEval?.isLate
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : liveClockOutEval?.isEarlyLeave
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+            }`}
+          >
+            <div>
+              <div className="font-bold flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  Jadwal Kerja: {selectedSchedule.workStartTime} – {selectedSchedule.workEndTime}
+                </span>
+              </div>
+              <div className="text-[11px] opacity-85 mt-0.5">
+                {modalMode === 'in'
+                  ? `Waktu sekarang ${liveTimeHHMM} • Status: ${liveClockInEval?.status || 'Hadir'} (${
+                      liveClockInEval?.label || 'Tepat waktu'
+                    })`
+                  : `Waktu sekarang ${liveTimeHHMM} • ${liveClockOutEval?.label || 'Sesuai jadwal'}${
+                      liveClockOutEval?.workedMinutes !== null &&
+                      liveClockOutEval?.workedMinutes !== undefined
+                        ? ` • Total kerja ${formatShortDuration(liveClockOutEval.workedMinutes)}`
+                        : ''
+                    }`}
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-white/80 text-[10px] font-bold">
+              {selectedSchedule.isCustom ? 'Jadwal Khusus' : 'Default Kantor'}
+            </span>
+          </div>
+
           {/* 1. Status Radius GPS */}
           <div
             className={`p-3.5 rounded-xl border text-xs space-y-2 ${
@@ -753,7 +857,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Radius Maks (meter)">
               <input
                 type="number"
@@ -761,15 +865,6 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                 required
                 value={cfgForm.radiusMeters}
                 onChange={(e) => setCfgForm({ ...cfgForm, radiusMeters: Number(e.target.value) })}
-                className={inputCls}
-              />
-            </Field>
-            <Field label="Jam Masuk Kerja">
-              <input
-                type="time"
-                required
-                value={cfgForm.workStartTime}
-                onChange={(e) => setCfgForm({ ...cfgForm, workStartTime: e.target.value })}
                 className={inputCls}
               />
             </Field>
@@ -785,7 +880,29 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                 className={inputCls}
               />
             </Field>
+            <Field label="Jam Masuk Default">
+              <input
+                type="time"
+                required
+                value={cfgForm.workStartTime}
+                onChange={(e) => setCfgForm({ ...cfgForm, workStartTime: e.target.value })}
+                className={inputCls}
+              />
+            </Field>
+            <Field label="Jam Pulang Default">
+              <input
+                type="time"
+                required
+                value={cfgForm.workEndTime || '17:00'}
+                onChange={(e) => setCfgForm({ ...cfgForm, workEndTime: e.target.value })}
+                className={inputCls}
+              />
+            </Field>
           </div>
+          <p className="text-[11px] text-slate-500">
+            Jam masuk &amp; pulang di atas berlaku sebagai default. Jam kerja khusus per karyawan dapat
+            diatur masing-masing pada menu <strong>Data Pegawai</strong>.
+          </p>
 
           <div className="space-y-2 pt-1">
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
