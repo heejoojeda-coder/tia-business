@@ -2388,40 +2388,42 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       {mainTab === 'reports' && (
         <div className="space-y-5">
           {/* Filter Bar Periode & Brand */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full xl:w-auto">
+              {/* Periode: 1 baris 5 kolom rapi di mobile */}
+              <div className="grid grid-cols-5 sm:inline-flex w-full sm:w-auto items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 {(
                   [
-                    { key: 'hari_ini', label: 'Hari Ini' },
-                    { key: 'tanggal', label: 'Pilih Tanggal' },
-                    { key: '7_hari', label: '7 Hari' },
-                    { key: 'bulan_ini', label: 'Bulan Ini' },
-                    { key: 'semua', label: 'Semua' },
+                    { key: 'hari_ini', label: 'Hari Ini', shortLabel: 'Hari Ini' },
+                    { key: 'tanggal', label: 'Pilih Tanggal', shortLabel: 'Tanggal' },
+                    { key: '7_hari', label: '7 Hari', shortLabel: '7 Hari' },
+                    { key: 'bulan_ini', label: 'Bulan Ini', shortLabel: 'Bulan' },
+                    { key: 'semua', label: 'Semua', shortLabel: 'Semua' },
                   ] as const
                 ).map((p) => (
                   <button
                     key={p.key}
                     type="button"
                     onClick={() => setReportPeriod(p.key)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    className={`px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-center whitespace-nowrap transition cursor-pointer ${
                       reportPeriod === p.key
-                        ? 'bg-[#0F172A] text-white'
+                        ? 'bg-[#0F172A] text-white shadow-2xs'
                         : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
-                    {p.label}
+                    <span className="sm:hidden">{p.shortLabel}</span>
+                    <span className="hidden sm:inline">{p.label}</span>
                   </button>
                 ))}
               </div>
 
               {reportPeriod === 'tanggal' && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 w-full sm:w-auto">
                   <input
                     type="date"
                     value={reportDate}
                     onChange={(e) => setReportDate(e.target.value || getTodayISO())}
-                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#007D85]"
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#007D85]"
                   />
                   <button
                     type="button"
@@ -2430,7 +2432,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       y.setDate(y.getDate() - 1)
                       setReportDate(toLocalYmd(y))
                     }}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#334155] cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#334155] cursor-pointer shrink-0"
                   >
                     Kemarin
                   </button>
@@ -2438,67 +2440,68 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               )}
 
               {/* Filter Laporan Terpisah: Gabungan | HEEJOO | JEDA */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+              <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 {(
                   [
-                    { key: 'ALL', label: 'Gabungan' },
-                    { key: 'HEEJOO', label: 'Khusus HEEJOO' },
-                    { key: 'JEDA', label: 'Khusus JEDA' },
+                    { key: 'ALL', label: 'Gabungan', shortLabel: 'Gabungan' },
+                    { key: 'HEEJOO', label: 'Khusus HEEJOO', shortLabel: 'HEEJOO' },
+                    { key: 'JEDA', label: 'Khusus JEDA', shortLabel: 'JEDA' },
                   ] as const
                 ).map((b) => (
                   <button
                     key={b.key}
                     type="button"
                     onClick={() => setReportBrandFilter(b.key)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold text-center whitespace-nowrap transition cursor-pointer ${
                       reportBrandFilter === b.key
                         ? b.key === 'HEEJOO'
-                          ? 'bg-[#059669] text-white'
+                          ? 'bg-[#059669] text-white shadow-2xs'
                           : b.key === 'JEDA'
-                          ? 'bg-[#D97706] text-white'
-                          : 'bg-[#007D85] text-white'
+                          ? 'bg-[#D97706] text-white shadow-2xs'
+                          : 'bg-[#007D85] text-white shadow-2xs'
                         : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
-                    {b.label}
+                    <span className="sm:hidden">{b.shortLabel}</span>
+                    <span className="hidden sm:inline">{b.label}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
               <button
                 type="button"
                 onClick={copyWhatsAppDailyReport}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs shadow-xs cursor-pointer"
               >
-                <Share2 className="w-3.5 h-3.5" />
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Salin WA</span>
               </button>
               <button
                 type="button"
                 onClick={printDailyReport}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs shadow-xs cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-3.5 h-3.5 shrink-0" />
                 <span>Cetak Report</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportReportPdf}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer"
                 title="Export Laporan Penjualan PDF Format A4 Profesional"
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-3.5 h-3.5 shrink-0" />
                 <span>Export PDF</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportReportExcel}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs shadow-xs cursor-pointer"
                 title="Export Laporan Penjualan Excel (.xlsx)"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
                 <span>Export Excel</span>
               </button>
             </div>
