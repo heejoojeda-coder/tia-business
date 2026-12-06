@@ -9,7 +9,7 @@ on:
     paths:
       - 'src/**'
       - 'android/**'
-      - 'capacitor.config.ts'
+      - 'capacitor.config.json'
       - 'package.json'
       - '.github/workflows/build-android-apk.yml'
 

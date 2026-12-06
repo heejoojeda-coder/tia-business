@@ -252,7 +252,12 @@ public class BluetoothClassicPrinterPlugin extends Plugin {
                     ? address.trim()
                     : connectedAddress;
 
-                if (activeSocket == null || !activeSocket.isConnected() || activeOutput == null) {
+                boolean needReconnect = activeSocket == null
+                    || !activeSocket.isConnected()
+                    || activeOutput == null
+                    || (targetAddress != null && !targetAddress.equalsIgnoreCase(connectedAddress));
+
+                if (needReconnect) {
                     if (targetAddress == null || targetAddress.isEmpty()) {
                         call.reject("Printer Bluetooth belum dipilih. Pilih printer di Pengaturan -> Printer.");
                         return;

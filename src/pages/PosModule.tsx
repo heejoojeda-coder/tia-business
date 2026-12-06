@@ -64,6 +64,7 @@ import {
 import { MasterBahanTab } from '../components/pos/MasterBahanTab'
 import { SimulasiHppTab } from '../components/pos/SimulasiHppTab'
 import { ShiftSalesReportModal } from '../components/hr/ShiftSalesReportModal'
+import { getShiftClosingQuote } from '../utils/shiftReport'
 import { MenuHppModal } from '../components/pos/MenuHppModal'
 import { ResepDetailModal } from '../components/pos/ResepDetailModal'
 
@@ -726,23 +727,28 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     const topLines = bestSellers.map(
       (b, idx) => `${idx + 1}. [${b.brand}] ${b.name} — ${b.qty} porsi (${formatRupiah(b.omset)})`
     )
+    const quote = getShiftClosingQuote(`${reportPeriodLabel}-${session?.user.name || ''}`)
     const text = [
-      `*DAILY REPORT PENJUALAN — Heejoo Jeda*`,
-      `Periode: ${reportPeriodLabel}`,
-      `Filter Brand: ${reportBrandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : reportBrandFilter}`,
-      `----------------------------`,
-      `Total Transaksi: ${activeReportSummary.trxCount} nota (${activeReportSummary.qty} porsi)`,
-      `*Total Omzet: ${formatRupiah(activeReportSummary.omset)}*`,
-      `• HEEJOO: ${formatRupiah(reportHeejoo.omset)} (${heejooShareReport}%)`,
-      `• JEDA: ${formatRupiah(reportJeda.omset)} (${jedaShareReport}%)`,
-      `Total HPP: ${formatRupiah(activeReportSummary.hpp)}`,
-      `*Laba Kotor: ${formatRupiah(activeReportSummary.laba)}*`,
-      `----------------------------`,
-      `*Rekap Metode Pembayaran:*`,
+      `📊 *DAILY REPORT PENJUALAN — ${(db.settings.businessName || 'HEEJOO X JEDA').toUpperCase()}*`,
+      `📅 Periode: ${reportPeriodLabel}`,
+      `📌 Filter Brand: ${reportBrandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : reportBrandFilter}`,
+      `--------------------------------`,
+      `💰 *RINGKASAN PENJUALAN*`,
+      `• Total Transaksi: ${activeReportSummary.trxCount} nota (${activeReportSummary.qty} porsi)`,
+      `• Total Omzet: *${formatRupiah(activeReportSummary.omset)}*`,
+      `• 🥗 HEEJOO: ${formatRupiah(reportHeejoo.omset)} (${heejooShareReport}%)`,
+      `• ☕ JEDA: ${formatRupiah(reportJeda.omset)} (${jedaShareReport}%)`,
+      `• Total HPP: ${formatRupiah(activeReportSummary.hpp)}`,
+      `• Laba Kotor: *${formatRupiah(activeReportSummary.laba)}*`,
+      `--------------------------------`,
+      `💳 *RINCIAN METODE PEMBAYARAN*`,
       ...(pmLines.length > 0 ? pmLines : ['• Belum ada transaksi']),
       ...(topLines.length > 0
-        ? [`----------------------------`, `*Menu Terlaris:*`, ...topLines]
+        ? [`--------------------------------`, `🏆 *MENU TERLARIS*`, ...topLines]
         : []),
+      `--------------------------------`,
+      `🙏 *Terima Kasih*`,
+      `_"${quote}"_ ✨`,
     ].join('\n')
     navigator.clipboard.writeText(text)
     alert('Daily Report berhasil disalin! Siap ditempel ke WhatsApp.')

@@ -51,6 +51,29 @@ export async function disconnectNativeBluetoothPrinter(): Promise<void> {
   nativeConnectedAddress = null
 }
 
+export async function refreshNativeBluetoothStatus(): Promise<{
+  connected: boolean
+  name: string | null
+  address: string | null
+}> {
+  if (!isNativeAndroidApp()) {
+    return { connected: false, name: null, address: null }
+  }
+  try {
+    const res = await BluetoothClassicPrinter.getStatus()
+    if (res?.connected) {
+      nativeConnectedName = res.name || 'Printer Thermal'
+      nativeConnectedAddress = res.address || null
+      return { connected: true, name: nativeConnectedName, address: nativeConnectedAddress }
+    }
+  } catch {
+    // ignore
+  }
+  nativeConnectedName = null
+  nativeConnectedAddress = null
+  return { connected: false, name: null, address: null }
+}
+
 // Web Bluetooth thermal printer state (persists while tab is open)
 interface BtCharacteristicLike {
   writeValue: (data: BufferSource) => Promise<void>
@@ -236,15 +259,35 @@ export function getEffectiveReceiptSettings(settings: PortalSettings): ReceiptSe
   return { ...DEFAULT_RECEIPT_SETTINGS, ...(settings.receiptSettings || {}) }
 }
 
-export function getEffectivePrinterSettings(settings: PortalSettings): PrinterSettings {
+export function getEffectivePrinterSettings(
+  settings: PortalSettings,
+  options?: { ignoreLocalOverride?: boolean }
+): PrinterSettings {
   let localOverride: Partial<PrinterSettings> = {}
-  try {
-    const raw = localStorage.getItem('yulitiani_hub_printer_v1')
-    if (raw) localOverride = JSON.parse(raw) as Partial<PrinterSettings>
-  } catch {
-    // ignore
+  let hasLocalOverride = false
+  if (!options?.ignoreLocalOverride) {
+    try {
+      const raw = localStorage.getItem('yulitiani_hub_printer_v1')
+      if (raw) {
+        localOverride = JSON.parse(raw) as Partial<PrinterSettings>
+        hasLocalOverride = Object.keys(localOverride).length > 0
+      }
+    } catch {
+      // ignore
+    }
   }
-  return { ...DEFAULT_PRINTER_SETTINGS, ...(settings.printerSettings || {}), ...localOverride }
+  const merged: PrinterSettings = {
+    ...DEFAULT_PRINTER_SETTINGS,
+    ...(settings.printerSettings || {}),
+    ...localOverride,
+  }
+  // Di APK Android native, mode 'browser' (window.open) tidak didukung WebView dan malah
+  // memicu dialog pilih Chrome/Samsung Browser. Otomatis arahkan default ke Bluetooth Native
+  // jika belum ada pengaturan lokal khusus di perangkat ini.
+  if (isNativeAndroidApp() && !hasLocalOverride && !options?.ignoreLocalOverride && merged.connectionType === 'browser') {
+    merged.connectionType = 'bluetooth'
+  }
+  return merged
 }
 
 function padLine(left: string, right: string, width: number): string {
@@ -254,9 +297,13 @@ function padLine(left: string, right: string, width: number): string {
   return l + ' '.repeat(spaces) + right
 }
 
-function buildEscPosBytes(tx: PosTransaction, settings: PortalSettings): Uint8Array {
+function buildEscPosBytes(
+  tx: PosTransaction,
+  settings: PortalSettings,
+  printerOverride?: PrinterSettings
+): Uint8Array {
   const r = getEffectiveReceiptSettings(settings)
-  const p = getEffectivePrinterSettings(settings)
+  const p = printerOverride || getEffectivePrinterSettings(settings)
   const width = p.paperWidth === '80mm' ? 48 : 32
   const divider = '-'.repeat(width)
 
@@ -441,9 +488,13 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
-function buildReceiptHtml(tx: PosTransaction, settings: PortalSettings): string {
+function buildReceiptHtml(
+  tx: PosTransaction,
+  settings: PortalSettings,
+  printerOverride?: PrinterSettings
+): string {
   const r = getEffectiveReceiptSettings(settings)
-  const p = getEffectivePrinterSettings(settings)
+  const p = printerOverride || getEffectivePrinterSettings(settings)
   const pageWidth = p.paperWidth === '80mm' ? '80mm' : p.paperWidth === 'a4' ? '210mm' : '58mm'
   const bodyWidth = p.paperWidth === '80mm' ? '72mm' : p.paperWidth === 'a4' ? '90mm' : '50mm'
 
@@ -554,12 +605,16 @@ function buildReceiptHtml(tx: PosTransaction, settings: PortalSettings): string 
 </html>`
 }
 
-export async function printReceipt(tx: PosTransaction, settings: PortalSettings): Promise<void> {
-  const p = getEffectivePrinterSettings(settings)
+export async function printReceipt(
+  tx: PosTransaction,
+  settings: PortalSettings,
+  options?: { ignoreLocalOverride?: boolean }
+): Promise<void> {
+  const p = getEffectivePrinterSettings(settings, options)
   const copies = Math.max(1, Math.min(3, Number(p.copies) || 1))
 
   if (p.connectionType === 'rawbt') {
-    const single = buildEscPosBytes(tx, settings)
+    const single = buildEscPosBytes(tx, settings, p)
     const combined = new Uint8Array(single.length * copies)
     for (let i = 0; i < copies; i++) {
       combined.set(single, i * single.length)
@@ -569,18 +624,28 @@ export async function printReceipt(tx: PosTransaction, settings: PortalSettings)
   }
 
   if (p.connectionType === 'bluetooth') {
-    const single = buildEscPosBytes(tx, settings)
+    const single = buildEscPosBytes(tx, settings, p)
     if (isNativeAndroidApp()) {
       const combined = new Uint8Array(single.length * copies)
       for (let i = 0; i < copies; i++) {
         combined.set(single, i * single.length)
       }
-      const targetAddress = p.printerAddress || nativeConnectedAddress || undefined
+      let targetAddress = p.printerAddress || nativeConnectedAddress || undefined
+      if (!targetAddress) {
+        const status = await refreshNativeBluetoothStatus()
+        targetAddress = status.address || undefined
+      }
+      if (!targetAddress) {
+        throw new Error(
+          'Printer Bluetooth belum dipilih. Pastikan printer sudah di-pair di Pengaturan Bluetooth HP, lalu buka Pengaturan -> Printer -> pilih "Bluetooth Classic Native" -> klik "Pilih Printer Terpasang".'
+        )
+      }
       const res = await BluetoothClassicPrinter.printBase64({
         data: uint8ToBase64(combined),
         address: targetAddress,
       })
       if (res?.name) nativeConnectedName = res.name
+      nativeConnectedAddress = targetAddress
       return
     }
     for (let i = 0; i < copies; i++) {
@@ -589,8 +654,16 @@ export async function printReceipt(tx: PosTransaction, settings: PortalSettings)
     return
   }
 
+  // Di APK Android native, jangan panggil window.open('', '_blank') karena WebView Capacitor
+  // akan melempar about:blank ke browser eksternal (dialog pilih Chrome / Samsung Browser).
+  if (isNativeAndroidApp()) {
+    throw new Error(
+      'Mode "Dialog Print Browser" tidak didukung di APK Android. Buka Pengaturan -> Printer, pilih "Bluetooth Classic Native" (atau "RawBT Android"), lalu hubungkan printer thermal Anda.'
+    )
+  }
+
   // Browser print with exact thermal paper width (iframe fallback jika popup diblokir di iOS/Android)
-  const html = buildReceiptHtml(tx, settings)
+  const html = buildReceiptHtml(tx, settings, p)
   const win = window.open('', '_blank', 'width=420,height=680')
   if (win) {
     win.document.open()

@@ -153,6 +153,13 @@ const SHIFT_CLOSING_QUOTES = [
   'Satu hari hebat telah tuntas dengan baik. Tetap jaga kesehatan dan semangat!',
 ]
 
+export function getShiftClosingQuote(seedText: string): string {
+  const idx =
+    seedText.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) %
+    SHIFT_CLOSING_QUOTES.length
+  return SHIFT_CLOSING_QUOTES[idx]
+}
+
 export function buildShiftWhatsAppText(params: {
   businessName: string
   employeeName: string

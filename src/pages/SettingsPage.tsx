@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   Bluetooth,
@@ -25,7 +25,6 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import {
-  DEFAULT_PRINTER_SETTINGS,
   DEFAULT_RECEIPT_SETTINGS,
   ROLE_LABELS,
 } from '../data/seedData'
@@ -37,11 +36,13 @@ import {
   createSampleReceipt,
   disconnectBluetoothPrinter,
   getConnectedBluetoothPrinterName,
+  getEffectivePrinterSettings,
   isNativeAndroidApp,
   isWebBluetoothSupported,
   listNativeBluetoothPrinters,
   PairedBluetoothDevice,
   printReceipt,
+  refreshNativeBluetoothStatus,
 } from '../utils/printer'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
 import { DevicePermissionsPanel } from '../components/DevicePermissionsPanel'
@@ -111,10 +112,9 @@ export const SettingsPage: React.FC = () => {
     ...DEFAULT_RECEIPT_SETTINGS,
     ...(db.settings.receiptSettings || {}),
   })
-  const [printerForm, setPrinterForm] = useState<PrinterSettings>({
-    ...DEFAULT_PRINTER_SETTINGS,
-    ...(db.settings.printerSettings || {}),
-  })
+  const [printerForm, setPrinterForm] = useState<PrinterSettings>(() =>
+    getEffectivePrinterSettings(db.settings)
+  )
   const [btConnectedName, setBtConnectedName] = useState<string | null>(() =>
     getConnectedBluetoothPrinterName()
   )
@@ -123,6 +123,20 @@ export const SettingsPage: React.FC = () => {
   const [nativeDevices, setNativeDevices] = useState<PairedBluetoothDevice[]>([])
   const [loadingNativeDevices, setLoadingNativeDevices] = useState(false)
   const nativeAndroid = isNativeAndroidApp()
+
+  useEffect(() => {
+    if (!nativeAndroid) return
+    let active = true
+    refreshNativeBluetoothStatus().then((status) => {
+      if (!active) return
+      if (status.connected && status.name) {
+        setBtConnectedName(status.name)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [nativeAndroid])
 
   // User Management state
   const [userSearch, setUserSearch] = useState('')
@@ -448,7 +462,9 @@ export const SettingsPage: React.FC = () => {
         receiptSettings: receiptForm,
         printerSettings: printerForm,
       }
-      await printReceipt(createSampleReceipt(mergedSettings), mergedSettings)
+      await printReceipt(createSampleReceipt(mergedSettings), mergedSettings, {
+        ignoreLocalOverride: true,
+      })
       flashNotice('Perintah tes cetak struk berhasil dikirim!')
     } catch (err) {
       flashNotice(err instanceof Error ? err.message : 'Gagal tes cetak struk.', 'error')
