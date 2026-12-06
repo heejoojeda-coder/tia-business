@@ -21,16 +21,12 @@ const HIDE_POS_KEY = 'yulitiani_mobile_hide_pos_v1'
 
 interface MobilePosDashboardProps {
   onNavigateSubPage: (subKey: string) => void
-  onOpenSettings: () => void
-  onBackToHub: () => void
 }
 
 export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
   onNavigateSubPage,
-  onOpenSettings,
-  onBackToHub,
 }) => {
-  const { db, session } = useApp()
+  const { db } = useApp()
   const [hideAmount, setHideAmount] = useState<boolean>(() => {
     try {
       return localStorage.getItem(HIDE_POS_KEY) === '1'
@@ -78,13 +74,6 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
 
   const menuIcons = [
     {
-      label: 'Kasir POS',
-      icon: <ShoppingCart className="w-5 h-5" />,
-      bg: 'bg-emerald-50 border-emerald-100',
-      color: 'text-emerald-600',
-      onClick: () => onNavigateSubPage('pos'),
-    },
-    {
       label: 'Daftar Menu',
       icon: <UtensilsCrossed className="w-5 h-5" />,
       bg: 'bg-amber-50 border-amber-100',
@@ -111,28 +100,6 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
       bg: 'bg-indigo-50 border-indigo-100',
       color: 'text-indigo-600',
       onClick: () => onNavigateSubPage('reports'),
-    },
-    {
-      label: 'Stok Menipis',
-      icon: <AlertTriangle className="w-5 h-5" />,
-      bg: summary.lowStockCount > 0 ? 'bg-rose-50 border-rose-100' : 'bg-slate-50 border-slate-200/80',
-      color: summary.lowStockCount > 0 ? 'text-rose-600' : 'text-slate-500',
-      badge: summary.lowStockCount > 0 ? summary.lowStockCount : undefined,
-      onClick: () => onNavigateSubPage('menu:daftar'),
-    },
-    {
-      label: 'Printer',
-      icon: <Printer className="w-5 h-5" />,
-      bg: 'bg-violet-50 border-violet-100',
-      color: 'text-violet-600',
-      onClick: onOpenSettings,
-    },
-    {
-      label: 'Portal Hub',
-      icon: <LayoutGrid className="w-5 h-5" />,
-      bg: 'bg-slate-100 border-slate-200/80',
-      color: 'text-slate-700',
-      onClick: onBackToHub,
     },
   ]
 
