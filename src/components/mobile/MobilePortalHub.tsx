@@ -190,7 +190,7 @@ export const MobilePortalHub: React.FC<MobilePortalHubProps> = ({
       .reduce((sum, t) => sum + t.amount, 0)
 
     const activeEmployees = db.employees.filter((e) => e.status === 'Aktif').length
-    const todayPresent = db.attendances.filter(
+    const todayPresent = db.attendance.filter(
       (a) => a.date === todayISO && Boolean(a.checkIn)
     ).length
 
@@ -203,7 +203,7 @@ export const MobilePortalHub: React.FC<MobilePortalHubProps> = ({
       activeEmployees,
       todayPresent,
     }
-  }, [db.financeAccounts, db.financeTransactions, db.posTransactions, db.employees, db.attendances, todayISO])
+  }, [db.financeAccounts, db.financeTransactions, db.posTransactions, db.employees, db.attendance, todayISO])
 
   // Aktivitas terbaru (gaya mutasi terakhir m-banking)
   const recentActivities = useMemo(() => {
@@ -257,7 +257,7 @@ export const MobilePortalHub: React.FC<MobilePortalHubProps> = ({
     }
 
     if (rows.length === 0 && canAccess('hr')) {
-      db.attendances.slice(0, 6).forEach((att) => {
+      db.attendance.slice(0, 6).forEach((att) => {
         const emp = db.employees.find((e) => e.id === att.employeeId)
         rows.push({
           id: `hr-${att.id}`,
@@ -272,7 +272,7 @@ export const MobilePortalHub: React.FC<MobilePortalHubProps> = ({
     }
 
     return rows.sort((a, b) => (b.sortKey || '').localeCompare(a.sortKey || '')).slice(0, 5)
-  }, [session, canAccess, db.posTransactions, db.financeTransactions, db.attendances, db.employees])
+  }, [session, canAccess, db.posTransactions, db.financeTransactions, db.attendance, db.employees])
 
   const handleRequestLogout = () => {
     if (
