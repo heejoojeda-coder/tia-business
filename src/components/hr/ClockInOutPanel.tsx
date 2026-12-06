@@ -133,7 +133,12 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
 
   const today = getTodayISO()
   const selectedEmployee = activeEmployees.find((e) => e.id === selectedEmpId)
-  const selectedSchedule = resolveEmployeeSchedule(selectedEmployee, attSettings)
+  const selectedSchedule = resolveEmployeeSchedule(
+    selectedEmployee,
+    attSettings,
+    db.shiftSchedules,
+    today
+  )
   const todayRecord: AttendanceRecord | undefined = db.attendance.find(
     (a) => a.employeeId === selectedEmpId && a.date === today
   )

@@ -55,6 +55,12 @@ const SCHEMA = {
     'requestedCheckIn', 'requestedCheckOut', 'requestedStatus', 'reason', 'status',
     'requestedAt', 'requestedBy', 'reviewedBy', 'reviewedAt', 'reviewNote',
   ],
+  shiftSchedules: ['id', 'employeeId', 'date', 'shift', 'notes', 'updatedBy', 'updatedAt'],
+  shiftSwapRequests: [
+    'id', 'requesterEmployeeId', 'requesterDate', 'requesterShift',
+    'targetEmployeeId', 'targetDate', 'targetShift', 'reason', 'status',
+    'requestedAt', 'requestedBy', 'reviewedBy', 'reviewedAt', 'reviewNote',
+  ],
   payrolls: [
     'id', 'employeeId', 'period', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary', 'status',
     'paidDate', 'financeTxId',
@@ -73,6 +79,8 @@ const SHEET_NAMES = {
   attendance: 'Absensi',
   leaveRequests: 'PengajuanIzinCuti',
   attendanceCorrections: 'KoreksiAbsensi',
+  shiftSchedules: 'JadwalShift',
+  shiftSwapRequests: 'TukarShift',
   payrolls: 'Penggajian',
   settings: 'Pengaturan',
 };
@@ -124,6 +132,8 @@ const READ_ACCESS = {
   attendance: ['hr'],
   leaveRequests: ['hr'],
   attendanceCorrections: ['hr'],
+  shiftSchedules: ['hr'],
+  shiftSwapRequests: ['hr'],
   payrolls: ['hr', 'finance'],
 };
 
@@ -226,6 +236,16 @@ function handle_(action, p, user) {
       return reviewAttendanceCorrection_(p, user);
     case 'deleteAttendanceCorrection':
       return deleteAttendanceCorrection_(p.id, user);
+    case 'upsertShiftSchedules':
+      return upsertShiftSchedules_(p.records || [], user);
+    case 'deleteShiftSchedule':
+      return deleteShiftSchedule_(p.employeeId, p.date, user);
+    case 'createShiftSwapRequest':
+      return createShiftSwapRequest_(p.record, user);
+    case 'reviewShiftSwapRequest':
+      return reviewShiftSwapRequest_(p, user);
+    case 'deleteShiftSwapRequest':
+      return deleteShiftSwapRequest_(p.id, user);
     case 'generatePayroll':
       return generatePayroll_(p.period, user);
     case 'updatePayroll':
@@ -410,12 +430,32 @@ function snapshot_(user) {
     out[coll] = coll === 'users' ? rows.map(sanitizeUser_) : rows;
   });
 
-  // Self-service: pengguna non-HRD tetap menerima data pegawai & absensi/izin miliknya sendiri (tanpa data gaji/pegawai lain)
+  // Self-service: pengguna non-HRD tetap menerima data pegawai & absensi/izin miliknya sendiri (tanpa data gaji/NIK/alamat pegawai lain)
   if (!p.hr) {
     const myEmp = findEmployeeForUser_(user);
     if (myEmp) {
-      const safeEmp = Object.assign({}, myEmp, { baseSalary: 0, allowance: 0 });
-      out.employees = [safeEmp];
+      const allEmps = readAll_('employees');
+      out.employees = allEmps
+        .filter(function (e) { return e.status !== 'Nonaktif' || String(e.id) === String(myEmp.id); })
+        .map(function (e) {
+          if (String(e.id) === String(myEmp.id)) {
+            return Object.assign({}, e, { baseSalary: 0, allowance: 0 });
+          }
+          // Profil minimal rekan kerja untuk pilihan tukar shift (tanpa data pribadi/gaji)
+          return {
+            id: e.id,
+            nip: e.nip,
+            name: e.name,
+            email: '',
+            phone: '',
+            department: e.department,
+            position: e.position,
+            joinDate: '',
+            baseSalary: 0,
+            allowance: 0,
+            status: e.status,
+          };
+        });
       out.attendance = readAll_('attendance').filter(function (a) {
         return String(a.employeeId) === String(myEmp.id);
       });
@@ -424,6 +464,13 @@ function snapshot_(user) {
       });
       out.attendanceCorrections = readAll_('attendanceCorrections').filter(function (c) {
         return String(c.employeeId) === String(myEmp.id);
+      });
+      out.shiftSchedules = readAll_('shiftSchedules');
+      out.shiftSwapRequests = readAll_('shiftSwapRequests').filter(function (sw) {
+        return (
+          String(sw.requesterEmployeeId) === String(myEmp.id) ||
+          String(sw.targetEmployeeId) === String(myEmp.id)
+        );
       });
     }
   }
@@ -780,6 +827,152 @@ function deleteAttendanceCorrection_(id, user) {
     throw new Error('Koreksi yang sudah diproses hanya dapat dihapus oleh Owner.');
   }
   deleteRow_('attendanceCorrections', id);
+  return id;
+}
+
+function upsertShiftSchedules_(records, user) {
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error('Data jadwal shift kosong.');
+  }
+  const VALID_SHIFTS = ['PAGI', 'MIDDLE', 'SORE', 'LIBUR'];
+  const existingAll = readAll_('shiftSchedules');
+  const nowIso = new Date().toISOString();
+  const saved = [];
+
+  records.forEach(function (item) {
+    if (!item || !item.employeeId || !item.date) return;
+    requireHrOrSelf_(user, item.employeeId);
+    const shift = String(item.shift || '').toUpperCase();
+    if (VALID_SHIFTS.indexOf(shift) < 0) return;
+
+    const existing = existingAll.find(function (s) {
+      return String(s.employeeId) === String(item.employeeId) && String(s.date) === String(item.date);
+    });
+    const rec = {
+      id: existing ? existing.id : newId_('shf'),
+      employeeId: item.employeeId,
+      date: item.date,
+      shift: shift,
+      notes: String(item.notes || '').trim(),
+      updatedBy: user.name,
+      updatedAt: nowIso,
+    };
+    upsertRow_('shiftSchedules', rec);
+    if (!existing) existingAll.push(rec);
+    saved.push(rec);
+  });
+
+  return saved;
+}
+
+function deleteShiftSchedule_(employeeId, date, user) {
+  if (!employeeId || !date) return null;
+  requireHrOrSelf_(user, employeeId);
+  const existing = readAll_('shiftSchedules').find(function (s) {
+    return String(s.employeeId) === String(employeeId) && String(s.date) === String(date);
+  });
+  if (!existing) return null;
+  deleteRow_('shiftSchedules', existing.id);
+  return existing.id;
+}
+
+function createShiftSwapRequest_(record, user) {
+  if (
+    !record ||
+    !record.requesterEmployeeId ||
+    !record.targetEmployeeId ||
+    !record.requesterDate ||
+    !record.targetDate
+  ) {
+    throw new Error('Data pengajuan tukar shift tidak lengkap.');
+  }
+  if (
+    String(record.requesterEmployeeId) === String(record.targetEmployeeId) &&
+    String(record.requesterDate) === String(record.targetDate)
+  ) {
+    throw new Error('Tidak dapat menukar shift dengan diri sendiri pada tanggal yang sama.');
+  }
+  requireHrOrSelf_(user, record.requesterEmployeeId);
+
+  const rec = {
+    id: newId_('swp'),
+    requesterEmployeeId: record.requesterEmployeeId,
+    requesterDate: record.requesterDate,
+    requesterShift: String(record.requesterShift || 'PAGI').toUpperCase(),
+    targetEmployeeId: record.targetEmployeeId,
+    targetDate: record.targetDate,
+    targetShift: String(record.targetShift || 'MIDDLE').toUpperCase(),
+    reason: String(record.reason || '').trim(),
+    status: 'Menunggu',
+    requestedAt: new Date().toISOString(),
+    requestedBy: record.requestedBy || user.name,
+    reviewedBy: '',
+    reviewedAt: '',
+    reviewNote: '',
+  };
+  upsertRow_('shiftSwapRequests', rec);
+  return rec;
+}
+
+function reviewShiftSwapRequest_(p, user) {
+  if (user.role !== 'owner') {
+    throw new Error('Hanya Owner yang dapat menyetujui atau menolak pengajuan tukar shift.');
+  }
+  const rec = findById_('shiftSwapRequests', p.id);
+  if (!rec) throw new Error('Pengajuan tukar shift tidak ditemukan.');
+  if (p.status !== 'Disetujui' && p.status !== 'Ditolak') {
+    throw new Error('Status persetujuan tidak valid.');
+  }
+  rec.status = p.status;
+  rec.reviewedBy = user.name;
+  rec.reviewedAt = new Date().toISOString();
+  rec.reviewNote = String(p.reviewNote || '').trim();
+  upsertRow_('shiftSwapRequests', rec);
+
+  // Jika disetujui Owner, otomatis tukar jadwal kedua karyawan pada JadwalShift
+  if (p.status === 'Disetujui') {
+    const allSched = readAll_('shiftSchedules');
+    const nowIso = new Date().toISOString();
+    const pairs = [
+      {
+        employeeId: rec.requesterEmployeeId,
+        date: rec.requesterDate,
+        shift: rec.targetShift,
+      },
+      {
+        employeeId: rec.targetEmployeeId,
+        date: rec.targetDate,
+        shift: rec.requesterShift,
+      },
+    ];
+    pairs.forEach(function (pair) {
+      const existing = allSched.find(function (s) {
+        return String(s.employeeId) === String(pair.employeeId) && String(s.date) === String(pair.date);
+      });
+      const updated = {
+        id: existing ? existing.id : newId_('shf'),
+        employeeId: pair.employeeId,
+        date: pair.date,
+        shift: pair.shift,
+        notes: '[Tukar Shift Disetujui Owner] ' + (rec.reason || ''),
+        updatedBy: user.name,
+        updatedAt: nowIso,
+      };
+      upsertRow_('shiftSchedules', updated);
+      if (!existing) allSched.push(updated);
+    });
+  }
+  return rec;
+}
+
+function deleteShiftSwapRequest_(id, user) {
+  const rec = findById_('shiftSwapRequests', id);
+  if (!rec) return null;
+  requireHrOrSelf_(user, rec.requesterEmployeeId);
+  if (rec.status !== 'Menunggu' && user.role !== 'owner') {
+    throw new Error('Pengajuan tukar shift yang sudah diproses hanya dapat dihapus oleh Owner.');
+  }
+  deleteRow_('shiftSwapRequests', id);
   return id;
 }
 

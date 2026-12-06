@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
+  CalendarDays,
   CalendarOff,
   CheckCircle2,
   Clock,
@@ -23,7 +24,7 @@ import {
 import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
 import { ModuleKey, UserRole } from '../types'
-import { formatDateTime } from '../utils/format'
+import { formatDateTime, getTodayISO } from '../utils/format'
 import { evaluateClockIn, resolveEmployeeSchedule } from '../utils/workSchedule'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
 import {
@@ -581,7 +582,12 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                       </span>
                     ) : myTodayAttendance?.checkIn ? (
                       (() => {
-                        const mySch = resolveEmployeeSchedule(myEmployee, db.settings.attendanceSettings)
+                        const mySch = resolveEmployeeSchedule(
+                          myEmployee,
+                          db.settings.attendanceSettings,
+                          db.shiftSchedules,
+                          getTodayISO()
+                        )
                         const inEv = evaluateClockIn(myTodayAttendance.checkIn, mySch)
                         return (
                           <span className={inEv?.isLate ? 'text-amber-700' : 'text-emerald-700'}>
@@ -625,6 +631,17 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                     <span>Clock Out</span>
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelfServiceTab('shifts')
+                    setSelfServiceOpen(true)
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/85 hover:bg-white border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  <CalendarDays className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Jadwal Shift</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {

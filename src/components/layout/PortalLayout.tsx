@@ -6,6 +6,7 @@ import {
   BarChart3,
   Calculator,
   CalendarCheck,
+  CalendarDays,
   CalendarOff,
   Clock,
   Cloud,
@@ -118,6 +119,7 @@ const MODULE_META: Record<
     menus: [
       { key: 'dashboard', label: 'Dashboard HRD', icon: <LayoutDashboard className="w-4 h-4" /> },
       { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
+      { key: 'shifts', label: 'Jadwal Shift', icon: <CalendarDays className="w-4 h-4" /> },
       { key: 'attendance', label: 'Absensi & Clock In/Out', icon: <CalendarCheck className="w-4 h-4" /> },
       { key: 'leaves', label: 'Izin & Cuti', icon: <CalendarOff className="w-4 h-4" /> },
       { key: 'corrections', label: 'Koreksi Absen', icon: <FileEdit className="w-4 h-4" /> },

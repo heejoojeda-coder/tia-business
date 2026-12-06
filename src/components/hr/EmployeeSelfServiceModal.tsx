@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  CalendarDays,
   CalendarOff,
   Camera,
   CheckCircle2,
@@ -35,8 +36,9 @@ import {
 } from '../../utils/workSchedule'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal } from '../ui'
 import { AttendanceSuccessData } from './AttendanceSuccessModal'
+import { ShiftScheduleTab } from './ShiftScheduleTab'
 
-export type SelfServiceTab = 'clock' | 'leaves' | 'corrections'
+export type SelfServiceTab = 'clock' | 'shifts' | 'leaves' | 'corrections'
 
 interface EmployeeSelfServiceModalProps {
   open: boolean
@@ -80,8 +82,8 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
   } = useApp()
 
   const attSettings = db.settings.attendanceSettings || DEFAULT_ATTENDANCE_SETTINGS
-  const mySchedule = resolveEmployeeSchedule(myEmployee, attSettings)
   const today = getTodayISO()
+  const mySchedule = resolveEmployeeSchedule(myEmployee, attSettings, db.shiftSchedules, today)
   const myTodayInEval = myTodayAttendance?.checkIn
     ? evaluateClockIn(myTodayAttendance.checkIn, mySchedule)
     : null
@@ -461,9 +463,10 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                   {myEmployee.nip} • {myEmployee.position} ({myEmployee.department})
                 </div>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {[
                   { key: 'clock' as const, label: 'Clock In/Out', icon: <Clock className="w-3.5 h-3.5" /> },
+                  { key: 'shifts' as const, label: 'Jadwal Shift', icon: <CalendarDays className="w-3.5 h-3.5" /> },
                   { key: 'leaves' as const, label: 'Izin & Cuti', icon: <CalendarOff className="w-3.5 h-3.5" /> },
                   { key: 'corrections' as const, label: 'Koreksi', icon: <FileEdit className="w-3.5 h-3.5" /> },
                 ].map((t) => (
@@ -741,6 +744,15 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                   </>
                 )}
               </div>
+            )}
+
+            {/* TAB: JADWAL SHIFT SAYA (Karyawan bisa buat jadwal mingguan / bulanan sendiri) */}
+            {activeTab === 'shifts' && myEmployee && (
+              <ShiftScheduleTab
+                activeEmployees={[myEmployee]}
+                onlyEmployee={myEmployee}
+                onNotice={(m) => setNotice(m)}
+              />
             )}
 
             {/* TAB 2: IZIN & CUTI SAYA */}

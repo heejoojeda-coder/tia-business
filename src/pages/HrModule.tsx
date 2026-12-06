@@ -3,6 +3,7 @@ import {
   Award,
   Banknote,
   CalendarCheck,
+  CalendarDays,
   CalendarOff,
   Camera,
   Clock,
@@ -36,8 +37,9 @@ import { LeaveRequestsTab } from '../components/hr/LeaveRequestsTab'
 import { AttendanceCorrectionsTab } from '../components/hr/AttendanceCorrectionsTab'
 import { HrDashboardTab } from '../components/hr/HrDashboardTab'
 import { EmployeePerformanceTab } from '../components/hr/EmployeePerformanceTab'
+import { ShiftScheduleTab } from '../components/hr/ShiftScheduleTab'
 
-type HrTab = 'dashboard' | 'employees' | 'attendance' | 'leaves' | 'corrections' | 'performance' | 'payroll'
+type HrTab = 'dashboard' | 'employees' | 'shifts' | 'attendance' | 'leaves' | 'corrections' | 'performance' | 'payroll'
 
 const ATT_STATUSES: AttendanceStatus[] = ['Hadir', 'Terlambat', 'Izin', 'Cuti', 'Sakit', 'Alpha']
 
@@ -183,6 +185,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
   const pendingCorrectionsCount = (db.attendanceCorrections || []).filter(
     (r) => r.status === 'Menunggu'
   ).length
+  const pendingSwapsCount = (db.shiftSwapRequests || []).filter((r) => r.status === 'Menunggu').length
 
   // Payroll
   const [period, setPeriod] = useState(getCurrentMonthISO())
@@ -315,6 +318,11 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
         tabs={[
           { key: 'dashboard', label: 'Dashboard HRD', icon: <LayoutDashboard className="w-4 h-4" /> },
           { key: 'employees', label: 'Data Pegawai', icon: <Users className="w-4 h-4" /> },
+          {
+            key: 'shifts',
+            label: pendingSwapsCount > 0 ? `Jadwal Shift (${pendingSwapsCount})` : 'Jadwal Shift',
+            icon: <CalendarDays className="w-4 h-4" />,
+          },
           { key: 'attendance', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
           {
             key: 'leaves',
@@ -538,6 +546,11 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           </div>
         </div>
+      )}
+
+      {/* ===== SHIFT SCHEDULE (JADWAL SHIFT MINGGUAN & BULANAN) ===== */}
+      {tab === 'shifts' && (
+        <ShiftScheduleTab activeEmployees={activeEmployees} onNotice={flash} />
       )}
 
       {/* ===== ATTENDANCE ===== */}

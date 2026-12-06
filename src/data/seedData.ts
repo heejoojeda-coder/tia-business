@@ -162,6 +162,8 @@ export function createSeedDatabase(): DatabaseState {
     attendance: [],
     leaveRequests: [],
     attendanceCorrections: [],
+    shiftSchedules: [],
+    shiftSwapRequests: [],
     payrolls: [],
     settings: {
       businessName: 'HEEJOO X JEDA',

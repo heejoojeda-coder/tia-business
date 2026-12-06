@@ -24,6 +24,9 @@ import {
   PortalUser,
   PosTransaction,
   Product,
+  ShiftCode,
+  ShiftScheduleRecord,
+  ShiftSwapRequest,
   UserRole,
 } from '../types'
 import { formatRupiah, generateId, getTodayISO } from '../utils/format'
@@ -116,6 +119,19 @@ interface AppContextValue {
     reviewNote?: string
   ) => Promise<void>
   deleteAttendanceCorrection: (id: string) => Promise<void>
+  upsertShiftSchedules: (
+    records: { employeeId: string; date: string; shift: ShiftCode; notes?: string }[]
+  ) => Promise<void>
+  deleteShiftSchedule: (employeeId: string, date: string) => Promise<void>
+  createShiftSwapRequest: (
+    req: Omit<ShiftSwapRequest, 'id' | 'status' | 'requestedAt'>
+  ) => Promise<void>
+  reviewShiftSwapRequest: (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => Promise<void>
+  deleteShiftSwapRequest: (id: string) => Promise<void>
   generatePayrollForPeriod: (period: string) => Promise<number>
   updatePayroll: (id: string, data: Partial<PayrollRecord>) => Promise<void>
   markPayrollPaid: (id: string, accountId: string) => Promise<void>
@@ -171,6 +187,8 @@ function loadLocalDb(): DatabaseState {
           ...parsed,
           leaveRequests: parsed.leaveRequests ?? [],
           attendanceCorrections: parsed.attendanceCorrections ?? [],
+          shiftSchedules: parsed.shiftSchedules ?? [],
+          shiftSwapRequests: parsed.shiftSwapRequests ?? [],
           settings: {
             ...parsed.settings,
             attendanceSettings: resolvedAttSettings,
@@ -354,6 +372,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           leaveRequests: remoteDb.leaveRequests ?? prev.leaveRequests ?? [],
           attendanceCorrections:
             remoteDb.attendanceCorrections ?? prev.attendanceCorrections ?? [],
+          shiftSchedules: remoteDb.shiftSchedules ?? prev.shiftSchedules ?? [],
+          shiftSwapRequests: remoteDb.shiftSwapRequests ?? prev.shiftSwapRequests ?? [],
           payrolls: remoteDb.payrolls ?? prev.payrolls,
           settings: {
             ...prev.settings,
@@ -1150,6 +1170,156 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }))
   }
 
+  const upsertShiftSchedules = async (
+    records: { employeeId: string; date: string; shift: ShiftCode; notes?: string }[]
+  ) => {
+    if (!records.length) return
+    if (isCloud) {
+      await runCloudAction('upsertShiftSchedules', { records })
+      return
+    }
+    const nowIso = new Date().toISOString()
+    const actor = session?.user.name || 'Karyawan'
+    mutateLocal((prev) => {
+      const next: ShiftScheduleRecord[] = [...(prev.shiftSchedules || [])]
+      records.forEach((item) => {
+        const idx = next.findIndex(
+          (s) => s.employeeId === item.employeeId && s.date === item.date
+        )
+        const rec: ShiftScheduleRecord = {
+          id: idx >= 0 ? next[idx].id : generateId('shf'),
+          employeeId: item.employeeId,
+          date: item.date,
+          shift: item.shift,
+          notes: item.notes?.trim() || '',
+          updatedBy: actor,
+          updatedAt: nowIso,
+        }
+        if (idx >= 0) next[idx] = rec
+        else next.push(rec)
+      })
+      return { ...prev, shiftSchedules: next }
+    })
+  }
+
+  const deleteShiftSchedule = async (employeeId: string, date: string) => {
+    if (isCloud) {
+      await runCloudAction('deleteShiftSchedule', { employeeId, date })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      shiftSchedules: (prev.shiftSchedules || []).filter(
+        (s) => !(s.employeeId === employeeId && s.date === date)
+      ),
+    }))
+  }
+
+  const createShiftSwapRequest = async (
+    req: Omit<ShiftSwapRequest, 'id' | 'status' | 'requestedAt'>
+  ) => {
+    if (
+      req.requesterEmployeeId === req.targetEmployeeId &&
+      req.requesterDate === req.targetDate
+    ) {
+      throw new Error('Tidak dapat menukar shift dengan diri sendiri pada tanggal yang sama.')
+    }
+    if (isCloud) {
+      await runCloudAction('createShiftSwapRequest', {
+        record: { ...req, requestedBy: req.requestedBy || session?.user.name || 'Karyawan' },
+      })
+      return
+    }
+    const newReq: ShiftSwapRequest = {
+      ...req,
+      id: generateId('swp'),
+      status: 'Menunggu',
+      requestedAt: new Date().toISOString(),
+      requestedBy: req.requestedBy || session?.user.name || 'Karyawan',
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      shiftSwapRequests: [newReq, ...(prev.shiftSwapRequests || [])],
+    }))
+  }
+
+  const reviewShiftSwapRequest = async (
+    id: string,
+    status: 'Disetujui' | 'Ditolak',
+    reviewNote?: string
+  ) => {
+    if (session?.user.role !== 'owner') {
+      throw new Error('Hanya Owner yang dapat menyetujui atau menolak pengajuan tukar shift.')
+    }
+    if (isCloud) {
+      await runCloudAction('reviewShiftSwapRequest', { id, status, reviewNote: reviewNote || '' })
+      return
+    }
+    const nowIso = new Date().toISOString()
+    mutateLocal((prev) => {
+      const target = (prev.shiftSwapRequests || []).find((r) => r.id === id)
+      if (!target) return prev
+      const nextSwaps = (prev.shiftSwapRequests || []).map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              reviewedBy: session?.user.name || 'Owner',
+              reviewedAt: nowIso,
+              reviewNote: reviewNote?.trim() || '',
+            }
+          : r
+      )
+      let nextSchedules = [...(prev.shiftSchedules || [])]
+      if (status === 'Disetujui') {
+        const pairs = [
+          {
+            employeeId: target.requesterEmployeeId,
+            date: target.requesterDate,
+            shift: target.targetShift,
+          },
+          {
+            employeeId: target.targetEmployeeId,
+            date: target.targetDate,
+            shift: target.requesterShift,
+          },
+        ]
+        pairs.forEach((pair) => {
+          const idx = nextSchedules.findIndex(
+            (s) => s.employeeId === pair.employeeId && s.date === pair.date
+          )
+          const rec: ShiftScheduleRecord = {
+            id: idx >= 0 ? nextSchedules[idx].id : generateId('shf'),
+            employeeId: pair.employeeId,
+            date: pair.date,
+            shift: pair.shift,
+            notes: `[Tukar Shift Disetujui Owner] ${target.reason}`.trim(),
+            updatedBy: session?.user.name || 'Owner',
+            updatedAt: nowIso,
+          }
+          if (idx >= 0) nextSchedules[idx] = rec
+          else nextSchedules.push(rec)
+        })
+      }
+      return {
+        ...prev,
+        shiftSwapRequests: nextSwaps,
+        shiftSchedules: nextSchedules,
+      }
+    })
+  }
+
+  const deleteShiftSwapRequest = async (id: string) => {
+    if (isCloud) {
+      await runCloudAction('deleteShiftSwapRequest', { id })
+      return
+    }
+    mutateLocal((prev) => ({
+      ...prev,
+      shiftSwapRequests: (prev.shiftSwapRequests || []).filter((r) => r.id !== id),
+    }))
+  }
+
   const generatePayrollForPeriod = async (period: string): Promise<number> => {
     if (isCloud) {
       return await runCloudAction<number>('generatePayroll', { period })
@@ -1401,6 +1571,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createAttendanceCorrection,
       reviewAttendanceCorrection,
       deleteAttendanceCorrection,
+      upsertShiftSchedules,
+      deleteShiftSchedule,
+      createShiftSwapRequest,
+      reviewShiftSwapRequest,
+      deleteShiftSwapRequest,
       generatePayrollForPeriod,
       updatePayroll,
       markPayrollPaid,

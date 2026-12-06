@@ -29,7 +29,7 @@ import { PremiumChartTooltip, StatCard } from '../ui'
 
 interface HrDashboardTabProps {
   activeEmployees: Employee[]
-  onNavigateTab: (tab: 'employees' | 'attendance' | 'leaves' | 'corrections' | 'performance' | 'payroll') => void
+  onNavigateTab: (tab: 'employees' | 'shifts' | 'attendance' | 'leaves' | 'corrections' | 'performance' | 'payroll') => void
 }
 
 export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
@@ -73,7 +73,11 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
     () => (db.attendanceCorrections || []).filter((r) => r.status === 'Menunggu'),
     [db.attendanceCorrections]
   )
-  const totalPendingApprovals = pendingLeaves.length + pendingCorrections.length
+  const pendingSwaps = useMemo(
+    () => (db.shiftSwapRequests || []).filter((r) => r.status === 'Menunggu'),
+    [db.shiftSwapRequests]
+  )
+  const totalPendingApprovals = pendingLeaves.length + pendingCorrections.length + pendingSwaps.length
 
   const monthPayrolls = useMemo(
     () => db.payrolls.filter((p) => p.period === currentMonth),
@@ -152,7 +156,7 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
         <StatCard
           label="Menunggu Approval"
           value={`${totalPendingApprovals}`}
-          hint={`${pendingLeaves.length} Izin/Cuti • ${pendingCorrections.length} Koreksi Absen`}
+          hint={`${pendingLeaves.length} Izin/Cuti • ${pendingCorrections.length} Koreksi • ${pendingSwaps.length} Tukar Shift`}
           tone={totalPendingApprovals > 0 ? 'text-amber-600' : 'text-slate-900'}
           accent={totalPendingApprovals > 0 ? 'amber' : 'slate'}
           badge={totalPendingApprovals > 0 ? 'Perlu Tinjau' : 'Bersih'}

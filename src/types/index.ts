@@ -229,6 +229,35 @@ export interface AttendanceCorrectionRequest {
   reviewNote?: string
 }
 
+export type ShiftCode = 'PAGI' | 'MIDDLE' | 'SORE' | 'LIBUR'
+
+export interface ShiftScheduleRecord {
+  id: string
+  employeeId: string
+  date: string // YYYY-MM-DD
+  shift: ShiftCode
+  notes?: string
+  updatedBy?: string
+  updatedAt?: string
+}
+
+export interface ShiftSwapRequest {
+  id: string
+  requesterEmployeeId: string
+  requesterDate: string // YYYY-MM-DD
+  requesterShift: ShiftCode
+  targetEmployeeId: string
+  targetDate: string // YYYY-MM-DD
+  targetShift: ShiftCode
+  reason: string
+  status: ApprovalStatus
+  requestedAt: string
+  requestedBy?: string
+  reviewedBy?: string
+  reviewedAt?: string
+  reviewNote?: string
+}
+
 export interface AttendanceSettings {
   officeName: string
   officeLat: number
@@ -302,6 +331,8 @@ export interface DatabaseState {
   attendance: AttendanceRecord[]
   leaveRequests: LeaveRequest[]
   attendanceCorrections: AttendanceCorrectionRequest[]
+  shiftSchedules: ShiftScheduleRecord[]
+  shiftSwapRequests: ShiftSwapRequest[]
   payrolls: PayrollRecord[]
   settings: PortalSettings
 }

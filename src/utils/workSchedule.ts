@@ -1,5 +1,6 @@
-import { AttendanceSettings, AttendanceStatus, Employee } from '../types'
+import { AttendanceSettings, AttendanceStatus, Employee, ShiftScheduleRecord } from '../types'
 import { DEFAULT_ATTENDANCE_SETTINGS } from '../data/seedData'
+import { getEmployeeShiftForDate } from './shifts'
 
 export interface ResolvedWorkSchedule {
   workStartTime: string // HH:mm
@@ -8,6 +9,7 @@ export interface ResolvedWorkSchedule {
   isCustom: boolean
   isOvernight: boolean
   scheduledDurationMinutes: number
+  shiftLabel?: string
 }
 
 export interface ClockInEvaluation {
@@ -34,10 +36,9 @@ export interface ShiftPreset {
 }
 
 export const SHIFT_PRESETS: ShiftPreset[] = [
-  { label: 'Shift Pagi', start: '07:00', end: '15:00' },
-  { label: 'Reguler', start: '08:00', end: '17:00' },
-  { label: 'Mid Shift', start: '10:00', end: '18:00' },
-  { label: 'Shift Siang/Sore', start: '14:00', end: '22:00' },
+  { label: 'Shift Pagi', start: '08:00', end: '16:00' },
+  { label: 'Shift Middle', start: '12:00', end: '20:00' },
+  { label: 'Shift Sore', start: '14:00', end: '22:00' },
 ]
 
 export function parseTimeToMinutes(hhmm?: string | null): number | null {
@@ -75,23 +76,34 @@ export function formatShortDuration(totalMinutes: number): string {
  * jika kosong, fallback ke pengaturan default kantor.
  */
 export function resolveEmployeeSchedule(
-  employee?: Pick<Employee, 'workStartTime' | 'workEndTime'> | null,
-  settings?: AttendanceSettings | null
+  employee?: Pick<Employee, 'workStartTime' | 'workEndTime'> & { id?: string } | null,
+  settings?: AttendanceSettings | null,
+  shiftSchedules?: ShiftScheduleRecord[],
+  dateISO?: string
 ): ResolvedWorkSchedule {
   const fallbackStart = settings?.workStartTime || DEFAULT_ATTENDANCE_SETTINGS.workStartTime || '08:00'
-  const fallbackEnd = settings?.workEndTime || DEFAULT_ATTENDANCE_SETTINGS.workEndTime || '17:00'
+  const fallbackEnd = settings?.workEndTime || DEFAULT_ATTENDANCE_SETTINGS.workEndTime || '16:00'
   const tolerance =
     settings?.lateToleranceMinutes ?? DEFAULT_ATTENDANCE_SETTINGS.lateToleranceMinutes ?? 15
+
+  // Prioritas 1: Jadwal Shift Mingguan/Bulanan pada tanggal terkait
+  const dailyShift =
+    employee?.id && dateISO && shiftSchedules
+      ? getEmployeeShiftForDate(shiftSchedules, employee.id, dateISO)
+      : null
+
+  const shiftStart = dailyShift?.startTime || ''
+  const shiftEnd = dailyShift?.endTime || ''
 
   const empStart = parseTimeToMinutes(employee?.workStartTime) !== null ? employee!.workStartTime!.trim() : ''
   const empEnd = parseTimeToMinutes(employee?.workEndTime) !== null ? employee!.workEndTime!.trim() : ''
 
-  const workStartTime = empStart || fallbackStart
-  const workEndTime = empEnd || fallbackEnd
-  const isCustom = Boolean(empStart || empEnd)
+  const workStartTime = shiftStart || empStart || fallbackStart
+  const workEndTime = shiftEnd || empEnd || fallbackEnd
+  const isCustom = Boolean(shiftStart || empStart || empEnd)
 
   const startMins = parseTimeToMinutes(workStartTime) ?? 8 * 60
-  const endMins = parseTimeToMinutes(workEndTime) ?? 17 * 60
+  const endMins = parseTimeToMinutes(workEndTime) ?? 16 * 60
   const isOvernight = endMins <= startMins
   const scheduledDurationMinutes = isOvernight ? 1440 - startMins + endMins : endMins - startMins
 
@@ -102,6 +114,7 @@ export function resolveEmployeeSchedule(
     isCustom,
     isOvernight,
     scheduledDurationMinutes,
+    shiftLabel: dailyShift?.label,
   }
 }
 
