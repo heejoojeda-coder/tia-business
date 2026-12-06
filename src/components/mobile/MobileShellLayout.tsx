@@ -410,41 +410,45 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
             </div>
 
             <div className="p-4 space-y-4 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-              {/* Layanan Saya (shift, tukar shift, cuti/izin, koreksi, absensi) */}
-              {myEmployee && (
+              {/* Layanan Saya / Shift & Izin (shift, tukar shift, cuti/izin, koreksi, absensi) */}
+              {(myEmployee || (activeModule === 'pos' && canAccess('hr'))) && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                    Layanan Saya
+                    {myEmployee ? 'Layanan Saya' : 'Shift, Cuti & Izin'}
                   </div>
-                  {renderSheetRow(
-                    <Clock className="w-4 h-4 text-emerald-600" />,
-                    'Absensi Clock In / Out',
-                    () => openSelfService('clock'),
-                    clockStatusText
-                  )}
+                  {myEmployee &&
+                    renderSheetRow(
+                      <Clock className="w-4 h-4 text-emerald-600" />,
+                      'Absensi Clock In / Out',
+                      () => openSelfService('clock'),
+                      clockStatusText
+                    )}
                   {renderSheetRow(
                     <CalendarDays className="w-4 h-4 text-violet-600" />,
-                    'Jadwal Shift Saya',
-                    () => openSelfService('shifts'),
+                    myEmployee ? 'Jadwal Shift Saya' : 'Jadwal Shift',
+                    () => (myEmployee ? openSelfService('shifts') : onOpenModule('hr', 'shifts')),
                     'Lihat jadwal mingguan & bulanan'
                   )}
                   {renderSheetRow(
                     <Repeat className="w-4 h-4 text-indigo-600" />,
                     'Pengajuan Tukar Shift',
-                    () => openSelfService('shifts'),
-                    'Ajukan tukar shift dengan rekan'
+                    () => (myEmployee ? openSelfService('shifts') : onOpenModule('hr', 'shifts')),
+                    myEmployee ? 'Ajukan tukar shift dengan rekan' : 'Kelola pengajuan tukar shift'
                   )}
                   {renderSheetRow(
                     <CalendarOff className="w-4 h-4 text-amber-600" />,
                     'Pengajuan Cuti / Izin',
-                    () => openSelfService('leaves'),
-                    'Ajukan cuti, izin, atau sakit'
+                    () => (myEmployee ? openSelfService('leaves') : onOpenModule('hr', 'leaves')),
+                    myEmployee ? 'Ajukan cuti, izin, atau sakit' : 'Kelola pengajuan cuti & izin'
                   )}
                   {renderSheetRow(
                     <FileEdit className="w-4 h-4 text-rose-600" />,
                     'Koreksi Absen',
-                    () => openSelfService('corrections'),
-                    'Ajukan perbaikan data absensi'
+                    () =>
+                      myEmployee
+                        ? openSelfService('corrections')
+                        : onOpenModule('hr', 'corrections'),
+                    myEmployee ? 'Ajukan perbaikan data absensi' : 'Kelola koreksi absensi'
                   )}
                 </div>
               )}
