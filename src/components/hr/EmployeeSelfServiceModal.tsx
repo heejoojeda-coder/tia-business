@@ -22,6 +22,7 @@ import {
   calculateDistanceMeters,
   captureCompressedSelfie,
   compressImageFile,
+  estimateDataUrlKb,
   formatDistance,
   GeoPosition,
   getCurrentPosition,
@@ -690,6 +691,16 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                           <span>Unggah / Kamera HP</span>
                         </button>
                       </div>
+                      {selfieDataUrl && (
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Foto dikompres otomatis menjadi{' '}
+                            <strong>{estimateDataUrlKb(selfieDataUrl)} KB</strong> (hemat ruang
+                            Google Drive)
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
