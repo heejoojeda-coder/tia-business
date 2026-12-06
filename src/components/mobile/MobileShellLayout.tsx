@@ -243,13 +243,14 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
     ? `Clock In ${myTodayAttendance.checkIn} • Ketuk untuk Clock Out`
     : 'Belum Clock In • Ketuk untuk absen'
 
-  const SheetRow: React.FC<{
-    icon: React.ReactNode
-    label: string
+  const renderSheetRow = (
+    icon: React.ReactNode,
+    label: string,
+    onClick: () => void,
     hint?: string
-    onClick: () => void
-  }> = ({ icon, label, hint, onClick }) => (
+  ) => (
     <button
+      key={label}
       type="button"
       onClick={() => {
         setMoreSheetOpen(false)
@@ -415,36 +416,36 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                     Layanan Saya
                   </div>
-                  <SheetRow
-                    icon={<Clock className="w-4 h-4 text-emerald-600" />}
-                    label="Absensi Clock In / Out"
-                    hint={clockStatusText}
-                    onClick={() => openSelfService('clock')}
-                  />
-                  <SheetRow
-                    icon={<CalendarDays className="w-4 h-4 text-violet-600" />}
-                    label="Jadwal Shift Saya"
-                    hint="Lihat jadwal mingguan & bulanan"
-                    onClick={() => openSelfService('shifts')}
-                  />
-                  <SheetRow
-                    icon={<Repeat className="w-4 h-4 text-indigo-600" />}
-                    label="Pengajuan Tukar Shift"
-                    hint="Ajukan tukar shift dengan rekan"
-                    onClick={() => openSelfService('shifts')}
-                  />
-                  <SheetRow
-                    icon={<CalendarOff className="w-4 h-4 text-amber-600" />}
-                    label="Pengajuan Cuti / Izin"
-                    hint="Ajukan cuti, izin, atau sakit"
-                    onClick={() => openSelfService('leaves')}
-                  />
-                  <SheetRow
-                    icon={<FileEdit className="w-4 h-4 text-rose-600" />}
-                    label="Koreksi Absen"
-                    hint="Ajukan perbaikan data absensi"
-                    onClick={() => openSelfService('corrections')}
-                  />
+                  {renderSheetRow(
+                    <Clock className="w-4 h-4 text-emerald-600" />,
+                    'Absensi Clock In / Out',
+                    () => openSelfService('clock'),
+                    clockStatusText
+                  )}
+                  {renderSheetRow(
+                    <CalendarDays className="w-4 h-4 text-violet-600" />,
+                    'Jadwal Shift Saya',
+                    () => openSelfService('shifts'),
+                    'Lihat jadwal mingguan & bulanan'
+                  )}
+                  {renderSheetRow(
+                    <Repeat className="w-4 h-4 text-indigo-600" />,
+                    'Pengajuan Tukar Shift',
+                    () => openSelfService('shifts'),
+                    'Ajukan tukar shift dengan rekan'
+                  )}
+                  {renderSheetRow(
+                    <CalendarOff className="w-4 h-4 text-amber-600" />,
+                    'Pengajuan Cuti / Izin',
+                    () => openSelfService('leaves'),
+                    'Ajukan cuti, izin, atau sakit'
+                  )}
+                  {renderSheetRow(
+                    <FileEdit className="w-4 h-4 text-rose-600" />,
+                    'Koreksi Absen',
+                    () => openSelfService('corrections'),
+                    'Ajukan perbaikan data absensi'
+                  )}
                 </div>
               )}
 
@@ -503,28 +504,26 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                   Sistem
                 </div>
-                <SheetRow
-                  icon={
-                    canAccess('settings') ? (
-                      <Settings className="w-4 h-4 text-[#007D85]" />
-                    ) : (
-                      <Printer className="w-4 h-4 text-violet-600" />
-                    )
-                  }
-                  label={canAccess('settings') ? 'Pengaturan Sistem & Printer' : 'Pengaturan Printer'}
-                  hint="Printer struk, bisnis & pengguna"
-                  onClick={() => onOpenModule('settings', 'general')}
-                />
-                <SheetRow
-                  icon={<ShieldCheck className="w-4 h-4 text-indigo-600" />}
-                  label="Izin Kamera, GPS & Bluetooth"
-                  onClick={() => setPermissionsOpen(true)}
-                />
-                <SheetRow
-                  icon={<LayoutGrid className="w-4 h-4 text-slate-700" />}
-                  label="Kembali ke Portal Hub"
-                  onClick={onBackToHub}
-                />
+                {renderSheetRow(
+                  canAccess('settings') ? (
+                    <Settings className="w-4 h-4 text-[#007D85]" />
+                  ) : (
+                    <Printer className="w-4 h-4 text-violet-600" />
+                  ),
+                  canAccess('settings') ? 'Pengaturan Sistem & Printer' : 'Pengaturan Printer',
+                  () => onOpenModule('settings', 'general'),
+                  'Printer struk, bisnis & pengguna'
+                )}
+                {renderSheetRow(
+                  <ShieldCheck className="w-4 h-4 text-indigo-600" />,
+                  'Izin Kamera, GPS & Bluetooth',
+                  () => setPermissionsOpen(true)
+                )}
+                {renderSheetRow(
+                  <LayoutGrid className="w-4 h-4 text-slate-700" />,
+                  'Kembali ke Portal Hub',
+                  onBackToHub
+                )}
                 <button
                   type="button"
                   onClick={() => {

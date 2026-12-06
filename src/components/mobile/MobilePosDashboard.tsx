@@ -193,11 +193,6 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
                 className={`relative w-12 h-12 rounded-2xl border flex items-center justify-center shadow-2xs ${item.bg} ${item.color}`}
               >
                 {item.icon}
-                {item.badge !== undefined && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white">
-                    {item.badge}
-                  </span>
-                )}
               </div>
               <span className="text-[11px] font-semibold text-slate-700 leading-tight text-center">
                 {item.label}
