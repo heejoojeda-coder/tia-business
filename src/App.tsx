@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppProvider, useApp } from './context/AppContext'
 import { PortalLayout } from './components/layout/PortalLayout'
+import { MobileShellLayout } from './components/mobile/MobileShellLayout'
+import { MobilePortalHub } from './components/mobile/MobilePortalHub'
 import { LoginPage } from './pages/LoginPage'
 import { PortalHub } from './pages/PortalHub'
 import { PosModule } from './pages/PosModule'
@@ -8,6 +10,7 @@ import { FinanceModule } from './pages/FinanceModule'
 import { HrModule } from './pages/HrModule'
 import { SettingsPage } from './pages/SettingsPage'
 import { AppToastStack } from './components/AppToastStack'
+import { useMobileAppMode } from './hooks/useMobileAppMode'
 import { ModuleKey } from './types'
 import { setBrowserTabBrand } from './utils/tabBrandHelper'
 
@@ -43,6 +46,7 @@ function entryToHash(e: NavHistoryEntry): string {
 
 function AppContent() {
   const { session, activeModule, setActiveModule, canAccess, needsClockInForPos } = useApp()
+  const { isMobileApp } = useMobileAppMode()
 
   const [navState, setNavState] = useState<NavHistoryEntry>({
     view: 'hub',
@@ -183,7 +187,7 @@ function AppContent() {
     })
   }
 
-  const handleOpenModule = (mod: ModuleKey) => {
+  const handleOpenModule = (mod: ModuleKey, subPage?: string) => {
     if (mod === 'hub') {
       pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null })
       return
@@ -199,7 +203,7 @@ function AppContent() {
     pushNav({
       view: 'module',
       module: mod,
-      subPage: getDefaultSubPage(mod),
+      subPage: subPage || getDefaultSubPage(mod),
       targetModule: null,
     })
   }
@@ -231,35 +235,33 @@ function AppContent() {
   }
 
   if (!session || effectiveView === 'hub') {
-    return (
-      <PortalHub
-        onRequireLogin={handleOpenLogin}
-        onOpenModule={handleOpenModule}
-        deniedModule={deniedModule}
-        onClearDenied={() => setDeniedModule(null)}
-        clockInGateForPos={clockInGateForPos}
-        onCompleteClockInGate={() => {
-          setClockInGateForPos(false)
-          pushNav({
-            view: 'module',
-            module: 'pos',
-            subPage: getDefaultSubPage('pos'),
-            targetModule: null,
-          })
-        }}
-        onCancelClockInGate={() => setClockInGateForPos(false)}
-      />
-    )
+    const hubProps = {
+      onRequireLogin: handleOpenLogin,
+      onOpenModule: handleOpenModule,
+      deniedModule,
+      onClearDenied: () => setDeniedModule(null),
+      clockInGateForPos,
+      onCompleteClockInGate: () => {
+        setClockInGateForPos(false)
+        pushNav({
+          view: 'module',
+          module: 'pos',
+          subPage: getDefaultSubPage('pos'),
+          targetModule: null,
+        })
+      },
+      onCancelClockInGate: () => setClockInGateForPos(false),
+    }
+
+    if (isMobileApp) {
+      return <MobilePortalHub {...hubProps} />
+    }
+
+    return <PortalHub {...hubProps} />
   }
 
-  return (
-    <PortalLayout
-      activeSubPage={navState.subPage || getDefaultSubPage(activeModule)}
-      onSelectSubPage={handleSelectSubPage}
-      onBack={handleBack}
-      onBackToHub={handleBackToHub}
-      onOpenSettings={() => handleOpenModule('settings')}
-    >
+  const moduleBody = (
+    <>
       {effectiveView === 'pos' && (
         <PosModule
           activeSubPage={navState.subPage || 'dashboard'}
@@ -279,6 +281,32 @@ function AppContent() {
         />
       )}
       {effectiveView === 'settings' && <SettingsPage />}
+    </>
+  )
+
+  if (isMobileApp) {
+    return (
+      <MobileShellLayout
+        activeSubPage={navState.subPage || getDefaultSubPage(activeModule)}
+        onSelectSubPage={handleSelectSubPage}
+        onBack={handleBack}
+        onBackToHub={handleBackToHub}
+        onOpenModule={handleOpenModule}
+      >
+        {moduleBody}
+      </MobileShellLayout>
+    )
+  }
+
+  return (
+    <PortalLayout
+      activeSubPage={navState.subPage || getDefaultSubPage(activeModule)}
+      onSelectSubPage={handleSelectSubPage}
+      onBack={handleBack}
+      onBackToHub={handleBackToHub}
+      onOpenSettings={() => handleOpenModule('settings')}
+    >
+      {moduleBody}
     </PortalLayout>
   )
 }
