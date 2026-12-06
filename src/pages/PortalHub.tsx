@@ -24,8 +24,12 @@ import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
 import { ModuleKey, UserRole } from '../types'
 import { formatDateTime } from '../utils/format'
-import { resolveEmployeeSchedule } from '../utils/workSchedule'
+import { evaluateClockIn, resolveEmployeeSchedule } from '../utils/workSchedule'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
+import {
+  AttendanceSuccessData,
+  AttendanceSuccessModal,
+} from '../components/hr/AttendanceSuccessModal'
 import {
   ClockOutBeforeLogoutModal,
   EmployeeSelfServiceModal,
@@ -235,6 +239,8 @@ export const PortalHub: React.FC<PortalHubProps> = ({
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
   const [shiftReportOpen, setShiftReportOpen] = useState(false)
+  const [attendanceSuccess, setAttendanceSuccess] = useState<AttendanceSuccessData | null>(null)
+  const [pendingPosGateAfterSuccess, setPendingPosGateAfterSuccess] = useState(false)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
 
   const handleRequestLogout = () => {
@@ -560,19 +566,8 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[#0F172A] truncate flex flex-wrap items-center gap-1.5">
-                    <span>
-                      {myEmployee ? `Absensi Hari Ini • ${myEmployee.name}` : 'Status Absensi Karyawan'}
-                    </span>
-                    {myEmployee && (() => {
-                      const mySch = resolveEmployeeSchedule(myEmployee, db.settings.attendanceSettings)
-                      return (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                          <Clock className="w-2.5 h-2.5" />
-                          {mySch.workStartTime} – {mySch.workEndTime}
-                        </span>
-                      )
-                    })()}
+                  <div className="text-xs font-extrabold text-[#0F172A] truncate">
+                    {myEmployee ? `Absensi Hari Ini • ${myEmployee.name}` : 'Status Absensi Karyawan'}
                   </div>
                   <div className="text-[11px] text-[#475569] font-medium">
                     {!myEmployee ? (
@@ -585,10 +580,16 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                         <strong>{myTodayAttendance.checkOut}</strong> (Selesai)
                       </span>
                     ) : myTodayAttendance?.checkIn ? (
-                      <span className="text-emerald-700">
-                        Sudah Clock In pukul <strong>{myTodayAttendance.checkIn}</strong> (
-                        {myTodayAttendance.status}) • Belum Clock Out
-                      </span>
+                      (() => {
+                        const mySch = resolveEmployeeSchedule(myEmployee, db.settings.attendanceSettings)
+                        const inEv = evaluateClockIn(myTodayAttendance.checkIn, mySch)
+                        return (
+                          <span className={inEv?.isLate ? 'text-amber-700' : 'text-emerald-700'}>
+                            Sudah Clock In pukul <strong>{myTodayAttendance.checkIn}</strong> (
+                            {inEv?.isLate ? inEv.label : 'Tepat Waktu'}) • Belum Clock Out
+                          </span>
+                        )
+                      })()
                     ) : (
                       <span className="text-amber-800">
                         Belum Clock In hari ini — Wajib Clock In sebelum membuka Aplikasi Kasir
@@ -783,15 +784,50 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           setLogoutAfterClockOut(false)
           if (clockInGateForPos) onCancelClockInGate?.()
         }}
-        onClockSuccess={(mode) => {
+        onClockSuccess={(mode, result) => {
           setSelfServiceOpen(false)
           if (mode === 'in' && clockInGateForPos) {
-            onCompleteClockInGate?.()
+            if (result) {
+              setPendingPosGateAfterSuccess(true)
+              setAttendanceSuccess(result)
+            } else {
+              onCompleteClockInGate?.()
+            }
+            return
           }
-          if (mode === 'out') {
+          if (result) {
+            setAttendanceSuccess(result)
+          } else if (mode === 'out') {
             setShiftReportOpen(true)
           }
         }}
+      />
+
+      {/* Pop-up Pemberitahuan Berhasil Clock In / Clock Out (referensi Flobamora) */}
+      <AttendanceSuccessModal
+        open={Boolean(attendanceSuccess)}
+        data={attendanceSuccess}
+        onClose={() => {
+          const wasClockOut = attendanceSuccess?.mode === 'out'
+          setAttendanceSuccess(null)
+          if (pendingPosGateAfterSuccess) {
+            setPendingPosGateAfterSuccess(false)
+            onCompleteClockInGate?.()
+            return
+          }
+          if (wasClockOut && logoutAfterClockOut) {
+            setLogoutAfterClockOut(false)
+            logout()
+          }
+        }}
+        onProceedToSalesReport={
+          attendanceSuccess?.mode === 'out'
+            ? () => {
+                setAttendanceSuccess(null)
+                setShiftReportOpen(true)
+              }
+            : undefined
+        }
       />
 
       {/* Pop-up Laporan Penjualan Shift + Kirim WA setiap selesai Clock Out */}

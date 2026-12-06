@@ -33,6 +33,7 @@ import {
   resolveEmployeeSchedule,
 } from '../../utils/workSchedule'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal } from '../ui'
+import { AttendanceSuccessData } from './AttendanceSuccessModal'
 
 export type SelfServiceTab = 'clock' | 'leaves' | 'corrections'
 
@@ -41,7 +42,7 @@ interface EmployeeSelfServiceModalProps {
   initialTab?: SelfServiceTab
   mandatoryGateMessage?: string | null
   onClose: () => void
-  onClockSuccess?: (mode: 'in' | 'out') => void
+  onClockSuccess?: (mode: 'in' | 'out', result?: AttendanceSuccessData) => void
 }
 
 const LEAVE_TYPES: LeaveType[] = ['Izin', 'Cuti Tahunan', 'Sakit', 'Cuti Khusus']
@@ -86,9 +87,6 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
   const myTodayOutEval = myTodayAttendance?.checkOut
     ? evaluateClockOut(myTodayAttendance.checkOut, mySchedule, myTodayAttendance.checkIn)
     : null
-  const liveNowHHMM = getCurrentTimeHHMM()
-  const liveInEval = evaluateClockIn(liveNowHHMM, mySchedule)
-  const liveOutEval = evaluateClockOut(liveNowHHMM, mySchedule, myTodayAttendance?.checkIn)
 
   const [activeTab, setActiveTab] = useState<SelfServiceTab>(initialTab)
   const [notice, setNotice] = useState<string | null>(null)
@@ -312,7 +310,16 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
         })
         stopCamera()
         setSelfieDataUrl(null)
-        onClockSuccess?.('in')
+        onClockSuccess?.('in', {
+          mode: 'in',
+          employee: myEmployee,
+          dateISO: today,
+          timeHHMM: timeNow,
+          status: nextStatus,
+          isLate: Boolean(inEval?.isLate),
+          punctualityLabel: inEval?.label || 'Tepat Waktu',
+          distanceText: distanceMeters !== null ? formatDistance(distanceMeters) : undefined,
+        })
       } else {
         const outEval = evaluateClockOut(timeNow, mySchedule, myTodayAttendance?.checkIn)
         const outTag =
@@ -338,7 +345,22 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
         })
         stopCamera()
         setSelfieDataUrl(null)
-        onClockSuccess?.('out')
+        onClockSuccess?.('out', {
+          mode: 'out',
+          employee: myEmployee,
+          dateISO: today,
+          timeHHMM: timeNow,
+          checkInHHMM: myTodayAttendance?.checkIn,
+          status: myTodayAttendance?.status || 'Hadir',
+          isEarlyLeave: Boolean(outEval?.isEarlyLeave),
+          isOvertime: Boolean(outEval?.isOvertime),
+          punctualityLabel: outEval?.label || 'Sesuai Jadwal',
+          workedLabel:
+            outEval?.workedMinutes !== null && outEval?.workedMinutes !== undefined
+              ? formatShortDuration(outEval.workedMinutes)
+              : null,
+          distanceText: distanceMeters !== null ? formatDistance(distanceMeters) : undefined,
+        })
       }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Gagal menyimpan absensi.')
@@ -434,14 +456,8 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <div className="text-sm font-extrabold text-slate-900">{myEmployee.name}</div>
-                <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
-                  <span>
-                    {myEmployee.nip} • {myEmployee.position} ({myEmployee.department})
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                    <Clock className="w-3 h-3" />
-                    Jam Kerja {mySchedule.workStartTime} – {mySchedule.workEndTime}
-                  </span>
+                <div className="text-[11px] text-slate-500">
+                  {myEmployee.nip} • {myEmployee.position} ({myEmployee.department})
                 </div>
               </div>
               <div className="flex gap-1.5">
@@ -482,25 +498,24 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div className="text-[10px] font-bold uppercase text-slate-400">
-                      Clock In ({mySchedule.workStartTime})
+                      Clock In Hari Ini ({today})
                     </div>
                     <div className="text-lg font-extrabold text-slate-900 mt-0.5">
                       {myTodayAttendance?.checkIn || '--:--'}
                     </div>
-                    {myTodayAttendance?.status && (
+                    {myTodayAttendance?.checkIn && (
                       <div
                         className={`text-[11px] font-semibold ${
                           myTodayInEval?.isLate ? 'text-amber-700' : 'text-emerald-700'
                         }`}
                       >
-                        {myTodayAttendance.status}
-                        {myTodayInEval ? ` • ${myTodayInEval.label}` : ''}
+                        {myTodayInEval?.isLate ? myTodayInEval.label : 'Tepat Waktu'}
                       </div>
                     )}
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div className="text-[10px] font-bold uppercase text-slate-400">
-                      Clock Out ({mySchedule.workEndTime})
+                      Clock Out Hari Ini
                     </div>
                     <div className="text-lg font-extrabold text-slate-900 mt-0.5">
                       {myTodayAttendance?.checkOut || '--:--'}
@@ -544,40 +559,6 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                   </div>
                 ) : (
                   <>
-                    {/* Status Sinkronisasi Jadwal Kerja */}
-                    <div
-                      className={`p-3 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                        clockMode === 'in'
-                          ? liveInEval?.isLate
-                            ? 'bg-amber-50 border-amber-200 text-amber-900'
-                            : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                          : liveOutEval?.isEarlyLeave
-                          ? 'bg-amber-50 border-amber-200 text-amber-900'
-                          : 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                      }`}
-                    >
-                      <div>
-                        <div className="font-bold flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>
-                            Jadwal Kerja Anda: {mySchedule.workStartTime} – {mySchedule.workEndTime}
-                          </span>
-                        </div>
-                        <div className="text-[11px] opacity-85 mt-0.5">
-                          {clockMode === 'in'
-                            ? `Pukul ${liveNowHHMM} • Akan tercatat ${liveInEval?.status || 'Hadir'} (${
-                                liveInEval?.label || 'Tepat waktu'
-                              }, toleransi ${mySchedule.lateToleranceMinutes} mnt)`
-                            : `Pukul ${liveNowHHMM} • ${liveOutEval?.label || 'Sesuai jadwal'}${
-                                liveOutEval?.workedMinutes !== null &&
-                                liveOutEval?.workedMinutes !== undefined
-                                  ? ` • Total kerja ${formatShortDuration(liveOutEval.workedMinutes)}`
-                                  : ''
-                              }`}
-                        </div>
-                      </div>
-                    </div>
-
                     {/* GPS Status */}
                     <div
                       className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
