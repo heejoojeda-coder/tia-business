@@ -219,7 +219,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
               }}
               className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
                 isParentActive
-                  ? 'bg-emerald-600 text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-emerald-600 to-[#007D85] text-white shadow-[0_8px_18px_-6px_rgba(5,150,105,0.6)] ring-1 ring-white/15'
                   : 'text-emerald-100/80 hover:bg-emerald-900/50 hover:text-white'
               }`}
             >
@@ -303,7 +303,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   }
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex premium-canvas">
       {/* Desktop Sidebar — HANYA menampilkan menu & sub-menu modul aktif */}
       <aside
         className="hidden lg:flex lg:flex-col lg:w-64 relative overflow-hidden bg-[#071f1a] text-slate-200 shrink-0 no-print bg-cover bg-center bg-no-repeat"
@@ -381,7 +381,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
-        <header className="h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
+        <header className="h-16 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 shadow-[0_4px_24px_-14px_rgba(15,23,42,0.1)] px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -425,7 +425,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                   myTodayAttendance?.checkOut
                     ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
                     : myTodayAttendance?.checkIn
-                    ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-700'
+                    ? 'bg-teal-50 hover:bg-teal-100 border-teal-200 text-[#007D85]'
                     : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
                 }`}
                 title="Absensi Clock In/Out, Izin & Koreksi Absen"
