@@ -164,7 +164,7 @@ export const EmployeePerformanceTab: React.FC = () => {
       </div>
 
       {/* KPI Ringkasan Tim */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
         <StatCard
           label="Total Omzet Karyawan"
           value={formatRupiah(totalTeamOmset)}
@@ -248,8 +248,8 @@ export const EmployeePerformanceTab: React.FC = () => {
       </div>
 
       {/* Tabel Peringkat & Penilaian Performa */}
-      <div className="premium-card rounded-3xl p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="premium-card rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div>
             <h3 className="font-bold text-slate-900 text-sm">
               Peringkat &amp; Penilaian Performa Karyawan
@@ -264,7 +264,68 @@ export const EmployeePerformanceTab: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card List (< md) */}
+        <div className="md:hidden space-y-2.5">
+          {metrics.length === 0 ? (
+            <div className="text-center text-slate-400 text-xs py-8">
+              Belum ada data pegawai aktif untuk dinilai.
+            </div>
+          ) : (
+            metrics.map((m, idx) => (
+              <div
+                key={m.employee.id}
+                className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="mds-numeric w-7 h-7 rounded-xl bg-[#0F172A] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">
+                        {m.employee.name}
+                      </div>
+                      <div className="text-[10.5px] text-slate-500 truncate">
+                        {m.employee.nip} • {m.employee.position}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end shrink-0">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${GRADE_STYLE[m.grade]}`}
+                    >
+                      {m.overallScore} ({m.grade})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-white border border-slate-200/70 px-2.5 py-2">
+                    <div className="text-[10px] text-slate-400 font-semibold">Omzet Penjualan</div>
+                    <div className="mds-numeric text-xs font-extrabold text-emerald-700 truncate">
+                      {formatRupiah(m.totalOmset)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {m.trxCount} trx • {m.itemsSold} item
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white border border-slate-200/70 px-2.5 py-2">
+                    <div className="text-[10px] text-slate-400 font-semibold">Disiplin Absen</div>
+                    <div className="mds-numeric text-xs font-extrabold text-slate-800">
+                      {m.disciplineScore}/100 ({m.attendanceRatePct}%)
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      H {m.hadir} • T {m.terlambat} • A {m.alpha}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-left text-slate-500">
