@@ -6,9 +6,7 @@ import {
   Clock,
   Eye,
   EyeOff,
-  LayoutGrid,
   Package,
-  Printer,
   Receipt,
   ShoppingCart,
   TrendingUp,
@@ -156,15 +154,32 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
         </button>
       </section>
 
+      {/* Peringatan Stok Menipis (aksi langsung) */}
+      {summary.lowStockCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigateSubPage('menu:daftar')}
+          className="w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-rose-50 border border-rose-100 text-left active:scale-[0.99] transition cursor-pointer"
+        >
+          <span className="w-9 h-9 rounded-xl bg-white text-rose-600 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-4 h-4" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-xs font-extrabold text-rose-800">
+              {summary.lowStockCount} menu stok menipis
+            </span>
+            <span className="block text-[11px] text-rose-700/80">Ketuk untuk cek &amp; restock</span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-rose-400 shrink-0" />
+        </button>
+      )}
+
       {/* Grid Menu Ikon 4 Kolom */}
       <section className="bg-white rounded-3xl p-4 border border-slate-200/75 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
             Menu Kasir &amp; Produk
           </h3>
-          <span className="text-[11px] font-semibold text-slate-400">
-            {session?.user.name}
-          </span>
         </div>
         <div className="grid grid-cols-4 gap-y-4 gap-x-2">
           {menuIcons.map((item) => (
@@ -233,12 +248,18 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-[#0F172A] truncate">
-                      {tx.customerName || tx.invoiceNo}
+                      {tx.customerName || 'Pelanggan Umum'}
+                      <span className="font-semibold text-slate-400">
+                        {' '}
+                        • {tx.items.reduce((s, i) => s + i.qty, 0)} item
+                      </span>
                     </div>
                     <div className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
-                      <span>{tx.paymentMethod}</span>
+                      <span className="truncate">{tx.invoiceNo}</span>
                       <span>•</span>
-                      <span className="inline-flex items-center gap-0.5">
+                      <span className="shrink-0">{tx.paymentMethod}</span>
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-0.5 shrink-0">
                         <Clock className="w-3 h-3" />
                         {timeStr}
                       </span>

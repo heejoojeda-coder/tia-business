@@ -9,29 +9,24 @@ import {
   Eye,
   EyeOff,
   Landmark,
-  LayoutGrid,
   PiggyBank,
-  ShoppingCart,
   Smartphone,
   Wallet,
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { formatRupiah, getCurrentMonthISO } from '../../utils/format'
+import { requestFinanceAddTx } from '../../utils/mobileActions'
 
 const HIDE_FIN_KEY = 'yulitiani_mobile_hide_fin_v1'
 
 interface MobileFinanceDashboardProps {
   onNavigateSubPage: (subKey: string) => void
-  onOpenPos?: () => void
-  onBackToHub: () => void
 }
 
 export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
   onNavigateSubPage,
-  onOpenPos,
-  onBackToHub,
 }) => {
-  const { db, canAccess } = useApp()
+  const { db } = useApp()
   const [hideAmount, setHideAmount] = useState<boolean>(() => {
     try {
       return localStorage.getItem(HIDE_FIN_KEY) === '1'
@@ -122,32 +117,20 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
       icon: <ArrowDownLeft className="w-5 h-5" />,
       bg: 'bg-emerald-50 border-emerald-100',
       color: 'text-emerald-700',
-      onClick: () => onNavigateSubPage('transactions'),
+      onClick: () => {
+        requestFinanceAddTx('income')
+        onNavigateSubPage('transactions')
+      },
     },
     {
       label: 'Pengeluaran',
       icon: <ArrowUpRight className="w-5 h-5" />,
       bg: 'bg-rose-50 border-rose-100',
       color: 'text-rose-600',
-      onClick: () => onNavigateSubPage('transactions'),
-    },
-    ...(canAccess('pos') && onOpenPos
-      ? [
-          {
-            label: 'Kasir POS',
-            icon: <ShoppingCart className="w-5 h-5" />,
-            bg: 'bg-cyan-50 border-cyan-100',
-            color: 'text-cyan-700',
-            onClick: onOpenPos,
-          },
-        ]
-      : []),
-    {
-      label: 'Portal Hub',
-      icon: <LayoutGrid className="w-5 h-5" />,
-      bg: 'bg-slate-100 border-slate-200/80',
-      color: 'text-slate-700',
-      onClick: onBackToHub,
+      onClick: () => {
+        requestFinanceAddTx('expense')
+        onNavigateSubPage('transactions')
+      },
     },
   ]
 
