@@ -824,9 +824,9 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                         </button>
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 text-xs">
-                      <label className="flex items-center gap-1">
-                        <span className="text-slate-500">Masuk</span>
+                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 text-xs w-full sm:w-auto">
+                      <label className="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50 sm:bg-transparent px-2 py-1 sm:p-0 rounded-lg">
+                        <span className="text-slate-500 shrink-0">Masuk</span>
                         <input
                           type="time"
                           value={rec?.checkIn || ''}
@@ -841,17 +841,17 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                                 : rec.status
                             upsertAttendance({ ...rec, checkIn: nextIn, status: nextStatus })
                           }}
-                          className="px-2 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
+                          className="w-24 sm:w-auto px-2 py-1 border border-slate-300 rounded-lg bg-white disabled:opacity-40"
                         />
                       </label>
-                      <label className="flex items-center gap-1">
-                        <span className="text-slate-500">Pulang</span>
+                      <label className="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50 sm:bg-transparent px-2 py-1 sm:p-0 rounded-lg">
+                        <span className="text-slate-500 shrink-0">Pulang</span>
                         <input
                           type="time"
                           value={rec?.checkOut || ''}
                           disabled={!rec}
                           onChange={(e) => rec && upsertAttendance({ ...rec, checkOut: e.target.value })}
-                          className="px-2 py-1 border border-slate-300 rounded-lg disabled:opacity-40"
+                          className="w-24 sm:w-auto px-2 py-1 border border-slate-300 rounded-lg bg-white disabled:opacity-40"
                         />
                       </label>
                     </div>
@@ -880,7 +880,36 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 Export CSV
               </button>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Card List — Rekap Absensi Bulanan (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {activeEmployees.map((emp) => (
+                <div
+                  key={emp.id}
+                  className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3 space-y-2"
+                >
+                  <div className="text-xs font-extrabold text-slate-900 truncate">{emp.name}</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {ATT_STATUSES.map((s) => {
+                      const cnt = monthAtt.filter(
+                        (a) => a.employeeId === emp.id && a.status === s
+                      ).length
+                      return (
+                        <div
+                          key={s}
+                          className="rounded-xl bg-white border border-slate-200/70 px-2 py-1.5 flex items-center justify-between text-[11px]"
+                        >
+                          <span className="text-slate-500">{s}</span>
+                          <span className="mds-numeric font-extrabold text-slate-900">{cnt}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -922,8 +951,10 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       {/* ===== PAYROLL ===== */}
       {tab === 'payroll' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Total Gaji Periode" value={formatRupiah(periodPayroll.reduce((s, p) => s + p.netSalary, 0))} />
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="col-span-2 sm:col-span-1">
+              <StatCard label="Total Gaji Periode" value={formatRupiah(periodPayroll.reduce((s, p) => s + p.netSalary, 0))} />
+            </div>
             <StatCard
               label="Sudah Dibayar"
               value={formatRupiah(periodPayroll.filter((p) => p.status === 'Dibayar').reduce((s, p) => s + p.netSalary, 0))}
@@ -958,14 +989,14 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           )}
 
-          <div className="premium-card rounded-3xl p-5">
-            <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
-              <div className="flex flex-wrap gap-3 items-end">
+          <div className="premium-card rounded-3xl p-4 sm:p-5">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-3 mb-4">
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 sm:items-end w-full sm:w-auto">
                 <Field label="Periode">
-                  <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl" />
+                  <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="w-full sm:w-auto px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
                 </Field>
                 <Field label="Dibayar dari Akun">
-                  <select value={payAccount} onChange={(e) => setPayAccount(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl">
+                  <select value={payAccount} onChange={(e) => setPayAccount(e.target.value)} className="w-full sm:w-auto px-3 py-2 sm:py-1.5 text-xs border border-slate-300 rounded-xl bg-white">
                     {db.financeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
                 </Field>
@@ -979,13 +1010,124 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                     flash(err instanceof Error ? err.message : 'Gagal generate gaji.')
                   }
                 }}
-                className={btnPrimary}
+                className={`${btnPrimary} w-full sm:w-auto`}
               >
                 <Plus className="w-4 h-4" /> Generate Gaji Periode Ini
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Card List — Penggajian (< md) */}
+            <div className="md:hidden space-y-3">
+              {periodPayroll.length === 0 ? (
+                <div className="text-center text-slate-400 text-xs py-8">
+                  Belum ada data gaji. Klik &ldquo;Generate Gaji Periode Ini&rdquo;.
+                </div>
+              ) : (
+                periodPayroll.map((p) => {
+                  const locked = p.status === 'Dibayar'
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 truncate">
+                            {empName(p.employeeId)}
+                          </div>
+                          <div className="mds-numeric text-[11px] text-slate-500 mt-0.5">
+                            Pokok {formatRupiah(p.baseSalary)} • Tunj {formatRupiah(p.allowance)}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            locked
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="block">
+                          <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                            Bonus (Rp)
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={locked}
+                            value={p.bonus}
+                            onChange={(e) => updatePayroll(p.id, { bonus: Number(e.target.value) })}
+                            className="w-full px-2.5 py-1.5 text-xs mds-numeric border border-slate-300 rounded-xl bg-white disabled:bg-slate-100"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                            Potongan (Rp)
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={locked}
+                            value={p.deduction}
+                            onChange={(e) =>
+                              updatePayroll(p.id, { deduction: Number(e.target.value) })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs mds-numeric border border-slate-300 rounded-xl bg-white disabled:bg-slate-100"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="block text-[10px] text-slate-400">Gaji Bersih</span>
+                          <span className="mds-numeric text-sm font-extrabold text-slate-900">
+                            {formatRupiah(p.netSalary)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setSlip(p)}
+                            className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                          >
+                            Slip
+                          </button>
+                          {!locked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Bayar gaji ${empName(p.employeeId)} sebesar ${formatRupiah(
+                                      p.netSalary
+                                    )}? Transaksi akan tercatat otomatis di modul Keuangan.`
+                                  )
+                                ) {
+                                  markPayrollPaid(p.id, payAccount)
+                                  flash(
+                                    'Gaji dibayar & tercatat sebagai pengeluaran di modul Keuangan.'
+                                  )
+                                }
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Bayar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
