@@ -77,7 +77,6 @@ export function getCurrentPosition(): Promise<GeoPosition> {
 }
 
 /**
-/**
  * Hitung estimasi ukuran file (dalam KB) dari base64 Data URL.
  */
 export function estimateDataUrlKb(dataUrl: string): number {
