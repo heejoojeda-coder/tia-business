@@ -305,10 +305,18 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
 
   return (
     <div className="min-h-screen flex premium-canvas">
-      {/* Desktop Sidebar — HANYA menampilkan menu & sub-menu modul aktif */}
+      {/* Desktop Sidebar — sticky setinggi layar agar background tidak ikut melar & tidak zoom-in */}
       <aside
-        className="hidden lg:flex lg:flex-col lg:w-64 relative overflow-hidden bg-[#071f1a] text-slate-200 shrink-0 no-print bg-cover bg-center bg-no-repeat"
-        style={meta.sidebarBg ? { backgroundImage: `url('${meta.sidebarBg}')` } : undefined}
+        className="hidden lg:flex lg:flex-col lg:w-64 lg:sticky lg:top-0 lg:h-screen relative overflow-hidden bg-[#052e1c] text-slate-200 shrink-0 no-print bg-no-repeat"
+        style={
+          meta.sidebarBg
+            ? {
+                backgroundImage: `url('${meta.sidebarBg}')`,
+                backgroundSize: '100% auto',
+                backgroundPosition: 'bottom center',
+              }
+            : undefined
+        }
       >
         {meta.sidebarBg && (
           <div
@@ -348,8 +356,16 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
             onClick={() => setMobileMenuOpen(false)}
           />
           <div
-            className="relative w-72 max-w-[85vw] bg-[#071f1a] text-slate-200 flex flex-col h-full shadow-2xl overflow-hidden bg-cover bg-center bg-no-repeat"
-            style={meta.sidebarBg ? { backgroundImage: `url('${meta.sidebarBg}')` } : undefined}
+            className="relative w-72 max-w-[85vw] bg-[#052e1c] text-slate-200 flex flex-col h-full shadow-2xl overflow-hidden bg-no-repeat"
+            style={
+              meta.sidebarBg
+                ? {
+                    backgroundImage: `url('${meta.sidebarBg}')`,
+                    backgroundSize: '100% auto',
+                    backgroundPosition: 'bottom center',
+                  }
+                : undefined
+            }
           >
             {meta.sidebarBg && (
               <div
