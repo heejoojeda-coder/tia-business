@@ -15,6 +15,7 @@ import { useApp } from '../../context/AppContext'
 import { Employee } from '../../types'
 import { formatDate, formatRupiah, getCurrentMonthISO, getTodayISO } from '../../utils/format'
 import { computeEmployeePerformance } from '../../utils/hrPerformance'
+import { resolveEmployeeSchedule } from '../../utils/workSchedule'
 import { StatCard } from '../ui'
 
 interface HrDashboardTabProps {
@@ -189,14 +190,20 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
               </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {notClockedInEmployees.map((emp) => (
-                  <span
-                    key={emp.id}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700"
-                  >
-                    {emp.name}
-                  </span>
-                ))}
+                {notClockedInEmployees.map((emp) => {
+                  const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
+                  return (
+                    <span
+                      key={emp.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700"
+                    >
+                      <span>{emp.name}</span>
+                      <span className="text-[10px] font-medium text-slate-500">
+                        ({sch.workStartTime}–{sch.workEndTime})
+                      </span>
+                    </span>
+                  )
+                })}
               </div>
             )}
           </div>

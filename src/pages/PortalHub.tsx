@@ -24,6 +24,7 @@ import { useApp } from '../context/AppContext'
 import { ROLE_LABELS } from '../data/seedData'
 import { ModuleKey, UserRole } from '../types'
 import { formatDateTime } from '../utils/format'
+import { resolveEmployeeSchedule } from '../utils/workSchedule'
 import { setBrowserTabBrand } from '../utils/tabBrandHelper'
 import {
   ClockOutBeforeLogoutModal,
@@ -558,8 +559,19 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[#0F172A] truncate">
-                    {myEmployee ? `Absensi Hari Ini • ${myEmployee.name}` : 'Status Absensi Karyawan'}
+                  <div className="text-xs font-extrabold text-[#0F172A] truncate flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {myEmployee ? `Absensi Hari Ini • ${myEmployee.name}` : 'Status Absensi Karyawan'}
+                    </span>
+                    {myEmployee && (() => {
+                      const mySch = resolveEmployeeSchedule(myEmployee, db.settings.attendanceSettings)
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                          <Clock className="w-2.5 h-2.5" />
+                          {mySch.workStartTime} – {mySch.workEndTime}
+                        </span>
+                      )
+                    })()}
                   </div>
                   <div className="text-[11px] text-[#475569] font-medium">
                     {!myEmployee ? (

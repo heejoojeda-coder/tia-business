@@ -8,6 +8,7 @@ import {
   Employee,
 } from '../../types'
 import { formatDate, getTodayISO } from '../../utils/format'
+import { resolveEmployeeSchedule } from '../../utils/workSchedule'
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard } from '../ui'
 
 interface AttendanceCorrectionsTabProps {
@@ -81,8 +82,10 @@ export const AttendanceCorrectionsTab: React.FC<AttendanceCorrectionsTabProps> =
 
   const syncFormWithExisting = (empId: string, d: string) => {
     const rec = db.attendance.find((a) => a.employeeId === empId && a.date === d)
-    setRequestedCheckIn(rec?.checkIn || '08:00')
-    setRequestedCheckOut(rec?.checkOut || '17:00')
+    const emp = db.employees.find((e) => e.id === empId)
+    const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
+    setRequestedCheckIn(rec?.checkIn || sch.workStartTime)
+    setRequestedCheckOut(rec?.checkOut || sch.workEndTime)
     setRequestedStatus(rec?.status || 'Hadir')
   }
 
