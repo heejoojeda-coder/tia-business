@@ -273,8 +273,8 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F7F9] text-[#0F172A]">
-      {/* Sticky Top App Header + Horizontal Pill Sub-Menu */}
-      <div className={`${isModuleDashboard ? 'relative' : 'sticky top-0'} z-30 no-print`}>
+      {/* Sticky Top App Header + Sub-Tab Pill Bar */}
+      <div className={`${isModuleDashboard ? 'relative z-0' : 'sticky top-0 z-30'} no-print`}>
         <header
           className={`mbank-header-gradient text-white pt-[max(0.65rem,env(safe-area-inset-top))] px-3.5 shadow-sm relative overflow-hidden ${
             isModuleDashboard ? 'pb-14 rounded-b-[28px]' : 'pb-3'
@@ -374,9 +374,9 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
         )}
       </div>
 
-      {/* Main Content */}
+      {/* Main Content — tanpa z-index agar modal fixed z-50 di dalam modul selalu di atas MobileBottomNav (z-40) */}
       <main
-        className={`relative z-30 flex-1 px-3.5 w-full max-w-2xl mx-auto ${
+        className={`relative flex-1 px-3.5 w-full max-w-2xl mx-auto ${
           showBottomNav ? 'pb-28' : 'pb-8'
         } ${isModuleDashboard ? '-mt-10' : 'pt-3.5'}`}
       >

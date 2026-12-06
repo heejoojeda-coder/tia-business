@@ -76,37 +76,39 @@ export const NotificationBell: React.FC<{ variant?: 'topbar' | 'hub' }> = ({
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] premium-card rounded-3xl shadow-2xl z-50 overflow-hidden">
+        <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 premium-card rounded-3xl shadow-2xl z-50 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
-            <div>
+            <div className="min-w-0">
               <div className="text-xs font-extrabold text-slate-900">Notifikasi Aplikasi</div>
-              <div className="text-[10px] text-slate-500">
+              <div className="text-[10px] text-slate-500 truncate">
                 Riwayat Clock In, Clock Out &amp; Transaksi POS
               </div>
             </div>
             {notificationHistory.length > 0 && (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={markAllNotificationsRead}
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                  className="p-2 rounded-xl text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
                   title="Tandai semua sudah dibaca"
+                  aria-label="Tandai semua sudah dibaca"
                 >
-                  <CheckCheck className="w-3.5 h-3.5" />
+                  <CheckCheck className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={clearNotificationHistory}
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                   title="Bersihkan riwayat notifikasi"
+                  aria-label="Bersihkan riwayat notifikasi"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             )}
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-[60dvh] sm:max-h-80 overflow-y-auto divide-y divide-slate-100">
             {notificationHistory.length === 0 ? (
               <div className="py-10 px-4 text-center text-xs text-slate-400">
                 Belum ada notifikasi aktivitas.
