@@ -397,7 +397,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   {missingKtpEmployees.length} Data Karyawan dari KTP Siap Disimpan
                 </div>
                 <div className="text-[11px] text-emerald-800 mt-0.5">
-                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' • ')}
+                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' â€¢ ')}
                 </div>
               </div>
               <button
@@ -459,11 +459,11 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             {e.name}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
-                            {e.position} • {e.department}
+                            {e.position} â€¢ {e.department}
                           </div>
                           <div className="mds-numeric text-[10px] text-slate-400 truncate">
                             {e.nip}
-                            {e.nik ? ` • NIK ${e.nik}` : ''}
+                            {e.nik ? ` â€¢ NIK ${e.nik}` : ''}
                           </div>
                         </div>
                       </div>
@@ -483,7 +483,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                     <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-600">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-semibold">
                         <Clock className="w-3 h-3 text-[#00A3AD]" />
-                        {schedule.workStartTime}–{schedule.workEndTime}
+                        {schedule.workStartTime}â€“{schedule.workEndTime}
                       </span>
                       {linkedUser ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
@@ -565,7 +565,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           <div>
                             <div className="font-semibold text-slate-900">{e.name}</div>
                             <div className="text-[11px] text-slate-500">
-                              {e.nip}{e.nik ? ` • NIK ${e.nik}` : ''}
+                              {e.nip}{e.nik ? ` â€¢ NIK ${e.nik}` : ''}
                             </div>
                           </div>
                         </div>
@@ -584,7 +584,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           <div className="inline-flex items-center gap-1 font-bold text-slate-800 group-hover:text-[#007D85]">
                             <Clock className="w-3.5 h-3.5 text-[#00A3AD]" />
                             <span>
-                              {schedule.workStartTime} – {schedule.workEndTime}
+                              {schedule.workStartTime} â€“ {schedule.workEndTime}
                             </span>
                           </div>
                           <div className="mt-0.5 flex items-center gap-1">
@@ -610,7 +610,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             {linkedUser ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 <Link2 className="w-3 h-3" />
-                                Terhubung • {ROLE_LABELS[linkedUser.role]}
+                                Terhubung â€¢ {ROLE_LABELS[linkedUser.role]}
                               </span>
                             ) : (
                               <div className="flex items-center gap-1.5">
@@ -694,7 +694,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   {missingKtpEmployees.length} Data Karyawan dari KTP Siap Disimpan
                 </div>
                 <div className="text-[11px] text-emerald-800 mt-0.5">
-                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' • ')}
+                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' â€¢ ')}
                 </div>
               </div>
               <button
@@ -730,7 +730,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                         <span>{emp.position}</span>
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
                           <Clock className="w-2.5 h-2.5 text-[#00A3AD]" />
-                          {empSchedule.workStartTime}–{empSchedule.workEndTime}
+                          {empSchedule.workStartTime}â€“{empSchedule.workEndTime}
                         </span>
                       </div>
                       {(checkInEval || checkOutEval) && (
@@ -764,7 +764,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                               type="button"
                               onClick={() =>
                                 setPhotoPreview({
-                                  title: `Selfie Clock In — ${emp.name}`,
+                                  title: `Selfie Clock In â€” ${emp.name}`,
                                   photo: rec.checkInPhoto!,
                                   time: `${rec.date} ${rec.checkIn || ''}`,
                                   distance: rec.checkInDistance,
@@ -784,7 +784,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                               type="button"
                               onClick={() =>
                                 setPhotoPreview({
-                                  title: `Selfie Clock Out — ${emp.name}`,
+                                  title: `Selfie Clock Out â€” ${emp.name}`,
                                   photo: rec.checkOutPhoto!,
                                   time: `${rec.date} ${rec.checkOut || ''}`,
                                   distance: rec.checkOutDistance,
@@ -868,7 +868,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   {missingKtpEmployees.length} Data Karyawan dari KTP Siap Disimpan
                 </div>
                 <div className="text-[11px] text-emerald-800 mt-0.5">
-                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' • ')}
+                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' â€¢ ')}
                 </div>
               </div>
               <button
@@ -902,104 +902,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 Export CSV
               </button>
             </div>
-            {/* Mobile Employee Card List (< md) */}
-            <div className="md:hidden space-y-2.5">
-              {filteredEmployees.map((e) => {
-                const linkedUser = findLinkedPortalUser(e)
-                const schedule = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
-                return (
-                  <div
-                    key={e.id}
-                    className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-sm shrink-0">
-                          {e.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 truncate">
-                            {e.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {e.position} • {e.department}
-                          </div>
-                          <div className="mds-numeric text-[10px] text-slate-400 truncate">
-                            {e.nip}
-                            {e.nik ? ` • NIK ${e.nik}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                          e.status === 'Aktif'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : e.status === 'Cuti'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {e.status}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-600">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-semibold">
-                        <Clock className="w-3 h-3 text-[#00A3AD]" />
-                        {schedule.workStartTime}–{schedule.workEndTime}
-                      </span>
-                      {linkedUser ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
-                          <Link2 className="w-3 h-3" />
-                          {ROLE_LABELS[linkedUser.role]}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
-                          Belum Terhubung Akun
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Gaji Pokok</span>
-                        <span className="mds-numeric text-xs font-extrabold text-slate-900">
-                          {formatRupiah(e.baseSalary)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openForm(e)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            window.confirm(`Hapus pegawai ${e.name}?`) && deleteEmployee(e.id)
-                          }
-                          className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
-                          aria-label="Hapus pegawai"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-              {filteredEmployees.length === 0 && (
-                <div className="text-center text-xs text-slate-400 py-8">
-                  Tidak ada data pegawai ditemukan.
-                </div>
-              )}
-            </div>
-
-            {/* Desktop Table (>= md) */}
-            <div className="hidden md:block overflow-x-auto">
+            <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -1062,7 +965,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   {missingKtpEmployees.length} Data Karyawan dari KTP Siap Disimpan
                 </div>
                 <div className="text-[11px] text-emerald-800 mt-0.5">
-                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' • ')}
+                  {missingKtpEmployees.map((k) => `${k.name} (NIK ${k.nik})`).join(' â€¢ ')}
                 </div>
               </div>
               <button
@@ -1104,104 +1007,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
               </button>
             </div>
 
-            {/* Mobile Employee Card List (< md) */}
-            <div className="md:hidden space-y-2.5">
-              {filteredEmployees.map((e) => {
-                const linkedUser = findLinkedPortalUser(e)
-                const schedule = resolveEmployeeSchedule(e, db.settings.attendanceSettings)
-                return (
-                  <div
-                    key={e.id}
-                    className="rounded-2xl border border-slate-200/85 bg-slate-50/50 p-3.5 space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-sm shrink-0">
-                          {e.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 truncate">
-                            {e.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {e.position} • {e.department}
-                          </div>
-                          <div className="mds-numeric text-[10px] text-slate-400 truncate">
-                            {e.nip}
-                            {e.nik ? ` • NIK ${e.nik}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                          e.status === 'Aktif'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : e.status === 'Cuti'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {e.status}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-600">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 font-semibold">
-                        <Clock className="w-3 h-3 text-[#00A3AD]" />
-                        {schedule.workStartTime}–{schedule.workEndTime}
-                      </span>
-                      {linkedUser ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
-                          <Link2 className="w-3 h-3" />
-                          {ROLE_LABELS[linkedUser.role]}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 font-semibold">
-                          Belum Terhubung Akun
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Gaji Pokok</span>
-                        <span className="mds-numeric text-xs font-extrabold text-slate-900">
-                          {formatRupiah(e.baseSalary)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openForm(e)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            window.confirm(`Hapus pegawai ${e.name}?`) && deleteEmployee(e.id)
-                          }
-                          className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
-                          aria-label="Hapus pegawai"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-              {filteredEmployees.length === 0 && (
-                <div className="text-center text-xs text-slate-400 py-8">
-                  Tidak ada data pegawai ditemukan.
-                </div>
-              )}
-            </div>
-
-            {/* Desktop Table (>= md) */}
-            <div className="hidden md:block overflow-x-auto">
+            <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -1396,7 +1202,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                       onClick={() => setForm({ ...form, workStartTime: '', workEndTime: '' })}
                       className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
                     >
-                      Reset ke Default ({defaultSchedule.workStartTime}–{defaultSchedule.workEndTime})
+                      Reset ke Default ({defaultSchedule.workStartTime}â€“{defaultSchedule.workEndTime})
                     </button>
                   )}
                 </div>
@@ -1418,7 +1224,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-100/60'
                         }`}
                       >
-                        {preset.label} ({preset.start}–{preset.end})
+                        {preset.label} ({preset.start}â€“{preset.end})
                       </button>
                     )
                   })}
@@ -1446,9 +1252,9 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 <p className="text-[11px] text-emerald-900/80">
                   Jadwal aktif:{' '}
                   <strong>
-                    {previewSchedule.workStartTime} – {previewSchedule.workEndTime}
+                    {previewSchedule.workStartTime} â€“ {previewSchedule.workEndTime}
                   </strong>{' '}
-                  ({formatDurationMinutes(previewSchedule.scheduledDurationMinutes)} • toleransi telat{' '}
+                  ({formatDurationMinutes(previewSchedule.scheduledDurationMinutes)} â€¢ toleransi telat{' '}
                   {previewSchedule.lateToleranceMinutes} mnt).{' '}
                   {previewSchedule.isCustom
                     ? 'Menggunakan jadwal khusus karyawan ini.'
@@ -1530,12 +1336,12 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
               <div className="text-center border-b border-slate-200 pb-3 mb-3">
                 <div className="font-extrabold">{db.settings.businessName}</div>
                 <div className="text-xs text-slate-500">{db.settings.businessAddress}</div>
-                <div className="text-sm font-bold mt-2">SLIP GAJI • {slip.period}</div>
+                <div className="text-sm font-bold mt-2">SLIP GAJI â€¢ {slip.period}</div>
               </div>
               <div className="text-xs space-y-1 mb-3">
                 <div className="flex justify-between"><span className="text-slate-500">Nama</span><span className="font-semibold">{emp?.name}</span></div>
                 <div className="flex justify-between"><span className="text-slate-500">NIP</span><span>{emp?.nip}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Jabatan</span><span>{emp?.position} • {emp?.department}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Jabatan</span><span>{emp?.position} â€¢ {emp?.department}</span></div>
               </div>
               <div className="text-xs space-y-1 border-t border-slate-200 pt-3">
                 <div className="flex justify-between"><span>Gaji Pokok</span><span>{formatRupiah(slip.baseSalary)}</span></div>
@@ -1546,7 +1352,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                   <span>GAJI BERSIH</span><span>{formatRupiah(slip.netSalary)}</span>
                 </div>
                 <div className="text-[11px] text-slate-500 pt-1">
-                  Status: {slip.status}{slip.paidDate ? ` • Dibayar ${formatDate(slip.paidDate)}` : ''}
+                  Status: {slip.status}{slip.paidDate ? ` â€¢ Dibayar ${formatDate(slip.paidDate)}` : ''}
                 </div>
               </div>
               <div className="flex gap-2 mt-5 no-print">
