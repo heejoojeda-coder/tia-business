@@ -305,19 +305,30 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
 
   return (
     <div className="min-h-screen flex premium-canvas">
-      {/* Desktop Sidebar — HANYA menampilkan menu & sub-menu modul aktif */}
-      <aside
-        className="hidden lg:flex lg:flex-col lg:w-64 relative overflow-hidden bg-[#071f1a] text-slate-200 shrink-0 no-print bg-cover bg-center bg-no-repeat"
-        style={meta.sidebarBg ? { backgroundImage: `url('${meta.sidebarBg}')` } : undefined}
-      >
+      {/* Desktop Sidebar — sticky setinggi layar dengan transisi atas halus (tanpa garis potong & tanpa zoom-in) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:sticky lg:top-0 lg:h-screen relative overflow-hidden bg-[#042819] text-slate-200 shrink-0 no-print">
         {meta.sidebarBg && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(4, 28, 18, 0.35) 0%, rgba(4, 24, 16, 0.22) 55%, rgba(4, 22, 15, 0.45) 100%)',
-            }}
-          />
+          <>
+            <div
+              className="absolute inset-x-0 bottom-0 w-full aspect-[1/2] pointer-events-none bg-no-repeat"
+              style={{
+                backgroundImage: `url('${meta.sidebarBg}')`,
+                backgroundSize: '100% 100%',
+                backgroundPosition: 'bottom center',
+                WebkitMaskImage:
+                  'linear-gradient(to bottom, transparent 0%, transparent 18%, rgba(0,0,0,0.65) 34%, black 50%, black 100%)',
+                maskImage:
+                  'linear-gradient(to bottom, transparent 0%, transparent 18%, rgba(0,0,0,0.65) 34%, black 50%, black 100%)',
+              }}
+            />
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(4, 34, 22, 0.35) 0%, rgba(4, 34, 22, 0.12) 55%, rgba(4, 24, 16, 0.25) 100%)',
+              }}
+            />
+          </>
         )}
         <div className="relative z-10 flex flex-col h-full">
           <div className="h-16 px-4 flex items-center gap-3 border-b border-white/15 bg-[#041b12]/45 backdrop-blur-xs">
@@ -347,18 +358,29 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div
-            className="relative w-72 max-w-[85vw] bg-[#071f1a] text-slate-200 flex flex-col h-full shadow-2xl overflow-hidden bg-cover bg-center bg-no-repeat"
-            style={meta.sidebarBg ? { backgroundImage: `url('${meta.sidebarBg}')` } : undefined}
-          >
+          <div className="relative w-72 max-w-[85vw] bg-[#042819] text-slate-200 flex flex-col h-full shadow-2xl overflow-hidden">
             {meta.sidebarBg && (
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{
-                  background:
-                    'linear-gradient(180deg, rgba(4, 28, 18, 0.35) 0%, rgba(4, 24, 16, 0.22) 55%, rgba(4, 22, 15, 0.45) 100%)',
-                }}
-              />
+              <>
+                <div
+                  className="absolute inset-x-0 bottom-0 w-full aspect-[1/2] pointer-events-none bg-no-repeat"
+                  style={{
+                    backgroundImage: `url('${meta.sidebarBg}')`,
+                    backgroundSize: '100% 100%',
+                    backgroundPosition: 'bottom center',
+                    WebkitMaskImage:
+                      'linear-gradient(to bottom, transparent 0%, transparent 18%, rgba(0,0,0,0.65) 34%, black 50%, black 100%)',
+                    maskImage:
+                      'linear-gradient(to bottom, transparent 0%, transparent 18%, rgba(0,0,0,0.65) 34%, black 50%, black 100%)',
+                  }}
+                />
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, rgba(4, 34, 22, 0.35) 0%, rgba(4, 34, 22, 0.12) 55%, rgba(4, 24, 16, 0.25) 100%)',
+                  }}
+                />
+              </>
             )}
             <div className="relative z-10 flex flex-col h-full">
               <div className="h-16 px-4 flex items-center justify-between border-b border-white/15 bg-[#041b12]/45 backdrop-blur-xs">
