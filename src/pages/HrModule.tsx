@@ -136,6 +136,26 @@ const KTP_EMPLOYEES: Omit<Employee, 'id'>[] = [
     allowance: 0,
     status: 'Aktif',
   },
+  {
+    nip: 'EMP-004',
+    nik: '5310055112010007',
+    name: 'MARIA DELIANA ABUNG',
+    birthPlace: 'WOA',
+    birthDate: '2000-12-11',
+    gender: 'PEREMPUAN',
+    address: 'PONG MELENG, RT 007/RW 001, MOCOK, SATAR MESE, KAB. MANGGARAI, NTT',
+    religion: 'KATHOLIK',
+    maritalStatus: 'KAWIN',
+    email: '',
+    linkedUserId: '',
+    phone: '',
+    department: 'Operasional',
+    position: 'Staf Operasional',
+    joinDate: getTodayISO(),
+    baseSalary: 0,
+    allowance: 0,
+    status: 'Aktif',
+  },
 ]
 
 interface HrModuleProps {
