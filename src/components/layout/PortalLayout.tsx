@@ -129,6 +129,7 @@ const MODULE_META: Record<
     title: 'PENGATURAN SISTEM',
     subtitle: 'Konfigurasi & User',
     iconSrc: '/icon-heejoo-jeda.png',
+    sidebarBg: '/bg-sidebar-pengaturan.jpg',
     menus: [
       { key: 'general', label: 'Pengaturan & User', icon: <Settings className="w-4 h-4" /> },
     ],
