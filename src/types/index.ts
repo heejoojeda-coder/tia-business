@@ -166,6 +166,8 @@ export interface Employee {
   baseSalary: number
   allowance: number
   status: EmployeeStatus
+  workStartTime?: string // HH:mm jam masuk khusus karyawan (kosong = ikut default kantor)
+  workEndTime?: string // HH:mm jam pulang khusus karyawan (kosong = ikut default kantor)
 }
 
 export type AttendanceStatus = 'Hadir' | 'Terlambat' | 'Izin' | 'Cuti' | 'Sakit' | 'Alpha'
@@ -232,6 +234,7 @@ export interface AttendanceSettings {
   officeLng: number
   radiusMeters: number
   workStartTime: string // HH:mm e.g. '08:00'
+  workEndTime?: string // HH:mm e.g. '17:00'
   lateToleranceMinutes: number
   requireSelfie: boolean
   requireRadius: boolean

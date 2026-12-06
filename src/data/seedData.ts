@@ -13,6 +13,7 @@ export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
   officeLng: 119.89356344324295,
   radiusMeters: 100,
   workStartTime: '08:00',
+  workEndTime: '17:00',
   lateToleranceMinutes: 15,
   requireSelfie: true,
   requireRadius: true,
