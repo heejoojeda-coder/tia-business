@@ -216,6 +216,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
   onCancelClockInGate,
 }) => {
   const {
+    db,
     session,
     canAccess,
     setActiveModule,
