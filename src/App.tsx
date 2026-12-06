@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppProvider, useApp } from './context/AppContext'
 import { PortalLayout } from './components/layout/PortalLayout'
 import { MobileShellLayout } from './components/mobile/MobileShellLayout'
-import { MobilePortalHub } from './components/mobile/MobilePortalHub'
+import { MobilePosDashboard } from './components/mobile/MobilePosDashboard'
+import { MobileFinanceDashboard } from './components/mobile/MobileFinanceDashboard'
+import { MobileHrDashboard } from './components/mobile/MobileHrDashboard'
 import { LoginPage } from './pages/LoginPage'
 import { PortalHub } from './pages/PortalHub'
 import { PosModule } from './pages/PosModule'
@@ -235,51 +237,69 @@ function AppContent() {
   }
 
   if (!session || effectiveView === 'hub') {
-    const hubProps = {
-      onRequireLogin: handleOpenLogin,
-      onOpenModule: handleOpenModule,
-      deniedModule,
-      onClearDenied: () => setDeniedModule(null),
-      clockInGateForPos,
-      onCompleteClockInGate: () => {
-        setClockInGateForPos(false)
-        pushNav({
-          view: 'module',
-          module: 'pos',
-          subPage: getDefaultSubPage('pos'),
-          targetModule: null,
-        })
-      },
-      onCancelClockInGate: () => setClockInGateForPos(false),
-    }
-
-    if (isMobileApp) {
-      return <MobilePortalHub {...hubProps} />
-    }
-
-    return <PortalHub {...hubProps} />
+    return (
+      <PortalHub
+        onRequireLogin={handleOpenLogin}
+        onOpenModule={handleOpenModule}
+        deniedModule={deniedModule}
+        onClearDenied={() => setDeniedModule(null)}
+        clockInGateForPos={clockInGateForPos}
+        onCompleteClockInGate={() => {
+          setClockInGateForPos(false)
+          pushNav({
+            view: 'module',
+            module: 'pos',
+            subPage: getDefaultSubPage('pos'),
+            targetModule: null,
+          })
+        }}
+        onCancelClockInGate={() => setClockInGateForPos(false)}
+      />
+    )
   }
+
+  const currentSubPage = navState.subPage || getDefaultSubPage(activeModule)
 
   const moduleBody = (
     <>
-      {effectiveView === 'pos' && (
-        <PosModule
-          activeSubPage={navState.subPage || 'dashboard'}
-          onNavigateSubPage={handleSelectSubPage}
-        />
-      )}
-      {effectiveView === 'finance' && (
-        <FinanceModule
-          activeSubPage={navState.subPage || 'dashboard'}
-          onNavigateSubPage={handleSelectSubPage}
-        />
-      )}
-      {effectiveView === 'hr' && (
-        <HrModule
-          activeSubPage={navState.subPage || 'dashboard'}
-          onNavigateSubPage={handleSelectSubPage}
-        />
-      )}
+      {effectiveView === 'pos' &&
+        (isMobileApp && currentSubPage === 'dashboard' ? (
+          <MobilePosDashboard
+            onNavigateSubPage={handleSelectSubPage}
+            onOpenSettings={() => handleOpenModule('settings')}
+            onBackToHub={handleBackToHub}
+          />
+        ) : (
+          <PosModule
+            activeSubPage={currentSubPage || 'dashboard'}
+            onNavigateSubPage={handleSelectSubPage}
+          />
+        ))}
+      {effectiveView === 'finance' &&
+        (isMobileApp && currentSubPage === 'dashboard' ? (
+          <MobileFinanceDashboard
+            onNavigateSubPage={handleSelectSubPage}
+            onOpenPos={() => handleOpenModule('pos', 'pos')}
+            onBackToHub={handleBackToHub}
+          />
+        ) : (
+          <FinanceModule
+            activeSubPage={currentSubPage || 'dashboard'}
+            onNavigateSubPage={handleSelectSubPage}
+          />
+        ))}
+      {effectiveView === 'hr' &&
+        (isMobileApp && currentSubPage === 'dashboard' ? (
+          <MobileHrDashboard
+            onNavigateSubPage={handleSelectSubPage}
+            onBackToHub={handleBackToHub}
+          />
+        ) : (
+          <HrModule
+            activeSubPage={currentSubPage || 'dashboard'}
+            onNavigateSubPage={handleSelectSubPage}
+          />
+        ))}
       {effectiveView === 'settings' && <SettingsPage />}
     </>
   )

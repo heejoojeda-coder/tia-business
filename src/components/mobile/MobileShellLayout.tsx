@@ -154,6 +154,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
 
   const config = MOBILE_MODULE_CONFIG[activeModule]
   const activeItem = config.items.find((i) => i.key === activeSubPage) || config.items[0]
+  const isModuleDashboard = activeSubPage === 'dashboard' && activeModule !== 'settings'
 
   const handleRequestLogout = () => {
     if (
@@ -181,13 +182,23 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F7F9] text-[#0F172A]">
       {/* Sticky Top App Header + Horizontal Pill Sub-Menu */}
-      <div className="sticky top-0 z-30 no-print">
-        <header className="mbank-header-gradient text-white pt-[max(0.65rem,env(safe-area-inset-top))] pb-3 px-3.5 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
+      <div className={`${isModuleDashboard ? 'relative' : 'sticky top-0'} z-30 no-print`}>
+        <header
+          className={`mbank-header-gradient text-white pt-[max(0.65rem,env(safe-area-inset-top))] px-3.5 shadow-sm relative overflow-hidden ${
+            isModuleDashboard ? 'pb-14 rounded-b-[28px]' : 'pb-3'
+          }`}
+        >
+          {isModuleDashboard && (
+            <>
+              <div className="pointer-events-none absolute -top-12 -right-10 w-40 h-40 rounded-full bg-teal-300/15 blur-2xl" />
+              <div className="pointer-events-none absolute bottom-0 -left-10 w-32 h-32 rounded-full bg-emerald-300/15 blur-2xl" />
+            </>
+          )}
+          <div className="relative z-10 flex items-center justify-between gap-2 max-w-2xl mx-auto">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                onClick={onBack}
+                onClick={isModuleDashboard ? onBackToHub : onBack}
                 className="w-9 h-9 rounded-full bg-white/12 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white shrink-0 active:scale-95 transition cursor-pointer"
                 aria-label="Kembali"
               >
@@ -195,10 +206,12 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
               </button>
               <div className="min-w-0">
                 <h1 className="text-sm font-extrabold text-white truncate leading-tight">
-                  {activeItem?.label || config.title}
+                  {isModuleDashboard ? config.title : activeItem?.label || config.title}
                 </h1>
                 <p className="text-[11px] text-emerald-100/80 font-medium truncate">
-                  {config.title}
+                  {isModuleDashboard
+                    ? `${session.user.name} • ${ROLE_LABELS[session.user.role]}`
+                    : config.title}
                 </p>
               </div>
             </div>
@@ -237,8 +250,8 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
           </div>
         </header>
 
-        {/* Horizontal Scrollable Pill Sub-Menu Bar */}
-        {config.items.length > 1 && (
+        {/* Horizontal Scrollable Pill Sub-Menu Bar (tampil saat di sub-halaman modul) */}
+        {!isModuleDashboard && config.items.length > 1 && (
           <div className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 py-2">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {config.items.map((item) => {
@@ -266,7 +279,11 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 px-3.5 pt-3.5 pb-28 w-full max-w-2xl mx-auto">
+      <main
+        className={`relative z-30 flex-1 px-3.5 pb-28 w-full max-w-2xl mx-auto ${
+          isModuleDashboard ? '-mt-10' : 'pt-3.5'
+        }`}
+      >
         {children}
       </main>
 
