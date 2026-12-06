@@ -40,13 +40,15 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
   onClose,
   onProceedToSalesReport,
 }) => {
+  const isMandatorySalesReport = Boolean(data && data.mode === 'out' && onProceedToSalesReport)
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) onClose()
+      if (e.key === 'Escape' && open && !isMandatorySalesReport) onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+  }, [open, onClose, isMandatorySalesReport])
 
   if (!open || !data) return null
 
@@ -75,7 +77,7 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-md animate-[attFadeIn_0.2s_ease-out]"
-      onClick={onClose}
+      onClick={isMandatorySalesReport ? undefined : onClose}
     >
       <style>{`
         @keyframes attPopIn {
@@ -276,24 +278,15 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
         {/* Actions */}
         <div className="relative z-10 flex flex-col items-center">
           {!isClockIn && onProceedToSalesReport ? (
-            <div className="flex flex-col items-center gap-1.5 w-full">
-              <button
-                type="button"
-                onClick={onProceedToSalesReport}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-600/25 cursor-pointer transition"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>Buat &amp; Kirim Laporan Penjualan</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 py-1 px-3 cursor-pointer"
-              >
-                Tutup / Nanti Saja
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onProceedToSalesReport}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-600/25 cursor-pointer transition"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Buat &amp; Kirim Laporan Penjualan</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           ) : (
             <button
               type="button"
