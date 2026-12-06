@@ -63,25 +63,25 @@ export const ResepDetailModal: React.FC<ResepDetailModalProps> = ({ product, onC
         </div>
 
         {/* Content */}
-        <div className="p-5 overflow-y-auto space-y-5 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+        <div className="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <span className="text-[10px] uppercase font-bold text-[#64748B] block mb-1">
                 Biaya Produksi (HPP)
               </span>
-              <span className="mds-numeric text-lg font-extrabold text-[#0F172A] block">
+              <span className="mds-numeric text-sm sm:text-lg font-extrabold text-[#0F172A] block truncate">
                 {formatRupiah(totalHpp)}
               </span>
-              <span className="text-[10px] text-[#64748B]">
-                Bahan: {formatRupiah(totalBiayaBahan)} + Overhead: {formatRupiah(overhead)}
+              <span className="text-[10px] text-[#64748B] block truncate">
+                Bahan: {formatRupiah(totalBiayaBahan)}
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <span className="text-[10px] uppercase font-bold text-[#007D85] block mb-1">
                 Harga Jual Kasir
               </span>
-              <span className="mds-numeric text-lg font-extrabold text-[#007D85] block">
+              <span className="mds-numeric text-sm sm:text-lg font-extrabold text-[#007D85] block truncate">
                 {formatRupiah(product.sellPrice)}
               </span>
               <span className="text-[10px] text-[#64748B]">
@@ -89,11 +89,11 @@ export const ResepDetailModal: React.FC<ResepDetailModalProps> = ({ product, onC
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#D1FAE5]/50 border border-[#A7F3D0]">
+            <div className="col-span-2 sm:col-span-1 p-3 sm:p-3.5 rounded-xl bg-[#D1FAE5]/50 border border-[#A7F3D0]">
               <span className="text-[10px] uppercase font-bold text-[#047857] block mb-1">
                 Laba Kotor / Porsi
               </span>
-              <span className="mds-numeric text-lg font-extrabold text-[#047857] block">
+              <span className="mds-numeric text-base sm:text-lg font-extrabold text-[#047857] block">
                 +{formatRupiah(labaRp)}
               </span>
               <span className="mds-numeric text-[10px] font-bold text-[#059669]">
@@ -103,7 +103,7 @@ export const ResepDetailModal: React.FC<ResepDetailModalProps> = ({ product, onC
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <h4 className="font-extrabold text-[#0F172A] flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-[#059669]" />
                 <span>Daftar Bahan Baku ({resepBahan.length} Bahan)</span>
@@ -111,7 +111,54 @@ export const ResepDetailModal: React.FC<ResepDetailModalProps> = ({ product, onC
               <span className="text-[11px] text-[#64748B]">Takaran per 1 {product.unit}</span>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white overflow-hidden">
+              {resepBahan.length === 0 ? (
+                <div className="text-center py-6 px-3 text-slate-400 italic">
+                  Menu ini menggunakan HPP manual (belum ada rincian bahan baku).
+                </div>
+              ) : (
+                resepBahan.map((b, idx) => {
+                  const pct = totalHpp > 0 ? Math.round((b.subtotalBiaya / totalHpp) * 100) : 0
+                  return (
+                    <div
+                      key={b.id || idx}
+                      className="px-3 py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0F172A] truncate">
+                          {idx + 1}. {b.namaBahan}
+                        </div>
+                        <div className="mds-numeric text-[11px] text-[#64748B]">
+                          {b.jumlah} {b.satuan} • Porsi {pct}%
+                        </div>
+                      </div>
+                      <span className="mds-numeric font-extrabold text-[#047857] shrink-0">
+                        {formatRupiah(b.subtotalBiaya)}
+                      </span>
+                    </div>
+                  )
+                })
+              )}
+              {overhead > 0 && (
+                <div className="px-3 py-2.5 bg-slate-50/80 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#007D85] truncate">
+                      Kemasan &amp; Overhead
+                    </div>
+                    <div className="text-[11px] text-[#64748B]">
+                      1 {product.unit} • Porsi {totalHpp > 0 ? Math.round((overhead / totalHpp) * 100) : 0}%
+                    </div>
+                  </div>
+                  <span className="mds-numeric font-extrabold text-[#007D85] shrink-0">
+                    {formatRupiah(overhead)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block border border-slate-200 rounded-xl overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-[#475569] uppercase text-[10px] border-b border-slate-200">
                   <tr>

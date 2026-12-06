@@ -273,8 +273,41 @@ export const SimulasiHppTab: React.FC<SimulasiHppTabProps> = ({
               </div>
             </form>
 
-            {/* Daftar Bahan Simulasi */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            {/* Daftar Bahan Simulasi — Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
+              {resepBahan.length === 0 ? (
+                <div className="py-5 text-center text-xs text-slate-400">
+                  Belum ada bahan simulasi.
+                </div>
+              ) : (
+                resepBahan.map((b) => (
+                  <div key={b.id} className="px-3 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#0F172A] truncate">{b.namaBahan}</div>
+                      <div className="mds-numeric text-[11px] text-[#475569]">
+                        {b.jumlah} {b.satuan}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="mds-numeric text-xs font-extrabold text-[#047857]">
+                        {formatRupiah(b.subtotalBiaya)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setResepBahan((prev) => prev.filter((x) => x.id !== b.id))}
+                        className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl cursor-pointer"
+                        aria-label="Hapus bahan"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Daftar Bahan Simulasi — Desktop Table (>= md) */}
+            <div className="hidden md:block border border-slate-200 rounded-xl overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-[#475569] uppercase text-[10px] border-b border-slate-200">
                   <tr>
