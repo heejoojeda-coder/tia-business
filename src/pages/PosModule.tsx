@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Calculator,
   CheckCircle2,
+  Coffee,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -18,11 +19,23 @@ import {
   Share2,
   ShoppingBag,
   ShoppingCart,
+  Sparkles,
   Trash2,
   TrendingUp,
   UtensilsCrossed,
+  Wallet,
   X,
 } from 'lucide-react'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { PremiumChartTooltip, StatCard } from '../components/ui'
 import { useApp } from '../context/AppContext'
 import {
   MasterIngredient,
@@ -431,6 +444,57 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     [todayTransactions]
   )
 
+  const [posChartMode, setPosChartMode] = useState<'trend' | 'brand' | 'hourly'>('trend')
+
+  const posLast7DaysSeries = useMemo(() => {
+    const days: {
+      dateStr: string
+      label: string
+      omset: number
+      laba: number
+      heejoo: number
+      jeda: number
+      trxCount: number
+    }[] = []
+    const now = new Date()
+    const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+      const dStr = d.toDateString()
+      const dayTxs = db.posTransactions.filter((t) => new Date(t.date).toDateString() === dStr)
+      const allS = computeBrandSummary(dayTxs, db.products, 'ALL')
+      const hS = computeBrandSummary(dayTxs, db.products, 'HEEJOO')
+      const jS = computeBrandSummary(dayTxs, db.products, 'JEDA')
+      days.push({
+        dateStr: dStr,
+        label: i === 0 ? 'Hari Ini' : `${dayNames[d.getDay()]} ${d.getDate()}`,
+        omset: allS.omset,
+        laba: allS.laba,
+        heejoo: hS.omset,
+        jeda: jS.omset,
+        trxCount: allS.trxCount,
+      })
+    }
+    return days
+  }, [db.posTransactions, db.products])
+
+  const posHourlySeries = useMemo(() => {
+    const hours = Array.from({ length: 15 }, (_, idx) => idx + 8) // 08:00 - 22:00
+    return hours.map((h) => {
+      const txs = todayTransactions.filter((t) => new Date(t.date).getHours() === h)
+      return {
+        label: `${String(h).padStart(2, '0')}:00`,
+        omset: txs.reduce((s, t) => s + t.total, 0),
+        trxCount: txs.length,
+      }
+    })
+  }, [todayTransactions])
+
+  const sparkOmset = useMemo(() => posLast7DaysSeries.map((d) => d.omset), [posLast7DaysSeries])
+  const sparkLaba = useMemo(() => posLast7DaysSeries.map((d) => d.laba), [posLast7DaysSeries])
+  const sparkHeejoo = useMemo(() => posLast7DaysSeries.map((d) => d.heejoo), [posLast7DaysSeries])
+  const sparkJeda = useMemo(() => posLast7DaysSeries.map((d) => d.jeda), [posLast7DaysSeries])
+
   // Reports Filtering & Split HEEJOO vs JEDA
   const toLocalYmd = (dateInput: string | Date) => {
     const d = new Date(dateInput)
@@ -749,86 +813,269 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       {/* ========================================================= */}
       {mainTab === 'dashboard' && (
         <div className="space-y-5">
-          {/* KPI Strip Hari Ini */}
+          {/* KPI Strip Hari Ini — Ultra Premium Cards dengan Sparkline 7 Hari */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase text-[#64748B]">Omzet Hari Ini</div>
-                {(yesterdayOmset > 0 || todayAll.omset > 0) && (
-                  <span
-                    className={`mds-numeric text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                      omsetDeltaPct >= 0
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+            <StatCard
+              label="Omzet Hari Ini"
+              value={formatRupiah(todayAll.omset)}
+              hint={`${todayAll.trxCount} transaksi • ${todayAll.qty} item • Avg ${formatRupiah(todayAvgOrder)}`}
+              accent={omsetDeltaPct >= 0 ? 'emerald' : 'rose'}
+              badge={
+                yesterdayOmset > 0 || todayAll.omset > 0
+                  ? `${omsetDeltaPct >= 0 ? '+' : ''}${omsetDeltaPct}% vs kemarin`
+                  : undefined
+              }
+              icon={<Wallet className="w-4 h-4" />}
+              sparkline={sparkOmset}
+            />
+
+            <StatCard
+              label="Laba Kotor Hari Ini"
+              value={formatRupiah(todayAll.laba)}
+              hint={`HPP ${formatRupiah(todayAll.hpp)} • Dine In ${todayOrderTypeStats.dineIn} / TA ${todayOrderTypeStats.takeAway}`}
+              tone="text-[#047857]"
+              accent="teal"
+              badge={`Margin ${todayGrossMarginPct}%`}
+              icon={<TrendingUp className="w-4 h-4" />}
+              sparkline={sparkLaba}
+            />
+
+            <StatCard
+              label="Omzet HEEJOO"
+              value={formatRupiah(todayHeejoo.omset)}
+              hint={`Laba ${formatRupiah(todayHeejoo.laba)} • ${todayHeejoo.qty} porsi terjual`}
+              tone="text-[#0F172A]"
+              accent="emerald"
+              badge={`Share ${heejooShareToday}%`}
+              icon={<Sparkles className="w-4 h-4" />}
+              sparkline={sparkHeejoo}
+            />
+
+            <StatCard
+              label="Omzet JEDA"
+              value={formatRupiah(todayJeda.omset)}
+              hint={`Laba ${formatRupiah(todayJeda.laba)} • ${todayJeda.qty} porsi terjual`}
+              tone="text-[#0F172A]"
+              accent="amber"
+              badge={`Share ${jedaShareToday}%`}
+              icon={<Coffee className="w-4 h-4" />}
+              sparkline={sparkJeda}
+            />
+          </div>
+
+          {/* Kurva Performa Penjualan Kasir (Smooth Gradient AreaChart) */}
+          <div className="premium-chart-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-[#007D85] mb-1">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Analitik Kurva Kasir</span>
+                </div>
+                <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
+                  {posChartMode === 'trend'
+                    ? 'Kurva Omzet & Laba Kotor (7 Hari Terakhir)'
+                    : posChartMode === 'brand'
+                    ? 'Perbandingan Kurva HEEJOO vs JEDA (7 Hari Terakhir)'
+                    : 'Kurva Aktivitas Penjualan Per Jam (Hari Ini)'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {posChartMode === 'trend'
+                    ? 'Pantau tren pendapatan harian dan margin laba kotor secara real-time.'
+                    : posChartMode === 'brand'
+                    ? 'Kontribusi omzet harian masing-masing brand dalam 7 hari terakhir.'
+                    : 'Distribusi jam sibuk transaksi dari pukul 08:00 hingga 22:00.'}
+                </p>
+              </div>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/90 border border-slate-200/80">
+                {(
+                  [
+                    { key: 'trend', label: 'Omzet & Laba' },
+                    { key: 'brand', label: 'HEEJOO vs JEDA' },
+                    { key: 'hourly', label: 'Per Jam' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setPosChartMode(m.key)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+                      posChartMode === m.key
+                        ? 'bg-gradient-to-r from-[#047857] to-[#007D85] text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {omsetDeltaPct >= 0 ? `+${omsetDeltaPct}%` : `${omsetDeltaPct}%`} vs kemarin
-                  </span>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                {posChartMode === 'trend' ? (
+                  <AreaChart
+                    data={posLast7DaysSeries}
+                    margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="posOmsetGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#059669" stopOpacity={0.34} />
+                        <stop offset="95%" stopColor="#059669" stopOpacity={0.01} />
+                      </linearGradient>
+                      <linearGradient id="posLabaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#007D85" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#007D85" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                      dy={6}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tickFormatter={(v) =>
+                        v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : `${v}`
+                      }
+                      width={52}
+                    />
+                    <Tooltip
+                      content={
+                        <PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />
+                      }
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="omset"
+                      name="Total Omzet"
+                      stroke="#059669"
+                      strokeWidth={3}
+                      fill="url(#posOmsetGrad)"
+                      activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#059669' }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="laba"
+                      name="Laba Kotor"
+                      stroke="#007D85"
+                      strokeWidth={2.5}
+                      fill="url(#posLabaGrad)"
+                      activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#007D85' }}
+                    />
+                  </AreaChart>
+                ) : posChartMode === 'brand' ? (
+                  <AreaChart
+                    data={posLast7DaysSeries}
+                    margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="posHeejooGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#047857" stopOpacity={0.34} />
+                        <stop offset="95%" stopColor="#047857" stopOpacity={0.01} />
+                      </linearGradient>
+                      <linearGradient id="posJedaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#D97706" stopOpacity={0.32} />
+                        <stop offset="95%" stopColor="#D97706" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                      dy={6}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tickFormatter={(v) =>
+                        v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : `${v}`
+                      }
+                      width={52}
+                    />
+                    <Tooltip
+                      content={
+                        <PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />
+                      }
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="heejoo"
+                      name="Omzet HEEJOO"
+                      stroke="#047857"
+                      strokeWidth={3}
+                      fill="url(#posHeejooGrad)"
+                      activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#047857' }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="jeda"
+                      name="Omzet JEDA"
+                      stroke="#D97706"
+                      strokeWidth={2.5}
+                      fill="url(#posJedaGrad)"
+                      activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#D97706' }}
+                    />
+                  </AreaChart>
+                ) : (
+                  <AreaChart
+                    data={posHourlySeries}
+                    margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="posHourlyGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#00A3AD" stopOpacity={0.36} />
+                        <stop offset="95%" stopColor="#00A3AD" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: '#64748B', fontWeight: 600 }}
+                      dy={6}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tickFormatter={(v) =>
+                        v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : `${v}`
+                      }
+                      width={52}
+                    />
+                    <Tooltip
+                      content={
+                        <PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />
+                      }
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="omset"
+                      name="Omzet Per Jam"
+                      stroke="#007D85"
+                      strokeWidth={3}
+                      fill="url(#posHourlyGrad)"
+                      activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#007D85' }}
+                    />
+                  </AreaChart>
                 )}
-              </div>
-              <div className="mds-numeric text-2xl font-extrabold text-[#0F172A] mt-1">
-                {formatRupiah(todayAll.omset)}
-              </div>
-              <div className="text-[11px] text-[#047857] font-semibold mt-1">
-                {todayAll.trxCount} transaksi • {todayAll.qty} item • Rata-rata {formatRupiah(todayAvgOrder)}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-bold uppercase text-[#64748B]">
-                  Laba Kotor Hari Ini
-                </div>
-                <span className="mds-numeric text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Margin {todayGrossMarginPct}%
-                </span>
-              </div>
-              <div className="mds-numeric text-2xl font-extrabold text-[#047857] mt-1">
-                {formatRupiah(todayAll.laba)}
-              </div>
-              <div className="mds-numeric text-[11px] text-[#64748B] mt-1">
-                HPP: {formatRupiah(todayAll.hpp)} • Dine In {todayOrderTypeStats.dineIn} / Take Away {todayOrderTypeStats.takeAway}
-              </div>
-            </div>
-
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase text-[#047857]">
-                  Omzet HEEJOO
-                </span>
-                <span className="mds-numeric text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#047857] border border-emerald-200">
-                  {heejooShareToday}%
-                </span>
-              </div>
-              <div className="mds-numeric text-xl font-extrabold text-[#0F172A] mt-1">
-                {formatRupiah(todayHeejoo.omset)}
-              </div>
-              <div className="mds-numeric text-[11px] text-[#047857] font-semibold mt-1">
-                Laba: {formatRupiah(todayHeejoo.laba)} ({todayHeejoo.qty} porsi)
-              </div>
-            </div>
-
-            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase text-[#92400E]">
-                  Omzet JEDA
-                </span>
-                <span className="mds-numeric text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#92400E] border border-amber-200">
-                  {jedaShareToday}%
-                </span>
-              </div>
-              <div className="mds-numeric text-xl font-extrabold text-[#0F172A] mt-1">
-                {formatRupiah(todayJeda.omset)}
-              </div>
-              <div className="mds-numeric text-[11px] text-[#92400E] font-semibold mt-1">
-                Laba: {formatRupiah(todayJeda.laba)} ({todayJeda.qty} porsi)
-              </div>
+              </ResponsiveContainer>
             </div>
           </div>
 
           {/* Visual Split Bar HEEJOO vs JEDA + Quick Action */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
+            <div className="lg:col-span-2 premium-card rounded-3xl p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#0F172A]">
@@ -904,7 +1151,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             {/* Peringatan Stok Menipis */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+            <div className="premium-card rounded-3xl p-5 sm:p-6">
               <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2 mb-3">
                 <AlertTriangle className="w-4 h-4 text-[#D97706]" />
                 <span>Peringatan Stok ({lowStockProducts.length})</span>
@@ -946,7 +1193,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
           {/* Baris Informasi Operasional Kasir: Metode Pembayaran, Top 5 Menu, Transaksi Terbaru */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Rekap Metode Pembayaran (Tutup Kasir) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-3">
               <div>
                 <h3 className="text-sm font-extrabold text-[#0F172A]">
                   Rekap Pembayaran Hari Ini
@@ -987,7 +1234,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             {/* Top 5 Menu Terlaris Hari Ini */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-3">
               <div>
                 <h3 className="text-sm font-extrabold text-[#0F172A]">
                   Menu Terlaris Hari Ini
@@ -1037,7 +1284,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             {/* 5 Transaksi Terbaru Hari Ini */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#0F172A]">
