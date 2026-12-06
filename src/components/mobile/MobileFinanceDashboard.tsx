@@ -181,11 +181,14 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigateSubPage('transactions')}
+          onClick={() => {
+            requestFinanceAddTx('expense')
+            onNavigateSubPage('transactions')
+          }}
           className="w-full py-2.5 px-4 rounded-2xl mbank-fab-gradient text-white text-xs font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
         >
           <ArrowLeftRight className="w-4 h-4" />
-          <span>Catat &amp; Kelola Mutasi Transaksi</span>
+          <span>Catat Transaksi Baru</span>
         </button>
       </section>
 

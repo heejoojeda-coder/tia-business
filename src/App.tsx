@@ -266,8 +266,6 @@ function AppContent() {
         (isMobileApp && currentSubPage === 'dashboard' ? (
           <MobilePosDashboard
             onNavigateSubPage={handleSelectSubPage}
-            onOpenSettings={() => handleOpenModule('settings')}
-            onBackToHub={handleBackToHub}
           />
         ) : (
           <PosModule
@@ -279,8 +277,6 @@ function AppContent() {
         (isMobileApp && currentSubPage === 'dashboard' ? (
           <MobileFinanceDashboard
             onNavigateSubPage={handleSelectSubPage}
-            onOpenPos={() => handleOpenModule('pos', 'pos')}
-            onBackToHub={handleBackToHub}
           />
         ) : (
           <FinanceModule
@@ -292,7 +288,6 @@ function AppContent() {
         (isMobileApp && currentSubPage === 'dashboard' ? (
           <MobileHrDashboard
             onNavigateSubPage={handleSelectSubPage}
-            onBackToHub={handleBackToHub}
           />
         ) : (
           <HrModule

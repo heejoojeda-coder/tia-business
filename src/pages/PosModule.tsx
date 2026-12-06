@@ -2014,7 +2014,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
 
           {/* Floating Cart Bar khusus Mobile & Tablet (< xl) */}
           {cart.length > 0 && !mobileCartOpen && (
-            <div className="xl:hidden fixed bottom-[68px] lg:bottom-4 inset-x-3 sm:inset-x-6 z-30 no-print">
+            <div className="xl:hidden fixed bottom-[92px] lg:bottom-4 inset-x-3 sm:inset-x-6 z-30 no-print">
               <button
                 type="button"
                 onClick={() => setMobileCartOpen(true)}

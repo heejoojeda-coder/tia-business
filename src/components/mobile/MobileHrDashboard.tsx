@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Clock,
   FileEdit,
-  LayoutGrid,
   Users,
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
@@ -17,12 +16,10 @@ import { getTodayISO } from '../../utils/format'
 
 interface MobileHrDashboardProps {
   onNavigateSubPage: (subKey: string) => void
-  onBackToHub: () => void
 }
 
 export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
   onNavigateSubPage,
-  onBackToHub,
 }) => {
   const { db } = useApp()
   const todayISO = getTodayISO()
@@ -108,13 +105,6 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
       bg: 'bg-cyan-50 border-cyan-100',
       color: 'text-cyan-700',
       onClick: () => onNavigateSubPage('payroll'),
-    },
-    {
-      label: 'Portal Hub',
-      icon: <LayoutGrid className="w-5 h-5" />,
-      bg: 'bg-slate-100 border-slate-200/80',
-      color: 'text-slate-700',
-      onClick: onBackToHub,
     },
   ]
 
