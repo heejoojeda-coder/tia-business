@@ -411,10 +411,10 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
   }
 
   return (
-    <div className="premium-card rounded-3xl p-5 space-y-4">
+    <div className="premium-card rounded-3xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <h3 className="font-bold text-slate-900">Absensi Clock In &amp; Clock Out</h3>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
               <MapPin className="w-3 h-3" />
@@ -795,19 +795,19 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
           </Field>
 
           <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-emerald-900">Titik Koordinat GPS Kantor</span>
               <button
                 type="button"
                 disabled={locatingOffice}
                 onClick={handleUseCurrentLocationForOffice}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-60 shrink-0"
               >
                 <Crosshair className="w-3.5 h-3.5" />
-                <span>{locatingOffice ? 'Mendeteksi...' : 'Gunakan Lokasi Saya Saat Ini'}</span>
+                <span>{locatingOffice ? 'Mendeteksi...' : 'Gunakan Lokasi Saya'}</span>
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <Field label="Latitude">
                 <input
                   type="number"

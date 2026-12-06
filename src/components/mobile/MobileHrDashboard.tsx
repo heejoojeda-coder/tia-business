@@ -156,34 +156,60 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
         </button>
       </section>
 
-      {/* Grid Menu Ikon 4 Kolom */}
+      {/* Grid Menu Ikon Simetris (Baris 1: 4 ikon, Baris 2: 3 ikon) */}
       <section className="bg-white rounded-3xl p-4 border border-slate-200/75 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]">
         <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">
           Layanan HRD &amp; Tim
         </h3>
-        <div className="grid grid-cols-4 gap-y-4 gap-x-2">
-          {menuIcons.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={item.onClick}
-              className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
-            >
-              <div
-                className={`relative w-12 h-12 rounded-2xl border flex items-center justify-center shadow-2xs ${item.bg} ${item.color}`}
+        <div className="space-y-4">
+          <div className="grid grid-cols-4 gap-x-2">
+            {menuIcons.slice(0, 4).map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
               >
-                {item.icon}
-                {item.badge !== undefined && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white">
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-              <span className="text-[11px] font-semibold text-slate-700 leading-tight text-center">
-                {item.label}
-              </span>
-            </button>
-          ))}
+                <div
+                  className={`relative w-12 h-12 rounded-2xl border flex items-center justify-center shadow-2xs ${item.bg} ${item.color}`}
+                >
+                  {item.icon}
+                  {item.badge !== undefined && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold text-slate-700 leading-tight text-center">
+                  {item.label}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-x-2">
+            {menuIcons.slice(4).map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+              >
+                <div
+                  className={`relative w-12 h-12 rounded-2xl border flex items-center justify-center shadow-2xs ${item.bg} ${item.color}`}
+                >
+                  {item.icon}
+                  {item.badge !== undefined && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold text-slate-700 leading-tight text-center">
+                  {item.label}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
