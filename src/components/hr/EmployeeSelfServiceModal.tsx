@@ -488,7 +488,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
             </div>
 
             {notice && (
-              <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-medium">
+              <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium">
                 {notice}
               </div>
             )}
@@ -527,7 +527,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                           myTodayOutEval.isEarlyLeave
                             ? 'text-rose-700'
                             : myTodayOutEval.isOvertime
-                            ? 'text-indigo-700'
+                            ? 'text-[#007D85]'
                             : 'text-emerald-700'
                         }`}
                       >
@@ -538,7 +538,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                       </div>
                     ) : (
                       myTodayAttendance?.checkOutDistance !== undefined && (
-                        <div className="text-[11px] text-indigo-700">
+                        <div className="text-[11px] text-[#007D85]">
                           Jarak: {formatDistance(myTodayAttendance.checkOutDistance)}
                         </div>
                       )
@@ -621,7 +621,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                               setSelfieDataUrl(null)
                               startCamera()
                             }}
-                            className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-[#007D85] hover:underline cursor-pointer"
                           >
                             Ulangi Foto
                           </button>
@@ -630,7 +630,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                             <button
                               type="button"
                               onClick={startCamera}
-                              className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                              className="text-xs font-semibold text-[#007D85] hover:underline cursor-pointer"
                             >
                               Buka Kamera
                             </button>
@@ -721,7 +721,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                         className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                           clockMode === 'in'
                             ? 'bg-emerald-600 hover:bg-emerald-700'
-                            : 'bg-indigo-600 hover:bg-indigo-700'
+                            : 'bg-[#007D85] hover:bg-[#00666d]'
                         }`}
                       >
                         {clockMode === 'in' ? (
@@ -821,7 +821,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                             </div>
                             <div className="text-slate-600 mt-0.5">{r.reason}</div>
                             {r.reviewNote && (
-                              <div className="text-[11px] text-indigo-700 mt-0.5">
+                              <div className="text-[11px] text-[#007D85] mt-0.5">
                                 Catatan Owner: {r.reviewNote}
                               </div>
                             )}
@@ -943,7 +943,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                             </div>
                             <div className="text-slate-600 mt-0.5">{c.reason}</div>
                             {c.reviewNote && (
-                              <div className="text-[11px] text-indigo-700 mt-0.5">
+                              <div className="text-[11px] text-[#007D85] mt-0.5">
                                 Catatan Owner: {c.reviewNote}
                               </div>
                             )}
@@ -1010,7 +1010,7 @@ export const ClockOutBeforeLogoutModal: React.FC<{
         <button
           type="button"
           onClick={onClockOutNow}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#007D85] hover:bg-[#00666d] text-white text-xs font-bold cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
           <span>Clock Out Sekarang</span>

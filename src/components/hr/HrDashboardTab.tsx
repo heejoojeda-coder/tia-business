@@ -11,12 +11,21 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { useApp } from '../../context/AppContext'
 import { Employee } from '../../types'
 import { formatDate, formatRupiah, getCurrentMonthISO, getTodayISO } from '../../utils/format'
 import { computeEmployeePerformance } from '../../utils/hrPerformance'
 import { resolveEmployeeSchedule } from '../../utils/workSchedule'
-import { StatCard } from '../ui'
+import { PremiumChartTooltip, StatCard } from '../ui'
 
 interface HrDashboardTabProps {
   activeEmployees: Employee[]
@@ -97,6 +106,27 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
 
   const empName = (id: string) => db.employees.find((e) => e.id === id)?.name || '-'
 
+  // 7-day attendance curve
+  const attendance7Days = useMemo(() => {
+    const out: { label: string; Hadir: number; Terlambat: number; Izin: number }[] = []
+    const now = new Date()
+    const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      const recs = db.attendance.filter((a) => a.date === iso)
+      out.push({
+        label: i === 0 ? 'Hari Ini' : `${dayNames[d.getDay()]} ${d.getDate()}`,
+        Hadir: recs.filter((a) => a.status === 'Hadir' || a.status === 'Terlambat').length,
+        Terlambat: recs.filter((a) => a.status === 'Terlambat').length,
+        Izin: recs.filter((a) => a.status === 'Izin' || a.status === 'Cuti' || a.status === 'Sakit').length,
+      })
+    }
+    return out
+  }, [db.attendance])
+
+  const sparkAttendance = useMemo(() => attendance7Days.map((d) => d.Hadir), [attendance7Days])
+
   return (
     <div className="space-y-5">
       {/* KPI Utama HRD */}
@@ -105,21 +135,28 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
           label="Pegawai Aktif"
           value={`${activeEmployees.length} / ${db.employees.length}`}
           hint={`${db.employees.filter((e) => e.status === 'Cuti').length} sedang cuti`}
-          icon={<Users className="w-4 h-4 text-indigo-600" />}
+          accent="teal"
+          badge="SDM Aktif"
+          icon={<Users className="w-4 h-4" />}
         />
         <StatCard
           label="Kehadiran Hari Ini"
           value={`${todayPresentCount} / ${activeEmployees.length}`}
-          hint={`Tingkat kehadiran ${attendanceRateToday}%${todayLateCount > 0 ? ` • ${todayLateCount} terlambat` : ''}`}
-          tone="text-emerald-600"
-          icon={<CalendarCheck className="w-4 h-4 text-emerald-600" />}
+          hint={todayLateCount > 0 ? `${todayLateCount} pegawai terlambat` : 'Semua tepat waktu'}
+          tone="text-[#047857]"
+          accent="emerald"
+          badge={`${attendanceRateToday}% Hadir`}
+          icon={<CalendarCheck className="w-4 h-4" />}
+          sparkline={sparkAttendance}
         />
         <StatCard
-          label="Menunggu Approval Owner"
+          label="Menunggu Approval"
           value={`${totalPendingApprovals}`}
           hint={`${pendingLeaves.length} Izin/Cuti • ${pendingCorrections.length} Koreksi Absen`}
           tone={totalPendingApprovals > 0 ? 'text-amber-600' : 'text-slate-900'}
-          icon={<AlertCircle className="w-4 h-4 text-amber-500" />}
+          accent={totalPendingApprovals > 0 ? 'amber' : 'slate'}
+          badge={totalPendingApprovals > 0 ? 'Perlu Tinjau' : 'Bersih'}
+          icon={<AlertCircle className="w-4 h-4" />}
         />
         <StatCard
           label={`Penggajian (${currentMonth})`}
@@ -131,17 +168,99 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
               ? 'Semua slip bulan ini sudah dibayar'
               : 'Belum digenerate untuk bulan ini'
           }
-          icon={<Banknote className="w-4 h-4 text-emerald-600" />}
+          accent="emerald"
+          badge={payrollDraft > 0 ? 'Ada Draft' : 'Payroll'}
+          icon={<Banknote className="w-4 h-4" />}
         />
+      </div>
+
+      {/* Kurva Tren Kehadiran 7 Hari Terakhir */}
+      <div className="premium-chart-card rounded-3xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-[#007D85] mb-1">
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>Analitik Kehadiran 7 Hari</span>
+            </div>
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+              Kurva Tren Kehadiran &amp; Kedisiplinan Pegawai
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Perbandingan jumlah pegawai hadir, terlambat, dan izin/cuti selama 7 hari terakhir.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-bold">
+            <span className="inline-flex items-center gap-1.5 text-[#047857]">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              Hadir
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-amber-700">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+              Terlambat
+            </span>
+          </div>
+        </div>
+
+        <div className="h-60 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={attendance7Days} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+              <defs>
+                <linearGradient id="hrHadirGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#059669" stopOpacity={0.34} />
+                  <stop offset="95%" stopColor="#059669" stopOpacity={0.01} />
+                </linearGradient>
+                <linearGradient id="hrLateGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#D97706" stopOpacity={0.28} />
+                  <stop offset="95%" stopColor="#D97706" stopOpacity={0.01} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                dy={6}
+              />
+              <YAxis
+                allowDecimals={false}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: '#64748B' }}
+              />
+              <Tooltip
+                content={<PremiumChartTooltip valueFormatter={(v) => `${v} pegawai`} />}
+              />
+              <Area
+                type="monotone"
+                dataKey="Hadir"
+                name="Hadir"
+                stroke="#059669"
+                strokeWidth={3}
+                fill="url(#hrHadirGrad)"
+                activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#059669' }}
+              />
+              <Area
+                type="monotone"
+                dataKey="Terlambat"
+                name="Terlambat"
+                stroke="#D97706"
+                strokeWidth={2.5}
+                fill="url(#hrLateGrad)"
+                activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#D97706' }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
       {/* Baris Tengah: Status Absensi Hari Ini + Antrean Approval Owner */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Monitoring Absensi Hari Ini */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">
+              <h3 className="font-extrabold text-slate-900 text-sm">
                 Status Kehadiran Hari Ini ({formatDate(today)})
               </h3>
               <p className="text-[11px] text-slate-500">
@@ -151,30 +270,30 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('attendance')}
-              className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer shrink-0"
+              className="text-xs font-bold text-[#007D85] hover:underline cursor-pointer shrink-0"
             >
               Kelola Absensi →
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-              <div className="text-base font-extrabold text-emerald-700">{todayPresentCount}</div>
-              <div className="text-[10px] font-semibold text-emerald-800">Hadir</div>
+          <div className="grid grid-cols-4 gap-2.5 text-center">
+            <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200/80">
+              <div className="text-lg font-extrabold text-[#047857] mds-numeric">{todayPresentCount}</div>
+              <div className="text-[10px] font-bold text-emerald-800 mt-0.5">Hadir</div>
             </div>
-            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-              <div className="text-base font-extrabold text-amber-700">{todayLateCount}</div>
-              <div className="text-[10px] font-semibold text-amber-800">Terlambat</div>
+            <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200/80">
+              <div className="text-lg font-extrabold text-amber-700 mds-numeric">{todayLateCount}</div>
+              <div className="text-[10px] font-bold text-amber-800 mt-0.5">Terlambat</div>
             </div>
-            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
-              <div className="text-base font-extrabold text-sky-700">{todayLeaveCount}</div>
-              <div className="text-[10px] font-semibold text-sky-800">Izin/Cuti</div>
+            <div className="p-3 rounded-2xl bg-teal-50/80 border border-teal-200/80">
+              <div className="text-lg font-extrabold text-[#007D85] mds-numeric">{todayLeaveCount}</div>
+              <div className="text-[10px] font-bold text-teal-800 mt-0.5">Izin/Cuti</div>
             </div>
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
-              <div className="text-base font-extrabold text-rose-700">
+            <div className="p-3 rounded-2xl bg-rose-50/80 border border-rose-200/80">
+              <div className="text-lg font-extrabold text-rose-700 mds-numeric">
                 {todayAlphaCount + notClockedInEmployees.length}
               </div>
-              <div className="text-[10px] font-semibold text-rose-800">Belum/Alpha</div>
+              <div className="text-[10px] font-bold text-rose-800 mt-0.5">Belum/Alpha</div>
             </div>
           </div>
 
@@ -195,10 +314,10 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
                   return (
                     <span
                       key={emp.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700"
                     >
                       <span>{emp.name}</span>
-                      <span className="text-[10px] font-medium text-slate-500">
+                      <span className="text-[10px] font-medium text-slate-500 mds-numeric">
                         ({sch.workStartTime}–{sch.workEndTime})
                       </span>
                     </span>
@@ -210,10 +329,10 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
         </div>
 
         {/* Antrean Persetujuan Owner */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">
+              <h3 className="font-extrabold text-slate-900 text-sm">
                 Antrean Persetujuan Owner ({totalPendingApprovals})
               </h3>
               <p className="text-[11px] text-slate-500">
@@ -234,7 +353,7 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
                   key={req.id}
                   type="button"
                   onClick={() => onNavigateTab('leaves')}
-                  className="w-full text-left p-3 rounded-xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs cursor-pointer transition"
+                  className="w-full text-left p-3 rounded-2xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs cursor-pointer transition"
                 >
                   <div className="min-w-0">
                     <div className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -247,7 +366,7 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
                       {formatDate(req.startDate)} — {req.reason}
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
                     Tinjau
                   </span>
                 </button>
@@ -257,20 +376,20 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
                   key={req.id}
                   type="button"
                   onClick={() => onNavigateTab('corrections')}
-                  className="w-full text-left p-3 rounded-xl bg-indigo-50/70 hover:bg-indigo-50 border border-indigo-200 flex items-center justify-between gap-2 text-xs cursor-pointer transition"
+                  className="w-full text-left p-3 rounded-2xl bg-teal-50/70 hover:bg-teal-50 border border-teal-200 flex items-center justify-between gap-2 text-xs cursor-pointer transition"
                 >
                   <div className="min-w-0">
                     <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                      <FileEdit className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <FileEdit className="w-3.5 h-3.5 text-[#007D85] shrink-0" />
                       <span className="truncate">
                         {empName(req.employeeId)} • Koreksi ({formatDate(req.date)})
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                    <div className="text-[11px] text-slate-600 truncate mt-0.5 mds-numeric">
                       Usulan: {req.requestedStatus} ({req.requestedCheckIn || '--:--'}–{req.requestedCheckOut || '--:--'})
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-[#007D85] text-[10px] font-bold shrink-0">
                     Tinjau
                   </span>
                 </button>
@@ -281,11 +400,11 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
       </div>
 
       {/* Highlight Performa & Statistik Penjualan Karyawan Bulan Ini */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-              <Award className="w-4 h-4 text-emerald-600" />
+            <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-[#047857]" />
               <span>Sorotan Performa &amp; Penjualan Karyawan ({currentMonth})</span>
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -295,49 +414,51 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('performance')}
-            className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+            className="text-xs font-bold text-[#007D85] hover:underline cursor-pointer"
           >
             Buka Laporan Performa &amp; Penjualan →
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/90 to-white border border-emerald-200/80 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[10px] font-extrabold uppercase text-emerald-700">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#047857]">
                 Top Performer Bulan Ini
               </div>
               <div className="text-base font-extrabold text-slate-900 mt-0.5">
                 {topPerformer ? topPerformer.employee.name : 'Belum ada data'}
               </div>
-              <div className="text-[11px] text-emerald-800 mt-0.5">
+              <div className="text-[11px] text-emerald-800 mt-0.5 mds-numeric">
                 {topPerformer
                   ? `Skor ${topPerformer.overallScore}/100 (Grade ${topPerformer.grade}) • Hadir ${topPerformer.hadir}x`
                   : 'Catat absensi & transaksi kasir untuk melihat peringkat.'}
               </div>
             </div>
             {topPerformer && (
-              <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#047857] to-[#007D85] text-white font-extrabold text-lg flex items-center justify-center shrink-0 shadow-sm">
                 {topPerformer.grade}
               </div>
             )}
           </div>
 
-          <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50/90 to-white border border-teal-200/80 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[10px] font-extrabold uppercase text-indigo-700">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#007D85]">
                 Top Sales Karyawan Bulan Ini
               </div>
               <div className="text-base font-extrabold text-slate-900 mt-0.5">
                 {topSales ? topSales.employee.name : 'Belum ada penjualan terhubung'}
               </div>
-              <div className="text-[11px] text-indigo-800 mt-0.5">
+              <div className="text-[11px] text-teal-900 mt-0.5 mds-numeric">
                 {topSales
                   ? `${formatRupiah(topSales.totalOmset)} • ${topSales.trxCount} transaksi (${topSales.itemsSold} item)`
                   : 'Pastikan nama/email akun Kasir terhubung di Data Pegawai.'}
               </div>
             </div>
-            <TrendingUp className="w-8 h-8 text-indigo-500 shrink-0" />
+            <div className="w-12 h-12 rounded-2xl bg-teal-100/80 text-[#007D85] flex items-center justify-center shrink-0">
+              <TrendingUp className="w-6 h-6" />
+            </div>
           </div>
         </div>
       </div>

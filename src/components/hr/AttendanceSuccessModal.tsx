@@ -135,7 +135,7 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border backdrop-blur-md ${
               isClockIn
                 ? 'bg-emerald-500/12 text-emerald-800 border-emerald-400/40'
-                : 'bg-indigo-500/12 text-indigo-800 border-indigo-400/40'
+                : 'bg-[#007D85]/12 text-teal-900 border-indigo-400/40'
             }`}
           >
             {isClockIn ? 'Clock In' : 'Clock Out'}
@@ -198,7 +198,7 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
                 : isEarlyLeave
                 ? 'bg-rose-500/15 text-rose-900 border-rose-400/50'
                 : data.isOvertime
-                ? 'bg-indigo-500/15 text-indigo-900 border-indigo-400/50'
+                ? 'bg-[#007D85]/15 text-teal-950 border-indigo-400/50'
                 : 'bg-emerald-500/15 text-emerald-900 border-emerald-400/50'
             }`}
           >

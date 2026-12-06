@@ -337,7 +337,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       />
 
       {notice && (
-        <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-medium">
+        <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-medium">
           {notice}
         </div>
       )}
@@ -382,7 +382,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <div className="premium-card rounded-3xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div className="relative w-full sm:w-72">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -454,8 +454,8 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           className="text-left group cursor-pointer"
                           title="Klik untuk ubah jam kerja karyawan"
                         >
-                          <div className="inline-flex items-center gap-1 font-bold text-slate-800 group-hover:text-indigo-600">
-                            <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                          <div className="inline-flex items-center gap-1 font-bold text-slate-800 group-hover:text-[#007D85]">
+                            <Clock className="w-3.5 h-3.5 text-[#00A3AD]" />
                             <span>
                               {schedule.workStartTime} – {schedule.workEndTime}
                             </span>
@@ -464,7 +464,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             <span
                               className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                                 schedule.isCustom
-                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                  ? 'bg-teal-50 text-[#007D85] border border-teal-200'
                                   : 'bg-slate-100 text-slate-500'
                               }`}
                             >
@@ -494,7 +494,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                                   <button
                                     type="button"
                                     onClick={() => handleActivatePortalAccount(e)}
-                                    className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                                    className="text-[10px] font-bold text-[#007D85] hover:underline cursor-pointer"
                                   >
                                     + Aktifkan Akun
                                   </button>
@@ -506,7 +506,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           <button
                             type="button"
                             onClick={() => openForm(e)}
-                            className="text-[11px] text-indigo-600 hover:underline font-medium cursor-pointer"
+                            className="text-[11px] text-[#007D85] hover:underline font-medium cursor-pointer"
                           >
                             + Isi User ID (Email)
                           </button>
@@ -577,7 +577,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <div className="premium-card rounded-3xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="font-bold text-slate-900">Absensi Harian</h3>
               <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl" />
@@ -597,7 +597,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                       <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
                         <span>{emp.position}</span>
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
-                          <Clock className="w-2.5 h-2.5 text-indigo-500" />
+                          <Clock className="w-2.5 h-2.5 text-[#00A3AD]" />
                           {empSchedule.workStartTime}–{empSchedule.workEndTime}
                         </span>
                       </div>
@@ -614,7 +614,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             </span>
                           )}
                           {checkOutEval?.isOvertime && (
-                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#007D85] border border-teal-200 text-[10px] font-semibold">
                               {checkOutEval.label}
                             </span>
                           )}
@@ -660,7 +660,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                                   lng: rec.checkOutLng,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold hover:bg-indigo-100 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-[#007D85] border border-teal-200 text-[10px] font-semibold hover:bg-teal-100 cursor-pointer"
                             >
                               <Camera className="w-3 h-3" />
                               Out
@@ -751,7 +751,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <div className="premium-card rounded-3xl p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-slate-900">Rekap Bulan {attDate.slice(0, 7)}</h3>
               <button
@@ -848,7 +848,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+          <div className="premium-card rounded-3xl p-5">
             <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
               <div className="flex flex-wrap gap-3 items-end">
                 <Field label="Periode">
@@ -994,7 +994,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             <input value={form.maritalStatus || ''} onChange={(e) => setForm({ ...form, maritalStatus: e.target.value })} className={inputCls} />
           </Field>
 
-          <div className="sm:col-span-2 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
+          <div className="sm:col-span-2 p-3 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2">
             <Field label="Hubungkan ke User ID / Email Login Portal">
               <input
                 type="email"
@@ -1018,7 +1018,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                 ))}
               </datalist>
             </Field>
-            <p className="text-[11px] text-indigo-900/80">
+            <p className="text-[11px] text-teal-950/80">
               Masukkan alamat email karyawan untuk menghubungkan data pegawai ini dengan akun login
               aplikasi (bisa pilih dari daftar akun terdaftar atau ketik email baru).
             </p>
@@ -1178,7 +1178,7 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                     href={`https://www.google.com/maps?q=${photoPreview.lat},${photoPreview.lng}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-indigo-600 font-semibold hover:underline"
+                    className="text-[#007D85] font-semibold hover:underline"
                   >
                     Buka di Google Maps
                   </a>

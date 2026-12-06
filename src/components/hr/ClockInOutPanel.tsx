@@ -406,7 +406,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+    <div className="premium-card rounded-3xl p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -416,7 +416,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
               Radius {attSettings.radiusMeters}m
             </span>
             {attSettings.requireSelfie && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-[#007D85] border border-teal-200">
                 <Camera className="w-3 h-3" />
                 Wajib Selfie
               </span>
@@ -430,8 +430,8 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-mono font-bold">
-            <Clock className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#06281c] to-[#005f66] text-white text-xs mds-numeric font-extrabold shadow-sm">
+            <Clock className="w-3.5 h-3.5 text-emerald-300" />
             <span>{nowClock}</span>
           </div>
           {isOwner && (
@@ -474,7 +474,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
           <div className="bg-white rounded-xl p-2.5 border border-slate-200 flex items-center justify-between gap-2">
             <div>
               <div className="text-[10px] font-semibold uppercase text-slate-400">Clock In</div>
-              <div className="text-sm font-bold text-slate-900">
+              <div className="text-sm font-extrabold text-slate-900 mds-numeric">
                 {todayRecord?.checkIn || '--:--'}
               </div>
               {todayInEval ? (
@@ -506,7 +506,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                     lng: todayRecord.checkInLng,
                   })
                 }
-                className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400"
+                className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shrink-0 cursor-pointer hover:ring-2 hover:ring-emerald-400"
                 title="Lihat foto selfie Clock In"
               >
                 <img
@@ -530,7 +530,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                     todayOutEval.isEarlyLeave
                       ? 'text-rose-600'
                       : todayOutEval.isOvertime
-                      ? 'text-indigo-600'
+                      ? 'text-[#007D85]'
                       : 'text-emerald-600'
                   }`}
                 >
@@ -541,7 +541,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                 </div>
               ) : (
                 todayRecord?.checkOutDistance !== undefined && (
-                  <div className="text-[10px] text-indigo-600">
+                  <div className="text-[10px] text-[#007D85]">
                     {formatDistance(todayRecord.checkOutDistance)}
                   </div>
                 )
@@ -560,7 +560,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                     lng: todayRecord.checkOutLng,
                   })
                 }
-                className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shrink-0 cursor-pointer hover:ring-2 hover:ring-indigo-400"
+                className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 shrink-0 cursor-pointer hover:ring-2 hover:ring-emerald-400"
                 title="Lihat foto selfie Clock Out"
               >
                 <img
@@ -587,7 +587,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
             type="button"
             disabled={!selectedEmployee || !todayRecord?.checkIn || Boolean(todayRecord?.checkOut)}
             onClick={() => openClockModal('out')}
-            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#007D85] hover:bg-[#00666d] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <LogOut className="w-4 h-4" />
             <span>{todayRecord?.checkOut ? 'Sudah Clock Out' : 'Clock Out'}</span>
@@ -672,7 +672,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                       setSelfieDataUrl(null)
                       startCamera()
                     }}
-                    className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#007D85] hover:underline cursor-pointer"
                   >
                     Ulangi Foto
                   </button>
@@ -681,7 +681,7 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                     <button
                       type="button"
                       onClick={startCamera}
-                      className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                      className="text-xs font-semibold text-[#007D85] hover:underline cursor-pointer"
                     >
                       Buka Kamera
                     </button>
