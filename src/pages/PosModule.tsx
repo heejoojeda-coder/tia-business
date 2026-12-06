@@ -444,7 +444,25 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     [todayTransactions]
   )
 
-  const [posChartMode, setPosChartMode] = useState<'trend' | 'brand' | 'hourly'>('trend')
+  type PosChartPeriod = 'harian' | 'mingguan' | 'bulanan' | 'tahunan' | 'range_tanggal' | 'range_bulan'
+  const [posChartMode, setPosChartMode] = useState<'trend' | 'brand'>('trend')
+  const [posChartPeriod, setPosChartPeriod] = useState<PosChartPeriod>('mingguan')
+
+  const nowInit = new Date()
+  const initTodayYmd = `${nowInit.getFullYear()}-${String(nowInit.getMonth() + 1).padStart(2, '0')}-${String(nowInit.getDate()).padStart(2, '0')}`
+  const initMonthYm = `${nowInit.getFullYear()}-${String(nowInit.getMonth() + 1).padStart(2, '0')}`
+  const init14DaysAgo = new Date(nowInit.getFullYear(), nowInit.getMonth(), nowInit.getDate() - 13)
+  const init14DaysYmd = `${init14DaysAgo.getFullYear()}-${String(init14DaysAgo.getMonth() + 1).padStart(2, '0')}-${String(init14DaysAgo.getDate()).padStart(2, '0')}`
+  const init6MonthsAgo = new Date(nowInit.getFullYear(), nowInit.getMonth() - 5, 1)
+  const init6MonthsYm = `${init6MonthsAgo.getFullYear()}-${String(init6MonthsAgo.getMonth() + 1).padStart(2, '0')}`
+
+  const [chartDate, setChartDate] = useState<string>(initTodayYmd)
+  const [chartMonth, setChartMonth] = useState<string>(initMonthYm)
+  const [chartYear, setChartYear] = useState<number>(nowInit.getFullYear())
+  const [chartStartDate, setChartStartDate] = useState<string>(init14DaysYmd)
+  const [chartEndDate, setChartEndDate] = useState<string>(initTodayYmd)
+  const [chartStartMonth, setChartStartMonth] = useState<string>(init6MonthsYm)
+  const [chartEndMonth, setChartEndMonth] = useState<string>(initMonthYm)
 
   const posLast7DaysSeries = useMemo(() => {
     const days: {
@@ -478,17 +496,167 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     return days
   }, [db.posTransactions, db.products])
 
-  const posHourlySeries = useMemo(() => {
-    const hours = Array.from({ length: 15 }, (_, idx) => idx + 8) // 08:00 - 22:00
-    return hours.map((h) => {
-      const txs = todayTransactions.filter((t) => new Date(t.date).getHours() === h)
-      return {
-        label: `${String(h).padStart(2, '0')}:00`,
-        omset: txs.reduce((s, t) => s + t.total, 0),
-        trxCount: txs.length,
-      }
+  const availableChartYears = useMemo(() => {
+    const years = new Set<number>([new Date().getFullYear(), new Date().getFullYear() - 1])
+    db.posTransactions.forEach((t) => {
+      const y = new Date(t.date).getFullYear()
+      if (!Number.isNaN(y)) years.add(y)
     })
-  }, [todayTransactions])
+    return Array.from(years).sort((a, b) => b - a)
+  }, [db.posTransactions])
+
+  const posChartSeries = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    const makePoint = (label: string, txs: PosTransaction[]) => {
+      const allS = computeBrandSummary(txs, db.products, 'ALL')
+      const hS = computeBrandSummary(txs, db.products, 'HEEJOO')
+      const jS = computeBrandSummary(txs, db.products, 'JEDA')
+      return {
+        label,
+        omset: allS.omset,
+        laba: allS.laba,
+        heejoo: hS.omset,
+        jeda: jS.omset,
+        trxCount: allS.trxCount,
+      }
+    }
+
+    if (posChartPeriod === 'mingguan') {
+      return posLast7DaysSeries
+    }
+
+    if (posChartPeriod === 'harian') {
+      const targetStr = new Date(`${chartDate}T00:00:00`).toDateString()
+      const dayTxs = db.posTransactions.filter((t) => new Date(t.date).toDateString() === targetStr)
+      return Array.from({ length: 15 }, (_, idx) => idx + 8).map((h) => {
+        const txs = dayTxs.filter((t) => new Date(t.date).getHours() === h)
+        return makePoint(`${String(h).padStart(2, '0')}:00`, txs)
+      })
+    }
+
+    if (posChartPeriod === 'bulanan') {
+      const [y, m] = chartMonth.split('-').map(Number)
+      if (!y || !m) return []
+      const daysInMonth = new Date(y, m, 0).getDate()
+      return Array.from({ length: daysInMonth }, (_, idx) => {
+        const day = idx + 1
+        const dStr = new Date(y, m - 1, day).toDateString()
+        const txs = db.posTransactions.filter((t) => new Date(t.date).toDateString() === dStr)
+        return makePoint(`${day} ${monthNames[m - 1]}`, txs)
+      })
+    }
+
+    if (posChartPeriod === 'tahunan') {
+      return Array.from({ length: 12 }, (_, mIdx) => {
+        const txs = db.posTransactions.filter((t) => {
+          const dt = new Date(t.date)
+          return dt.getFullYear() === chartYear && dt.getMonth() === mIdx
+        })
+        return makePoint(monthNames[mIdx], txs)
+      })
+    }
+
+    if (posChartPeriod === 'range_tanggal') {
+      const s = new Date(`${chartStartDate}T00:00:00`)
+      const e = new Date(`${chartEndDate}T00:00:00`)
+      if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return []
+      const start = s <= e ? s : e
+      const end = s <= e ? e : s
+      const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1
+
+      if (diffDays <= 45) {
+        const out = []
+        for (let i = 0; i < diffDays; i++) {
+          const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+          const dStr = cur.toDateString()
+          const txs = db.posTransactions.filter((t) => new Date(t.date).toDateString() === dStr)
+          out.push(makePoint(`${cur.getDate()} ${monthNames[cur.getMonth()]}`, txs))
+        }
+        return out
+      } else {
+        const out = []
+        let curY = start.getFullYear()
+        let curM = start.getMonth()
+        const endY = end.getFullYear()
+        const endM = end.getMonth()
+        let guard = 0
+        while ((curY < endY || (curY === endY && curM <= endM)) && guard < 36) {
+          const yCopy = curY
+          const mCopy = curM
+          const txs = db.posTransactions.filter((t) => {
+            const dt = new Date(t.date)
+            return (
+              dt >= start &&
+              dt <= new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59) &&
+              dt.getFullYear() === yCopy &&
+              dt.getMonth() === mCopy
+            )
+          })
+          out.push(makePoint(`${monthNames[mCopy]} '${String(yCopy).slice(-2)}`, txs))
+          curM += 1
+          if (curM > 11) {
+            curM = 0
+            curY += 1
+          }
+          guard += 1
+        }
+        return out
+      }
+    }
+
+    // range_bulan
+    const [sy, sm] = chartStartMonth.split('-').map(Number)
+    const [ey, em] = chartEndMonth.split('-').map(Number)
+    if (!sy || !sm || !ey || !em) return []
+    const startVal = sy * 12 + (sm - 1)
+    const endVal = ey * 12 + (em - 1)
+    const minVal = Math.min(startVal, endVal)
+    const maxVal = Math.min(minVal + 35, Math.max(startVal, endVal))
+    const out = []
+    for (let v = minVal; v <= maxVal; v++) {
+      const curY = Math.floor(v / 12)
+      const curM = v % 12
+      const txs = db.posTransactions.filter((t) => {
+        const dt = new Date(t.date)
+        return dt.getFullYear() === curY && dt.getMonth() === curM
+      })
+      out.push(makePoint(`${monthNames[curM]} '${String(curY).slice(-2)}`, txs))
+    }
+    return out
+  }, [
+    posChartPeriod,
+    posLast7DaysSeries,
+    chartDate,
+    chartMonth,
+    chartYear,
+    chartStartDate,
+    chartEndDate,
+    chartStartMonth,
+    chartEndMonth,
+    db.posTransactions,
+    db.products,
+  ])
+
+  const posChartTotals = useMemo(() => {
+    const omset = posChartSeries.reduce((s, d) => s + d.omset, 0)
+    const laba = posChartSeries.reduce((s, d) => s + d.laba, 0)
+    const trxCount = posChartSeries.reduce((s, d) => s + d.trxCount, 0)
+    const marginPct = omset > 0 ? Math.round((laba / omset) * 100) : 0
+    return { omset, laba, trxCount, marginPct }
+  }, [posChartSeries])
+
+  const posChartPeriodLabel = useMemo(() => {
+    if (posChartPeriod === 'harian') return `Harian (${formatDate(chartDate)})`
+    if (posChartPeriod === 'mingguan') return '7 Hari Terakhir'
+    if (posChartPeriod === 'bulanan') {
+      const [y, m] = chartMonth.split('-').map(Number)
+      const label = y && m ? new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) : chartMonth
+      return `Bulanan (${label})`
+    }
+    if (posChartPeriod === 'tahunan') return `Tahunan (${chartYear})`
+    if (posChartPeriod === 'range_tanggal') return `${formatDate(chartStartDate)} – ${formatDate(chartEndDate)}`
+    return `${chartStartMonth} s/d ${chartEndMonth}`
+  }, [posChartPeriod, chartDate, chartMonth, chartYear, chartStartDate, chartEndDate, chartStartMonth, chartEndMonth])
 
   const sparkOmset = useMemo(() => posLast7DaysSeries.map((d) => d.omset), [posLast7DaysSeries])
   const sparkLaba = useMemo(() => posLast7DaysSeries.map((d) => d.laba), [posLast7DaysSeries])
@@ -865,7 +1033,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
 
           {/* Kurva Performa Penjualan Kasir (Smooth Gradient AreaChart) */}
           <div className="premium-chart-card rounded-3xl p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-[#007D85] mb-1">
                   <TrendingUp className="w-3.5 h-3.5" />
@@ -873,17 +1041,13 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 </div>
                 <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
                   {posChartMode === 'trend'
-                    ? 'Kurva Omzet & Laba Kotor (7 Hari Terakhir)'
-                    : posChartMode === 'brand'
-                    ? 'Perbandingan Kurva HEEJOO vs JEDA (7 Hari Terakhir)'
-                    : 'Kurva Aktivitas Penjualan Per Jam (Hari Ini)'}
+                    ? `Kurva Omzet & Laba Kotor — ${posChartPeriodLabel}`
+                    : `Perbandingan HEEJOO vs JEDA — ${posChartPeriodLabel}`}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {posChartMode === 'trend'
-                    ? 'Pantau tren pendapatan harian dan margin laba kotor secara real-time.'
-                    : posChartMode === 'brand'
-                    ? 'Kontribusi omzet harian masing-masing brand dalam 7 hari terakhir.'
-                    : 'Distribusi jam sibuk transaksi dari pukul 08:00 hingga 22:00.'}
+                    ? 'Pantau tren pendapatan dan margin laba kotor sesuai periode pilihan Anda.'
+                    : 'Bandingkan kontribusi omzet HEEJOO dan JEDA pada periode terpilih.'}
                 </p>
               </div>
 
@@ -892,7 +1056,6 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   [
                     { key: 'trend', label: 'Omzet & Laba' },
                     { key: 'brand', label: 'HEEJOO vs JEDA' },
-                    { key: 'hourly', label: 'Per Jam' },
                   ] as const
                 ).map((m) => (
                   <button
@@ -911,11 +1074,140 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               </div>
             </div>
 
+            {/* Filter Periode Kurva: Harian, Mingguan, Bulanan, Tahunan, Range Tanggal, Range Bulan */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 pb-2 border-b border-slate-100">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { key: 'harian', label: 'Harian' },
+                    { key: 'mingguan', label: 'Mingguan' },
+                    { key: 'bulanan', label: 'Bulanan' },
+                    { key: 'tahunan', label: 'Tahunan' },
+                    { key: 'range_tanggal', label: 'Rentang Tanggal' },
+                    { key: 'range_bulan', label: 'Rentang Bulan' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => setPosChartPeriod(p.key)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer border ${
+                      posChartPeriod === p.key
+                        ? 'bg-emerald-50 border-emerald-300 text-[#047857] shadow-2xs'
+                        : 'bg-white border-slate-200/90 text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Dynamic Date / Month / Year Pickers */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {posChartPeriod === 'harian' && (
+                  <input
+                    type="date"
+                    value={chartDate}
+                    onChange={(e) => setChartDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85]"
+                  />
+                )}
+                {posChartPeriod === 'bulanan' && (
+                  <input
+                    type="month"
+                    value={chartMonth}
+                    onChange={(e) => setChartMonth(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85]"
+                  />
+                )}
+                {posChartPeriod === 'tahunan' && (
+                  <select
+                    value={chartYear}
+                    onChange={(e) => setChartYear(Number(e.target.value))}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85] cursor-pointer"
+                  >
+                    {availableChartYears.map((y) => (
+                      <option key={y} value={y}>
+                        Tahun {y}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {posChartPeriod === 'range_tanggal' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="date"
+                      value={chartStartDate}
+                      onChange={(e) => setChartStartDate(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85]"
+                    />
+                    <span className="text-[11px] font-bold text-slate-400">s/d</span>
+                    <input
+                      type="date"
+                      value={chartEndDate}
+                      onChange={(e) => setChartEndDate(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85]"
+                    />
+                  </div>
+                )}
+                {posChartPeriod === 'range_bulan' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="month"
+                      value={chartStartMonth}
+                      onChange={(e) => setChartStartMonth(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85]"
+                    />
+                    <span className="text-[11px] font-bold text-slate-400">s/d</span>
+                    <input
+                      type="month"
+                      value={chartEndMonth}
+                      onChange={(e) => setChartEndMonth(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 mds-numeric focus:outline-none focus:border-[#007D85]"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Mini Summary Strip untuk Periode Terpilih */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs bg-slate-50/80 border border-slate-100 rounded-2xl px-4 py-2.5">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Total Omzet Periode
+                </span>
+                <span className="mds-numeric font-extrabold text-sm text-[#0F172A]">
+                  {formatRupiah(posChartTotals.omset)}
+                </span>
+              </div>
+              <div className="h-6 w-px bg-slate-200 hidden sm:block" />
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Laba Kotor
+                </span>
+                <span className="mds-numeric font-extrabold text-sm text-[#047857]">
+                  {formatRupiah(posChartTotals.laba)}{' '}
+                  <span className="text-[10px] font-bold text-emerald-600">
+                    ({posChartTotals.marginPct}%)
+                  </span>
+                </span>
+              </div>
+              <div className="h-6 w-px bg-slate-200 hidden sm:block" />
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Total Transaksi
+                </span>
+                <span className="mds-numeric font-extrabold text-sm text-[#007D85]">
+                  {posChartTotals.trxCount} nota
+                </span>
+              </div>
+            </div>
+
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 {posChartMode === 'trend' ? (
                   <AreaChart
-                    data={posLast7DaysSeries}
+                    data={posChartSeries}
                     margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
                   >
                     <defs>
@@ -933,6 +1225,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       dataKey="label"
                       axisLine={false}
                       tickLine={false}
+                      minTickGap={16}
                       tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
                       dy={6}
                     />
@@ -969,9 +1262,9 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#007D85' }}
                     />
                   </AreaChart>
-                ) : posChartMode === 'brand' ? (
+                ) : (
                   <AreaChart
-                    data={posLast7DaysSeries}
+                    data={posChartSeries}
                     margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
                   >
                     <defs>
@@ -989,6 +1282,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       dataKey="label"
                       axisLine={false}
                       tickLine={false}
+                      minTickGap={16}
                       tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
                       dy={6}
                     />
@@ -1023,49 +1317,6 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       strokeWidth={2.5}
                       fill="url(#posJedaGrad)"
                       activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#D97706' }}
-                    />
-                  </AreaChart>
-                ) : (
-                  <AreaChart
-                    data={posHourlySeries}
-                    margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
-                  >
-                    <defs>
-                      <linearGradient id="posHourlyGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#00A3AD" stopOpacity={0.36} />
-                        <stop offset="95%" stopColor="#00A3AD" stopOpacity={0.01} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
-                    <XAxis
-                      dataKey="label"
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: '#64748B', fontWeight: 600 }}
-                      dy={6}
-                    />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                      tickFormatter={(v) =>
-                        v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : `${v}`
-                      }
-                      width={52}
-                    />
-                    <Tooltip
-                      content={
-                        <PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />
-                      }
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="omset"
-                      name="Omzet Per Jam"
-                      stroke="#007D85"
-                      strokeWidth={3}
-                      fill="url(#posHourlyGrad)"
-                      activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#007D85' }}
                     />
                   </AreaChart>
                 )}
