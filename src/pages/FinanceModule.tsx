@@ -13,10 +13,11 @@ import {
   Wallet,
 } from 'lucide-react'
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -25,7 +26,16 @@ import {
 import { useApp } from '../context/AppContext'
 import { FinanceAccount, FinanceTransaction, FinanceTxType } from '../types'
 import { exportToCsv, formatRupiah, getCurrentMonthISO, getTodayISO } from '../utils/format'
-import { btnPrimary, btnSecondary, Field, inputCls, Modal, StatCard, TabBar } from '../components/ui'
+import {
+  btnPrimary,
+  btnSecondary,
+  Field,
+  inputCls,
+  Modal,
+  PremiumChartTooltip,
+  StatCard,
+  TabBar,
+} from '../components/ui'
 
 type FinTab = 'dashboard' | 'transactions' | 'accounts' | 'budget' | 'report'
 
@@ -160,21 +170,30 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
   )
 
   // 6-month chart
+  const [finChartMode, setFinChartMode] = useState<'curve' | 'net' | 'bar'>('curve')
+
   const chartData = useMemo(() => {
     const [y, m] = month.split('-').map(Number)
-    const out: { bulan: string; Pemasukan: number; Pengeluaran: number }[] = []
+    const out: { bulan: string; Pemasukan: number; Pengeluaran: number; LabaBersih: number }[] = []
     for (let i = 5; i >= 0; i--) {
       const d = new Date(y, m - 1 - i, 1)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
       const txs = db.financeTransactions.filter((t) => t.date.startsWith(key))
+      const inc = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+      const exp = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
       out.push({
         bulan: d.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' }),
-        Pemasukan: txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0),
-        Pengeluaran: txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0),
+        Pemasukan: inc,
+        Pengeluaran: exp,
+        LabaBersih: inc - exp,
       })
     }
     return out
   }, [db.financeTransactions, month])
+
+  const sparkIncome = useMemo(() => chartData.map((d) => d.Pemasukan), [chartData])
+  const sparkExpense = useMemo(() => chartData.map((d) => d.Pengeluaran), [chartData])
+  const sparkNet = useMemo(() => chartData.map((d) => d.LabaBersih), [chartData])
 
   const groupByCategory = (type: FinanceTxType) => {
     const map = new Map<string, number>()
@@ -260,82 +279,272 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
               label="Total Saldo Likuid"
               value={formatRupiah(totalBalance)}
               hint={`${db.financeAccounts.length} akun kas/bank aktif`}
-              icon={<Wallet className="w-4 h-4 text-indigo-600" />}
+              accent="teal"
+              badge="Likuiditas"
+              icon={<Wallet className="w-4 h-4" />}
+              sparkline={sparkNet}
             />
             <StatCard
               label="Pemasukan Bulan Ini"
               value={formatRupiah(monthIncome)}
-              hint={
+              hint={`Hari ini: ${formatRupiah(todayFinIncome)}`}
+              tone="text-[#047857]"
+              accent="emerald"
+              badge={
                 incomeDeltaPct !== null
-                  ? `${incomeDeltaPct >= 0 ? '+' : ''}${incomeDeltaPct}% vs bulan lalu`
-                  : `Hari ini: ${formatRupiah(todayFinIncome)}`
+                  ? `${incomeDeltaPct >= 0 ? '+' : ''}${incomeDeltaPct}% vs bln lalu`
+                  : undefined
               }
-              tone="text-emerald-600"
-              icon={<ArrowDownCircle className="w-4 h-4 text-emerald-600" />}
+              icon={<ArrowDownCircle className="w-4 h-4" />}
+              sparkline={sparkIncome}
             />
             <StatCard
               label="Pengeluaran Bulan Ini"
               value={formatRupiah(monthExpense)}
-              hint={
-                expenseDeltaPct !== null
-                  ? `${expenseDeltaPct >= 0 ? '+' : ''}${expenseDeltaPct}% vs bulan lalu`
-                  : `Hari ini: ${formatRupiah(todayFinExpense)}`
-              }
+              hint={`Hari ini: ${formatRupiah(todayFinExpense)}`}
               tone="text-rose-600"
-              icon={<ArrowUpCircle className="w-4 h-4 text-rose-600" />}
+              accent="rose"
+              badge={
+                expenseDeltaPct !== null
+                  ? `${expenseDeltaPct >= 0 ? '+' : ''}${expenseDeltaPct}% vs bln lalu`
+                  : undefined
+              }
+              icon={<ArrowUpCircle className="w-4 h-4" />}
+              sparkline={sparkExpense}
             />
             <StatCard
               label="Laba / Rugi Bersih"
               value={formatRupiah(monthNet)}
-              hint={`Margin Bersih ${netMarginPct}%${unpaidPayrollTotal > 0 ? ` • Gaji Draft: ${formatRupiah(unpaidPayrollTotal)}` : ''}`}
-              tone={monthNet >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-              icon={<TrendingUp className="w-4 h-4 text-emerald-600" />}
+              hint={
+                unpaidPayrollTotal > 0
+                  ? `Gaji Draft: ${formatRupiah(unpaidPayrollTotal)}`
+                  : 'Semua kewajiban gaji tercatat'
+              }
+              tone={monthNet >= 0 ? 'text-[#047857]' : 'text-rose-600'}
+              accent={monthNet >= 0 ? 'emerald' : 'rose'}
+              badge={`Margin ${netMarginPct}%`}
+              icon={<TrendingUp className="w-4 h-4" />}
+              sparkline={sparkNet}
             />
           </div>
 
           {/* Ringkasan Cepat Hari Ini & Kewajiban Gaji */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between text-xs">
-              <span className="font-semibold text-emerald-900">Kas Masuk Hari Ini</span>
-              <span className="font-extrabold text-emerald-700">{formatRupiah(todayFinIncome)}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="premium-card rounded-2xl p-4 flex items-center justify-between text-xs border-l-4 border-l-emerald-500">
+              <span className="font-bold text-slate-700">Kas Masuk Hari Ini</span>
+              <span className="mds-numeric text-sm font-extrabold text-[#047857]">
+                +{formatRupiah(todayFinIncome)}
+              </span>
             </div>
-            <div className="bg-rose-50/70 border border-rose-200 rounded-2xl p-3.5 flex items-center justify-between text-xs">
-              <span className="font-semibold text-rose-900">Kas Keluar Hari Ini</span>
-              <span className="font-extrabold text-rose-700">{formatRupiah(todayFinExpense)}</span>
+            <div className="premium-card rounded-2xl p-4 flex items-center justify-between text-xs border-l-4 border-l-rose-500">
+              <span className="font-bold text-slate-700">Kas Keluar Hari Ini</span>
+              <span className="mds-numeric text-sm font-extrabold text-rose-600">
+                -{formatRupiah(todayFinExpense)}
+              </span>
             </div>
-            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between text-xs">
-              <span className="font-semibold text-amber-900">Gaji Belum Dibayar ({month})</span>
-              <span className="font-extrabold text-amber-800">{formatRupiah(unpaidPayrollTotal)}</span>
+            <div className="premium-card rounded-2xl p-4 flex items-center justify-between text-xs border-l-4 border-l-amber-500">
+              <span className="font-bold text-slate-700">Gaji Belum Dibayar ({month})</span>
+              <span className="mds-numeric text-sm font-extrabold text-amber-700">
+                {formatRupiah(unpaidPayrollTotal)}
+              </span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-            <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
-              <h3 className="font-bold text-slate-900 text-sm mb-4">Tren 6 Bulan Terakhir</h3>
+            <div className="xl:col-span-2 premium-chart-card rounded-3xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-[#007D85] mb-1">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Analitik Arus Kas 6 Bulan</span>
+                  </div>
+                  <h3 className="font-extrabold text-slate-900 text-base tracking-tight">
+                    {finChartMode === 'curve'
+                      ? 'Kurva Pemasukan vs Pengeluaran'
+                      : finChartMode === 'net'
+                      ? 'Kurva Laba Bersih Bulanan'
+                      : 'Perbandingan Batang Arus Kas'}
+                  </h3>
+                </div>
+                <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/90 border border-slate-200/80">
+                  {(
+                    [
+                      { key: 'curve', label: 'Kurva' },
+                      { key: 'net', label: 'Laba Bersih' },
+                      { key: 'bar', label: 'Batang' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() => setFinChartMode(m.key)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
+                        finChartMode === m.key
+                          ? 'bg-gradient-to-r from-[#047857] to-[#007D85] text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="bulan" fontSize={11} />
-                    <YAxis fontSize={11} tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`} />
-                    <Tooltip formatter={(v) => formatRupiah(Number(v))} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Pemasukan" fill="#10b981" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="Pengeluaran" fill="#f43f5e" radius={[6, 6, 0, 0]} />
-                  </BarChart>
+                  {finChartMode === 'curve' ? (
+                    <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="finIncGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#059669" stopOpacity={0.34} />
+                          <stop offset="95%" stopColor="#059669" stopOpacity={0.01} />
+                        </linearGradient>
+                        <linearGradient id="finExpGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#F43F5E" stopOpacity={0.26} />
+                          <stop offset="95%" stopColor="#F43F5E" stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+                      <XAxis
+                        dataKey="bulan"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                        dy={6}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: '#64748B' }}
+                        tickFormatter={(v) =>
+                          Math.abs(v) >= 1_000_000
+                            ? `${(v / 1_000_000).toFixed(1)}jt`
+                            : `${Math.round(v / 1000)}rb`
+                        }
+                        width={54}
+                      />
+                      <Tooltip
+                        content={<PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="Pemasukan"
+                        name="Pemasukan"
+                        stroke="#059669"
+                        strokeWidth={3}
+                        fill="url(#finIncGrad)"
+                        activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#059669' }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="Pengeluaran"
+                        name="Pengeluaran"
+                        stroke="#F43F5E"
+                        strokeWidth={2.5}
+                        fill="url(#finExpGrad)"
+                        activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#F43F5E' }}
+                      />
+                    </AreaChart>
+                  ) : finChartMode === 'net' ? (
+                    <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="finNetGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#007D85" stopOpacity={0.36} />
+                          <stop offset="95%" stopColor="#007D85" stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+                      <XAxis
+                        dataKey="bulan"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                        dy={6}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: '#64748B' }}
+                        tickFormatter={(v) =>
+                          Math.abs(v) >= 1_000_000
+                            ? `${(v / 1_000_000).toFixed(1)}jt`
+                            : `${Math.round(v / 1000)}rb`
+                        }
+                        width={54}
+                      />
+                      <Tooltip
+                        content={<PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="LabaBersih"
+                        name="Laba Bersih"
+                        stroke="#007D85"
+                        strokeWidth={3}
+                        fill="url(#finNetGrad)"
+                        activeDot={{ r: 6, strokeWidth: 2, stroke: '#ffffff', fill: '#007D85' }}
+                      />
+                    </AreaChart>
+                  ) : (
+                    <BarChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 6" vertical={false} stroke="#E2E8F0" />
+                      <XAxis
+                        dataKey="bulan"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: '#64748B', fontWeight: 600 }}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 11, fill: '#64748B' }}
+                        tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`}
+                        width={52}
+                      />
+                      <Tooltip
+                        content={<PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />}
+                      />
+                      <Bar dataKey="Pemasukan" fill="#059669" radius={[8, 8, 0, 0]} />
+                      <Bar dataKey="Pengeluaran" fill="#F43F5E" radius={[8, 8, 0, 0]} />
+                    </BarChart>
+                  )}
                 </ResponsiveContainer>
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <h3 className="font-bold text-slate-900 text-sm mb-4">Saldo per Akun</h3>
-              <div className="space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Saldo per Akun</h3>
+                  <p className="text-[11px] text-slate-500">Ringkasan kas & rekening aktif</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('accounts')}
+                  className="text-[11px] font-bold text-[#007D85] hover:underline cursor-pointer"
+                >
+                  Kelola →
+                </button>
+              </div>
+              <div className="space-y-2.5">
                 {db.financeAccounts.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50">
-                    <div>
-                      <div className="text-xs font-semibold text-slate-900">{a.name}</div>
-                      <div className="text-[11px] text-slate-500 uppercase">{a.type}</div>
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/90 border border-slate-100 hover:border-emerald-200 transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 text-[#047857] flex items-center justify-center shrink-0">
+                        <Landmark className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">{a.name}</div>
+                        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                          {a.type}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-sm font-bold">{formatRupiah(accountBalance(a.id))}</div>
+                    <div className="text-sm font-extrabold text-slate-900 mds-numeric shrink-0">
+                      {formatRupiah(accountBalance(a.id))}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -345,9 +554,9 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
           {/* Insight Tambahan: Top Pengeluaran, Budget Watch, & Mutasi Terbaru */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Top 5 Kategori Pengeluaran */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-3">
               <div>
-                <h3 className="font-bold text-slate-900 text-sm">Pos Pengeluaran Terbesar</h3>
+                <h3 className="font-extrabold text-slate-900 text-sm">Pos Pengeluaran Terbesar</h3>
                 <p className="text-[11px] text-slate-500">Top 5 kategori biaya periode {month}.</p>
               </div>
               {topExpenseCategories.length === 0 ? (
@@ -355,19 +564,22 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                   Belum ada pengeluaran pada periode ini.
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {topExpenseCategories.map(([cat, amt]) => {
                     const pct = monthExpense > 0 ? Math.round((amt / monthExpense) * 100) : 0
                     return (
-                      <div key={cat} className="space-y-1 text-xs">
+                      <div key={cat} className="space-y-1.5 text-xs">
                         <div className="flex justify-between gap-2">
-                          <span className="font-semibold text-slate-800 truncate">{cat}</span>
-                          <span className="font-bold text-rose-700 shrink-0">
+                          <span className="font-bold text-slate-800 truncate">{cat}</span>
+                          <span className="mds-numeric font-extrabold text-rose-600 shrink-0">
                             {formatRupiah(amt)} ({pct}%)
                           </span>
                         </div>
                         <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-rose-500 rounded-full" style={{ width: `${pct}%` }} />
+                          <div
+                            className="h-full bg-gradient-to-r from-rose-500 to-pink-500 rounded-full transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
                         </div>
                       </div>
                     )
@@ -377,10 +589,10 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
             </div>
 
             {/* Monitoring Anggaran (Budget Watch) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                  <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-amber-500" />
                     <span>Kontrol Anggaran</span>
                   </h3>
@@ -389,7 +601,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                 <button
                   type="button"
                   onClick={() => setTab('budget')}
-                  className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                  className="text-[11px] font-bold text-[#007D85] hover:underline cursor-pointer"
                 >
                   Atur →
                 </button>
@@ -399,17 +611,17 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                   Belum ada anggaran bulanan diatur.
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {budgetAlerts.slice(0, 5).map((b) => {
                     const over = b.pct > 100
                     const warn = b.pct >= 75 && b.pct <= 100
                     return (
-                      <div key={b.id} className="space-y-1 text-xs">
+                      <div key={b.id} className="space-y-1.5 text-xs">
                         <div className="flex justify-between gap-2">
-                          <span className="font-semibold text-slate-800 truncate">{b.category}</span>
+                          <span className="font-bold text-slate-800 truncate">{b.category}</span>
                           <span
-                            className={`font-bold shrink-0 ${
-                              over ? 'text-rose-600' : warn ? 'text-amber-600' : 'text-emerald-600'
+                            className={`mds-numeric font-extrabold shrink-0 ${
+                              over ? 'text-rose-600' : warn ? 'text-amber-600' : 'text-[#047857]'
                             }`}
                           >
                             {b.pct}% ({formatRupiah(b.spent)})
@@ -417,8 +629,12 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                         </div>
                         <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full ${
-                              over ? 'bg-rose-500' : warn ? 'bg-amber-500' : 'bg-emerald-500'
+                            className={`h-full rounded-full transition-all ${
+                              over
+                                ? 'bg-gradient-to-r from-rose-500 to-red-600'
+                                : warn
+                                ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                                : 'bg-gradient-to-r from-emerald-500 to-teal-500'
                             }`}
                             style={{ width: `${Math.min(100, b.pct)}%` }}
                           />
@@ -431,16 +647,16 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
             </div>
 
             {/* 5 Mutasi Transaksi Terakhir */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <div className="premium-card rounded-3xl p-5 sm:p-6 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Mutasi Terbaru</h3>
+                  <h3 className="font-extrabold text-slate-900 text-sm">Mutasi Terbaru</h3>
                   <p className="text-[11px] text-slate-500">5 transaksi kas terakhir bulan ini.</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setTab('transactions')}
-                  className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                  className="text-[11px] font-bold text-[#007D85] hover:underline cursor-pointer"
                 >
                   Semua →
                 </button>
@@ -454,17 +670,17 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                   {recentFinanceTx.map((tx) => (
                     <div
                       key={tx.id}
-                      className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
+                      className="p-3 rounded-2xl bg-slate-50/90 border border-slate-100 hover:border-slate-200 transition flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 truncate">{tx.category}</div>
+                        <div className="font-bold text-slate-900 truncate">{tx.category}</div>
                         <div className="text-[10px] text-slate-500 truncate">
                           {tx.date} • {tx.source.toUpperCase()} • {accountName(tx.accountId)}
                         </div>
                       </div>
                       <span
-                        className={`font-extrabold shrink-0 ${
-                          tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
+                        className={`mds-numeric font-extrabold shrink-0 ${
+                          tx.type === 'income' ? 'text-[#047857]' : 'text-rose-600'
                         }`}
                       >
                         {tx.type === 'income' ? '+' : '-'}
@@ -481,7 +697,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
 
       {/* ===== TRANSACTIONS ===== */}
       {tab === 'transactions' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+        <div className="premium-card rounded-3xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h3 className="font-bold text-slate-900">Arus Kas</h3>
             <div className="flex flex-wrap gap-2">
@@ -545,7 +761,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                         {t.source === 'pos' ? 'Kasir' : t.source === 'hr' ? 'HRD' : 'Manual'}
                       </span>
                     </td>
-                    <td className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <td className={`py-2.5 px-3 text-right font-extrabold mds-numeric whitespace-nowrap ${t.type === 'income' ? 'text-[#047857]' : 'text-rose-600'}`}>
                       {t.type === 'income' ? '+' : '-'}{formatRupiah(t.amount)}
                     </td>
                     <td className="py-2.5 pl-3 text-right">
@@ -581,18 +797,28 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
             {db.financeAccounts.map((a) => {
               const txs = db.financeTransactions.filter((t) => t.accountId === a.id)
               return (
-                <div key={a.id} className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                      <Landmark className="w-5 h-5" />
+                <div key={a.id} className="premium-card premium-card-hover relative overflow-hidden rounded-3xl p-5 sm:p-6">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] via-[#059669] to-[#00A3AD]" />
+                  <div className="flex items-center justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 text-[#047857] flex items-center justify-center shrink-0">
+                        <Landmark className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-slate-900 text-sm truncate">{a.name}</div>
+                        <div className="text-[11px] text-slate-500 mds-numeric truncate">
+                          {a.accountNumber || a.type.toUpperCase()}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="font-bold text-slate-900 text-sm">{a.name}</div>
-                      <div className="text-[11px] text-slate-500">{a.accountNumber || a.type.toUpperCase()}</div>
-                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-slate-100 text-slate-600">
+                      {a.type}
+                    </span>
                   </div>
-                  <div className="text-2xl font-extrabold">{formatRupiah(accountBalance(a.id))}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  <div className="text-2xl font-extrabold text-[#0F172A] mds-numeric">
+                    {formatRupiah(accountBalance(a.id))}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1.5 mds-numeric">
                     Saldo awal {formatRupiah(a.initialBalance)} • {txs.length} mutasi
                   </div>
                 </div>
@@ -605,7 +831,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
       {/* ===== BUDGET ===== */}
       {tab === 'budget' && (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-          <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div className="xl:col-span-2 premium-card rounded-3xl p-5 sm:p-6 space-y-4">
             <h3 className="font-bold text-slate-900">Realisasi Anggaran Bulanan</h3>
             {db.budgets.map((b) => {
               const used = monthTx
@@ -634,7 +860,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
             })}
             {db.budgets.length === 0 && <p className="text-xs text-slate-400">Belum ada anggaran.</p>}
           </div>
-          <form onSubmit={saveBudget} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 h-fit">
+          <form onSubmit={saveBudget} className="premium-card rounded-3xl p-5 sm:p-6 space-y-3 h-fit">
             <h3 className="font-bold text-slate-900 text-sm">Atur Anggaran</h3>
             <Field label="Kategori Pengeluaran">
               <select value={bdgCategory} onChange={(e) => setBdgCategory(e.target.value)} className={inputCls}>
@@ -651,7 +877,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
 
       {/* ===== REPORT ===== */}
       {tab === 'report' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 max-w-3xl">
+        <div className="premium-card rounded-3xl p-6 sm:p-8 max-w-3xl">
           <div className="text-center mb-6">
             <div className="font-extrabold text-lg">{db.settings.businessName}</div>
             <div className="text-sm font-semibold text-slate-700">Laporan Laba Rugi</div>
