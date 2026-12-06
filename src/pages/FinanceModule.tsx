@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -26,6 +26,11 @@ import {
 import { useApp } from '../context/AppContext'
 import { FinanceAccount, FinanceTransaction, FinanceTxType } from '../types'
 import { exportToCsv, formatRupiah, getCurrentMonthISO, getTodayISO } from '../utils/format'
+import {
+  clearPendingFinanceAdd,
+  FINANCE_ADD_EVENT,
+  peekPendingFinanceAdd,
+} from '../utils/mobileActions'
 import {
   btnPrimary,
   btnSecondary,
@@ -74,16 +79,33 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
   }
   const [month, setMonth] = useState(getCurrentMonthISO())
 
-  // Tx form
-  const [txModal, setTxModal] = useState(false)
+  // Tx form (bisa dibuka dari tombol tengah "Catat" di bottom bar mobile)
+  const [pendingAddType] = useState<FinanceTxType | null>(() => peekPendingFinanceAdd())
+  const [txModal, setTxModal] = useState(pendingAddType !== null)
   const [txForm, setTxForm] = useState({
     date: getTodayISO(),
-    type: 'expense' as FinanceTxType,
-    category: EXPENSE_CATEGORIES[0],
+    type: (pendingAddType ?? 'expense') as FinanceTxType,
+    category: pendingAddType === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0],
     accountId: db.financeAccounts[0]?.id || '',
     amount: 0,
     description: '',
   })
+
+  useEffect(() => {
+    clearPendingFinanceAdd()
+    const handler = (ev: Event) => {
+      const t = (ev as CustomEvent<{ type?: FinanceTxType }>).detail?.type ?? 'expense'
+      clearPendingFinanceAdd()
+      setTxForm((f) => ({
+        ...f,
+        type: t,
+        category: t === 'income' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0],
+      }))
+      setTxModal(true)
+    }
+    window.addEventListener(FINANCE_ADD_EVENT, handler)
+    return () => window.removeEventListener(FINANCE_ADD_EVENT, handler)
+  }, [])
 
   // Account form
   const [accModal, setAccModal] = useState(false)
