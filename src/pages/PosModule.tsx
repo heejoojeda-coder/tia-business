@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Calculator,
+  Calendar,
   CheckCircle2,
   Coffee,
   Eye,
   FileSpreadsheet,
   FileText,
+  History,
   LayoutDashboard,
   MessageCircle,
   Minus,
@@ -65,6 +67,10 @@ import { MasterBahanTab } from '../components/pos/MasterBahanTab'
 import { SimulasiHppTab } from '../components/pos/SimulasiHppTab'
 import { ShiftSalesReportModal } from '../components/hr/ShiftSalesReportModal'
 import { getShiftClosingQuote } from '../utils/shiftReport'
+import {
+  generatePosDailyReportPdfFile,
+  shareReportWithPdfToWhatsApp,
+} from '../utils/shiftReportPdf'
 import { MenuHppModal } from '../components/pos/MenuHppModal'
 import { ResepDetailModal } from '../components/pos/ResepDetailModal'
 
@@ -196,6 +202,12 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const [paidAmount, setPaidAmount] = useState<number>(0)
   const [checkingOut, setCheckingOut] = useState(false)
   const [receipt, setReceipt] = useState<PosTransaction | null>(null)
+  const [receiptIsReprint, setReceiptIsReprint] = useState(false)
+  const [reprintingId, setReprintingId] = useState<string | null>(null)
+  const [reprintModalOpen, setReprintModalOpen] = useState(false)
+  const [reprintPeriod, setReprintPeriod] = useState<'hari_ini' | 'kemarin' | 'tanggal' | 'semua'>('hari_ini')
+  const [reprintDate, setReprintDate] = useState<string>(() => getTodayISO())
+  const [reprintSearch, setReprintSearch] = useState('')
   const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
@@ -211,6 +223,24 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('hari_ini')
   const [reportDate, setReportDate] = useState<string>(() => getTodayISO())
   const [reportBrandFilter, setReportBrandFilter] = useState<BrandFilter>('ALL')
+  const [reportTxSearch, setReportTxSearch] = useState('')
+
+  const openReceiptPreview = (tx: PosTransaction, isReprint = false) => {
+    setReceiptIsReprint(isReprint)
+    setReceipt(tx)
+  }
+
+  const handleDirectReprint = async (tx: PosTransaction) => {
+    if (reprintingId) return
+    setReprintingId(tx.id)
+    try {
+      await printReceipt(tx, db.settings, { isReprint: true })
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal mencetak ulang struk.')
+    } finally {
+      setReprintingId(null)
+    }
+  }
 
   const categories = useMemo(
     () => ['Semua', ...Array.from(new Set(db.products.map((p) => p.category)))],
@@ -342,7 +372,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         changeAmount,
         paymentMethod,
       })
-      setReceipt(created)
+      openReceiptPreview(created, false)
       setMobileCartOpen(false)
       clearCart()
       if (getEffectivePrinterSettings(db.settings).autoPrint) {
@@ -720,7 +750,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       ? 'Bulan Ini'
       : 'Semua Periode'
 
-  const copyWhatsAppDailyReport = () => {
+  const copyWhatsAppDailyReport = async () => {
     const pmLines = reportPaymentBreakdown
       .filter((p) => p.count > 0)
       .map((p) => `• ${p.method}: ${formatRupiah(p.total)} (${p.count} nota)`)
@@ -728,10 +758,12 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       (b, idx) => `${idx + 1}. [${b.brand}] ${b.name} — ${b.qty} porsi (${formatRupiah(b.omset)})`
     )
     const quote = getShiftClosingQuote(`${reportPeriodLabel}-${session?.user.name || ''}`)
+    const brandLabel =
+      reportBrandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : `Khusus ${reportBrandFilter}`
     const text = [
       `📊 *DAILY REPORT PENJUALAN — ${(db.settings.businessName || 'HEEJOO X JEDA').toUpperCase()}*`,
       `📅 Periode: ${reportPeriodLabel}`,
-      `📌 Filter Brand: ${reportBrandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : reportBrandFilter}`,
+      `📌 Filter Brand: ${brandLabel}`,
       `--------------------------------`,
       `💰 *RINGKASAN PENJUALAN*`,
       `• Total Transaksi: ${activeReportSummary.trxCount} nota (${activeReportSummary.qty} porsi)`,
@@ -747,11 +779,45 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         ? [`--------------------------------`, `🏆 *MENU TERLARIS*`, ...topLines]
         : []),
       `--------------------------------`,
+      `📎 _Lampiran: File PDF Laporan Penjualan_`,
       `🙏 *Terima Kasih*`,
       `_"${quote}"_ ✨`,
     ].join('\n')
-    navigator.clipboard.writeText(text)
-    alert('Daily Report berhasil disalin! Siap ditempel ke WhatsApp.')
+
+    const periodSlug =
+      reportPeriod === 'tanggal'
+        ? reportDate
+        : `${reportPeriod}-${getTodayISO()}`
+
+    const pdfFile = generatePosDailyReportPdfFile({
+      businessName: db.settings.businessName || 'HEEJOO X JEDA',
+      businessAddress: db.settings.businessAddress,
+      businessPhone: db.settings.businessPhone,
+      periodLabel: reportPeriodLabel,
+      periodSlug,
+      brandLabel,
+      preparedBy: session?.user.name || 'Kasir / Owner',
+      summary: activeReportSummary,
+      heejooSummary: reportHeejoo,
+      jedaSummary: reportJeda,
+      heejooShare: heejooShareReport,
+      jedaShare: jedaShareReport,
+      paymentBreakdown: reportPaymentBreakdown,
+      bestSellers,
+    })
+
+    const res = await shareReportWithPdfToWhatsApp({
+      file: pdfFile,
+      text,
+      title: `Daily Report Penjualan — ${reportPeriodLabel}`,
+      phone: db.settings.businessPhone || '',
+    })
+
+    if (res.method === 'download-and-wa') {
+      alert(
+        `File PDF "${res.fileName}" sudah diunduh & WhatsApp dibuka. Silakan lampirkan file PDF tersebut di chat.`
+      )
+    }
   }
 
   const printDailyReport = () => {
@@ -840,11 +906,52 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       : reportAll
 
   const visibleReportTransactions = useMemo(() => {
-    if (reportBrandFilter === 'ALL') return periodTransactions
-    return periodTransactions.filter((tx) =>
-      tx.items.some((it) => inferProductBrand(it) === reportBrandFilter)
-    )
-  }, [periodTransactions, reportBrandFilter])
+    const q = reportTxSearch.trim().toLowerCase()
+    return periodTransactions
+      .filter((tx) => {
+        if (
+          reportBrandFilter !== 'ALL' &&
+          !tx.items.some((it) => inferProductBrand(it) === reportBrandFilter)
+        ) {
+          return false
+        }
+        if (!q) return true
+        return (
+          tx.invoiceNo.toLowerCase().includes(q) ||
+          (tx.customerName || '').toLowerCase().includes(q) ||
+          (tx.cashierName || '').toLowerCase().includes(q) ||
+          (tx.paymentMethod || '').toLowerCase().includes(q) ||
+          tx.items.some((it) => it.name.toLowerCase().includes(q))
+        )
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  }, [periodTransactions, reportBrandFilter, reportTxSearch])
+
+  const reprintTransactions = useMemo(() => {
+    const now = new Date()
+    const todayYmd = toLocalYmd(now)
+    const yesterday = new Date(now)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const yesterdayYmd = toLocalYmd(yesterday)
+    const q = reprintSearch.trim().toLowerCase()
+
+    return db.posTransactions
+      .filter((tx) => {
+        const txYmd = toLocalYmd(new Date(tx.date))
+        if (reprintPeriod === 'hari_ini' && txYmd !== todayYmd) return false
+        if (reprintPeriod === 'kemarin' && txYmd !== yesterdayYmd) return false
+        if (reprintPeriod === 'tanggal' && txYmd !== reprintDate) return false
+        if (!q) return true
+        return (
+          tx.invoiceNo.toLowerCase().includes(q) ||
+          (tx.customerName || '').toLowerCase().includes(q) ||
+          (tx.cashierName || '').toLowerCase().includes(q) ||
+          (tx.paymentMethod || '').toLowerCase().includes(q) ||
+          tx.items.some((it) => it.name.toLowerCase().includes(q))
+        )
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  }, [db.posTransactions, reprintPeriod, reprintDate, reprintSearch])
 
   const bestSellers = useMemo(() => {
     const map: Record<string, { name: string; brand: ProductBrand; qty: number; omset: number }> = {}
@@ -1562,7 +1669,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                     <button
                       key={tx.id}
                       type="button"
-                      onClick={() => setReceipt(tx)}
+                      onClick={() => openReceiptPreview(tx, true)}
                       className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/60 border border-slate-100 hover:border-emerald-200 flex items-center justify-between gap-2 text-xs transition cursor-pointer"
                     >
                       <div className="min-w-0">
@@ -1640,22 +1747,33 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 </div>
               </div>
 
-              {/* Category Pills */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {categories.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition whitespace-nowrap cursor-pointer ${
-                      categoryFilter === cat
-                        ? 'bg-[#007D85] text-white border-[#007D85]'
-                        : 'bg-slate-50 text-[#475569] border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+              {/* Category Pills + Tombol Cepat Cetak Ulang Struk */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 flex-1">
+                  {categories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold border transition whitespace-nowrap cursor-pointer ${
+                        categoryFilter === cat
+                          ? 'bg-[#007D85] text-white border-[#007D85]'
+                          : 'bg-slate-50 text-[#475569] border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReprintModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+                  title="Lihat riwayat & cetak ulang struk transaksi selesai"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  <span>Cetak Ulang Struk</span>
+                </button>
               </div>
             </div>
 
@@ -2476,10 +2594,11 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               <button
                 type="button"
                 onClick={copyWhatsAppDailyReport}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs shadow-xs cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#25D366] hover:bg-[#1fb857] text-white font-bold text-xs shadow-xs cursor-pointer"
+                title="Kirim Daily Report ke WhatsApp beserta file PDF"
               >
                 <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Salin WA</span>
+                <span>WA + PDF</span>
               </button>
               <button
                 type="button"
@@ -2660,13 +2779,25 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
             </div>
 
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
-              <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-extrabold text-[#0F172A]">
-                  Riwayat Transaksi ({visibleReportTransactions.length})
-                </h4>
-                <span className="mds-numeric text-xs font-extrabold text-[#047857]">
-                  Total: {formatRupiah(activeReportSummary.omset)}
-                </span>
+              <div className="px-4 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center justify-between sm:justify-start gap-2.5">
+                  <h4 className="text-sm font-extrabold text-[#0F172A]">
+                    Riwayat Transaksi ({visibleReportTransactions.length})
+                  </h4>
+                  <span className="mds-numeric text-xs font-extrabold text-[#047857]">
+                    Total: {formatRupiah(activeReportSummary.omset)}
+                  </span>
+                </div>
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={reportTxSearch}
+                    onChange={(e) => setReportTxSearch(e.target.value)}
+                    placeholder="Cari nota, pelanggan, menu..."
+                    className="w-full pl-8 pr-2.5 py-1.5 border border-slate-200 rounded-xl text-[11px] focus:outline-none focus:border-[#007D85]"
+                  />
+                </div>
               </div>
 
               {/* Mobile Card List — Riwayat Transaksi (< md) */}
@@ -2711,14 +2842,26 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                             <span className="mds-numeric text-xs font-extrabold text-[#047857]">
                               {formatRupiah(tx.total)}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => setReceipt(tx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold text-[11px] cursor-pointer"
-                            >
-                              <Receipt className="w-3 h-3" />
-                              <span>Struk</span>
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openReceiptPreview(tx, true)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold text-[11px] cursor-pointer"
+                              >
+                                <Receipt className="w-3 h-3" />
+                                <span>Struk</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={reprintingId === tx.id}
+                                onClick={() => handleDirectReprint(tx)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                                title="Cetak ulang langsung ke printer"
+                              >
+                                <Printer className="w-3 h-3" />
+                                <span>{reprintingId === tx.id ? '...' : 'Cetak'}</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -2782,14 +2925,26 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                               {formatRupiah(tx.total)}
                             </td>
                             <td className="px-4 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setReceipt(tx)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[#0F172A] hover:text-[#047857] font-bold text-[11px] cursor-pointer"
-                              >
-                                <Receipt className="w-3 h-3" />
-                                <span>Nota</span>
-                              </button>
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openReceiptPreview(tx, true)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-[#0F172A] hover:text-[#047857] font-bold text-[11px] cursor-pointer"
+                                >
+                                  <Receipt className="w-3 h-3" />
+                                  <span>Nota</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={reprintingId === tx.id}
+                                  onClick={() => handleDirectReprint(tx)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                                  title="Cetak ulang langsung ke printer"
+                                >
+                                  <Printer className="w-3 h-3" />
+                                  <span>{reprintingId === tx.id ? '...' : 'Cetak'}</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         )
@@ -2809,7 +2964,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       {receipt && (() => {
         const rSet = getEffectiveReceiptSettings(db.settings)
         return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
           <div className="bg-white text-slate-900 w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl p-5 sm:p-6 shadow-2xl relative text-xs receipt-print">
             <button
               type="button"
@@ -2831,6 +2986,11 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               <h3 className="text-base font-extrabold tracking-tight px-6">
                 Heejoo Jeda
               </h3>
+              {receiptIsReprint && (
+                <div className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold tracking-wider">
+                  CETAK ULANG / COPY
+                </div>
+              )}
               {rSet.headerText && (
                 <p className="text-[10.5px] text-slate-500">{rSet.headerText}</p>
               )}
@@ -2936,14 +3096,14 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               <button
                 type="button"
                 onClick={() =>
-                  printReceipt(receipt, db.settings).catch((err) =>
+                  printReceipt(receipt, db.settings, { isReprint: receiptIsReprint }).catch((err) =>
                     alert(err instanceof Error ? err.message : 'Gagal mencetak struk.')
                   )
                 }
                 className="py-2.5 px-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Cetak Struk</span>
+                <span>{receiptIsReprint ? 'Cetak Ulang' : 'Cetak Struk'}</span>
               </button>
               <button
                 type="button"
@@ -2956,7 +3116,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
               <button
                 type="button"
                 onClick={() =>
-                  shareReceiptToApp(receipt, db.settings)
+                  shareReceiptToApp(receipt, db.settings, { isReprint: receiptIsReprint })
                     .then((res) => {
                       if (res === 'copied') alert('Teks struk tersalin! Tempel di aplikasi printer thermal Anda.')
                     })
@@ -2974,6 +3134,185 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         </div>
         )
       })()}
+
+      {/* ========================================================= */}
+      {/* MODAL RIWAYAT & CETAK ULANG STRUK (HARI INI / KEMARIN / TANGGAL) */}
+      {/* ========================================================= */}
+      {reprintModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs">
+          <div className="bg-white text-slate-900 w-full max-w-2xl max-h-[90dvh] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+            {/* Header Modal */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-[#047857] flex items-center justify-center shrink-0">
+                  <History className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] truncate">
+                    Riwayat &amp; Cetak Ulang Struk
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Pilih hari ini, kemarin, atau tanggal tertentu untuk mencetak ulang struk transaksi selesai
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReprintModalOpen(false)}
+                aria-label="Tutup riwayat cetak ulang"
+                className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Filter Periode, Tanggal & Pencarian */}
+            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 bg-white border border-slate-200 p-1 rounded-xl">
+                  {(
+                    [
+                      { key: 'hari_ini', label: 'Hari Ini' },
+                      { key: 'kemarin', label: 'Kemarin' },
+                      { key: 'tanggal', label: 'Tanggal' },
+                      { key: 'semua', label: 'Semua' },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => setReprintPeriod(p.key)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
+                        reprintPeriod === p.key
+                          ? 'bg-[#0F172A] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {reprintPeriod === 'tanggal' && (
+                  <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
+                    <div className="relative flex-1 sm:flex-none">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="date"
+                        value={reprintDate}
+                        onChange={(e) => setReprintDate(e.target.value || getTodayISO())}
+                        className="w-full sm:w-auto pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#007D85]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={reprintSearch}
+                  onChange={(e) => setReprintSearch(e.target.value)}
+                  placeholder="Cari No. Nota, nama pelanggan, kasir, metode bayar, atau nama menu..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-[#007D85]"
+                />
+              </div>
+            </div>
+
+            {/* Daftar Transaksi */}
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 px-5">
+              {reprintTransactions.length === 0 ? (
+                <div className="py-12 text-center space-y-1">
+                  <Receipt className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="text-xs font-bold text-slate-500">
+                    Tidak ada transaksi selesai pada filter ini
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Coba pilih tanggal lain atau ubah kata kunci pencarian.
+                  </p>
+                </div>
+              ) : (
+                reprintTransactions.map((tx) => {
+                  const brandsInTx = Array.from(
+                    new Set(tx.items.map((it) => inferProductBrand(it)))
+                  )
+                  const totalQty = tx.items.reduce((s, it) => s + it.qty, 0)
+                  return (
+                    <div
+                      key={tx.id}
+                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="mds-numeric text-xs font-extrabold text-[#0F172A]">
+                            {tx.invoiceNo}
+                          </span>
+                          {brandsInTx.map((b) => (
+                            <span
+                              key={b}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border ${getBrandBadgeStyle(
+                                b
+                              )}`}
+                            >
+                              {b}
+                            </span>
+                          ))}
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
+                            {tx.paymentMethod}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600 truncate">
+                          {tx.customerName || 'Pelanggan Umum'} • {totalQty} item • Kasir:{' '}
+                          {tx.cashierName || '-'}
+                        </div>
+                        <div className="text-[10.5px] text-slate-400">
+                          {formatDateTime(tx.date)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                        <span className="mds-numeric text-xs font-extrabold text-[#047857] mr-1">
+                          {formatRupiah(tx.total)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openReceiptPreview(tx, true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold text-[11px] cursor-pointer"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>Lihat</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reprintingId === tx.id}
+                          onClick={() => handleDirectReprint(tx)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>{reprintingId === tx.id ? 'Mencetak...' : 'Cetak Ulang'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Footer Info */}
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
+              <span>
+                Menampilkan <strong className="text-slate-800">{reprintTransactions.length}</strong>{' '}
+                transaksi selesai
+              </span>
+              <span className="mds-numeric font-extrabold text-[#047857]">
+                Total:{' '}
+                {formatRupiah(reprintTransactions.reduce((sum, tx) => sum + tx.total, 0))}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modals Menu & Resep */}
       {showMenuModal && (

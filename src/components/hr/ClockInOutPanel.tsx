@@ -156,6 +156,21 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
   const withinRadius =
     distanceMeters !== null ? distanceMeters <= attSettings.radiusMeters : false
 
+  const isLocalDev =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+
+  const simulateOutletGps = () => {
+    setGeoLoading(false)
+    setGeoError(null)
+    setGeo({
+      lat: attSettings.officeLat,
+      lng: attSettings.officeLng,
+      accuracy: 5,
+    })
+  }
+
   const fetchGeoLocation = async () => {
     setGeoLoading(true)
     setGeoError(null)
@@ -640,14 +655,26 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
                     : 'Lokasi GPS Belum Terdeteksi'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={fetchGeoLocation}
-                disabled={geoLoading}
-                className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Perbarui GPS
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isLocalDev && (
+                  <button
+                    type="button"
+                    onClick={simulateOutletGps}
+                    className="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-200 cursor-pointer"
+                    title="Khusus localhost: simulasi posisi GPS tepat di titik outlet agar bisa uji Clock In/Out"
+                  >
+                    Simulasi GPS Outlet (Dev)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={fetchGeoLocation}
+                  disabled={geoLoading}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Perbarui GPS
+                </button>
+              </div>
             </div>
             {geo && (
               <div className="text-[11px] opacity-80">

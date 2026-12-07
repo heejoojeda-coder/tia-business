@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Cloud,
+  FileText,
   HardDrive,
   Lock,
   LogIn,
@@ -536,11 +537,11 @@ export const PortalHub: React.FC<PortalHubProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-8 flex flex-col justify-center">
+      <main className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-5 pb-6 sm:py-8 flex flex-col justify-start sm:justify-center">
         {/* Banner Ucapan Selamat Datang */}
         <div className="text-center max-w-3xl mx-auto mb-5 sm:mb-9">
-          {/* Greeting Pill Badge — Liquid Glass */}
-          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full liquid-glass-pill text-[11px] sm:text-xs font-bold text-[#14532D] mb-2.5 sm:mb-3.5 transition-transform duration-300 hover:scale-[1.02]">
+          {/* Greeting — Minimalis Tanpa Box */}
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 text-[11.5px] sm:text-xs font-bold text-[#14532D] mb-1.5 sm:mb-2.5 drop-shadow-[0_1px_6px_rgba(255,255,255,0.8)]">
             <GreetingIcon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
             <span className="sm:hidden">{greetingInfo.shortText}</span>
             <span className="hidden sm:inline">{greetingInfo.text}</span>
@@ -553,50 +554,91 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               BUSINESS HUB
             </span>
           </h2>
-          <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#475569] font-semibold">
+          <p className="mt-1 sm:mt-2 text-xs sm:text-sm text-[#475569] font-semibold">
             Pilih aplikasi yang ingin Anda buka
           </p>
-          {/* Info Tanggal & Jam Ringkas khusus Mobile */}
-          <div className="sm:hidden mt-2.5 inline-flex items-center gap-2 px-3 py-1 rounded-full liquid-glass-pill text-[11px] font-semibold text-[#475569]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#059669] animate-pulse" />
+          {/* Info Tanggal, Jam & Status Sinkron — Minimalis Tanpa Box khusus Mobile */}
+          <button
+            type="button"
+            onClick={() => {
+              if (session && session.mode !== 'demo') syncNow()
+            }}
+            className="sm:hidden mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#475569] drop-shadow-[0_1px_6px_rgba(255,255,255,0.75)] cursor-pointer"
+            title={
+              session && session.mode !== 'demo'
+                ? 'Ketuk untuk menyinkronkan data Google Sheets'
+                : 'Tanggal & Jam saat ini'
+            }
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                !session || session.mode === 'demo'
+                  ? 'bg-[#059669] animate-pulse'
+                  : syncStatus === 'error'
+                  ? 'bg-rose-500'
+                  : syncStatus === 'syncing'
+                  ? 'bg-sky-500 animate-ping'
+                  : 'bg-[#059669] animate-pulse'
+              }`}
+            />
             <span>{formatTanggal(liveTime)}</span>
-            <span className="text-slate-300">|</span>
+            <span className="text-slate-400/80">•</span>
             <span className="mds-numeric font-bold text-[#007D85]">{formatJam(liveTime)}</span>
-          </div>
+            {session && session.mode !== 'demo' && (
+              <>
+                <span className="text-slate-400/80">•</span>
+                <span
+                  className={`font-bold ${
+                    syncStatus === 'error'
+                      ? 'text-rose-600'
+                      : syncStatus === 'syncing'
+                      ? 'text-sky-600'
+                      : 'text-[#059669]'
+                  }`}
+                >
+                  {syncStatus === 'error'
+                    ? 'Offline'
+                    : syncStatus === 'syncing'
+                    ? 'Sinkron...'
+                    : 'Online'}
+                </span>
+              </>
+            )}
+          </button>
         </div>
 
-        {/* Kartu Ringkas Absensi & Izin Saya (Employee Self-Service) */}
+        {/* Kartu Ringkas Absensi & Izin Saya (Employee Self-Service) — Compact agar tidak mendominasi Ikon Modul */}
         {session && (myEmployee || session.user.role !== 'owner') && (
-          <div className="max-w-3xl mx-auto w-full mb-7">
-            <div className="liquid-glass-card rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+          <div className="max-w-md sm:max-w-2xl mx-auto w-full mb-5 sm:mb-7">
+            <div className="liquid-glass-card rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 ${
                     myTodayAttendance?.checkOut
-                      ? 'bg-indigo-100 text-indigo-700'
+                      ? 'bg-teal-100 text-[#007D85]'
                       : myTodayAttendance?.checkIn
                       ? 'bg-emerald-100 text-emerald-700'
                       : 'bg-amber-100 text-amber-700'
                   }`}
                 >
                   {myTodayAttendance?.checkIn ? (
-                    <CheckCircle2 className="w-5 h-5" />
+                    <CheckCircle2 className="w-4 h-4" />
                   ) : (
-                    <Clock className="w-5 h-5" />
+                    <Clock className="w-4 h-4" />
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[#0F172A] truncate">
-                    {myEmployee ? `Absensi Hari Ini • ${myEmployee.name}` : 'Status Absensi Karyawan'}
+                  <div className="text-[11px] sm:text-xs font-extrabold text-[#0F172A] truncate">
+                    {myEmployee ? myEmployee.name : 'Status Absensi Karyawan'}
                   </div>
-                  <div className="text-[11px] text-[#475569] font-medium">
+                  <div className="text-[10.5px] sm:text-[11px] text-[#475569] font-medium truncate">
                     {!myEmployee ? (
                       <span className="text-rose-700">
-                        Akun belum terhubung ke Data Pegawai (hubungi Owner/HRD)
+                        Akun belum terhubung ke Data Pegawai
                       </span>
                     ) : myTodayAttendance?.checkOut ? (
                       <span>
-                        Clock In <strong>{myTodayAttendance.checkIn}</strong> • Clock Out{' '}
+                        In <strong>{myTodayAttendance.checkIn}</strong> • Out{' '}
                         <strong>{myTodayAttendance.checkOut}</strong> (Selesai)
                       </span>
                     ) : myTodayAttendance?.checkIn ? (
@@ -610,21 +652,21 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                         const inEv = evaluateClockIn(myTodayAttendance.checkIn, mySch)
                         return (
                           <span className={inEv?.isLate ? 'text-amber-700' : 'text-emerald-700'}>
-                            Sudah Clock In pukul <strong>{myTodayAttendance.checkIn}</strong> (
-                            {inEv?.isLate ? inEv.label : 'Tepat Waktu'}) • Belum Clock Out
+                            Clock In <strong>{myTodayAttendance.checkIn}</strong> (
+                            {inEv?.isLate ? inEv.label : 'Tepat Waktu'}) • Aktif
                           </span>
                         )
                       })()
                     ) : (
                       <span className="text-amber-800">
-                        Belum Clock In hari ini — Wajib Clock In sebelum membuka Aplikasi Kasir
+                        Belum Clock In — Wajib absen sebelum buka Kasir
                       </span>
                     )}
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto shrink-0">
                 {!myTodayAttendance?.checkIn ? (
                   <button
                     type="button"
@@ -632,10 +674,11 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                       setSelfServiceTab('clock')
                       setSelfServiceOpen(true)
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                    className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] sm:text-xs font-bold cursor-pointer shadow-xs whitespace-nowrap"
                   >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Clock In Sekarang</span>
+                    <LogIn className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <span className="sm:hidden">Clock In</span>
+                    <span className="hidden sm:inline">Clock In Sekarang</span>
                   </button>
                 ) : !myTodayAttendance?.checkOut ? (
                   <button
@@ -644,22 +687,33 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                       setSelfServiceTab('clock')
                       setSelfServiceOpen(true)
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                    className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-[#007D85] hover:bg-[#00666d] text-white text-[10.5px] sm:text-xs font-bold cursor-pointer shadow-xs whitespace-nowrap"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
+                    <LogOut className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     <span>Clock Out</span>
                   </button>
-                ) : null}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShiftReportOpen(true)}
+                    className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] sm:text-xs font-bold cursor-pointer shadow-xs whitespace-nowrap"
+                  >
+                    <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    <span className="sm:hidden">Laporan</span>
+                    <span className="hidden sm:inline">Laporan Shift</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     setSelfServiceTab('shifts')
                     setSelfServiceOpen(true)
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/85 hover:bg-white border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white/85 hover:bg-white border border-slate-200 text-slate-700 text-[10.5px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  <CalendarDays className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Jadwal Shift</span>
+                  <CalendarDays className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 shrink-0" />
+                  <span className="sm:hidden">Shift</span>
+                  <span className="hidden sm:inline">Jadwal Shift</span>
                 </button>
                 <button
                   type="button"
@@ -667,10 +721,11 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                     setSelfServiceTab('leaves')
                     setSelfServiceOpen(true)
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/85 hover:bg-white border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white/85 hover:bg-white border border-slate-200 text-slate-700 text-[10.5px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  <CalendarOff className="w-3.5 h-3.5" />
-                  <span>Izin / Koreksi</span>
+                  <CalendarOff className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span className="sm:hidden">Izin</span>
+                  <span className="hidden sm:inline">Izin / Koreksi</span>
                 </button>
               </div>
             </div>
@@ -701,7 +756,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               className={`group relative flex flex-col items-center text-center bg-transparent border-0 p-1 sm:p-2 rounded-3xl transition-all duration-300 outline-none focus:outline-none focus-visible:ring-2 ${mod.ringClass} focus-visible:ring-offset-4 select-none cursor-pointer ${
                 mod.allowed
                   ? 'hover:-translate-y-2 active:scale-95'
-                  : 'opacity-70 grayscale-[35%] hover:opacity-90'
+                  : 'opacity-60 grayscale-[45%] hover:opacity-80'
               }`}
               title={
                 !session
@@ -711,10 +766,16 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                   : `Akses dibatasi untuk role ${ROLE_LABELS[currentRole || 'kasir']}`
               }
             >
-              {/* Big Floating App Icon — Tanpa Cover Kotak, dengan Ambient Glow Halus saat Hover */}
-              <div className="relative w-20 h-20 sm:w-36 sm:h-36 md:w-40 md:h-40 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
-                {/* Soft radial ambient halo di belakang icon saat hover */}
-                <div className="absolute inset-3 rounded-full bg-emerald-400/0 group-hover:bg-emerald-400/25 blur-2xl transition-all duration-300" />
+              {/* Big Floating App Icon — Fokus Utama Halaman Hub */}
+              <div className="relative w-[88px] h-[88px] sm:w-36 sm:h-36 md:w-40 md:h-40 flex items-center justify-center transition-transform duration-300 group-hover:scale-105 pointer-events-none">
+                {/* Soft radial ambient halo di belakang icon aktif */}
+                <div
+                  className={`absolute inset-2 rounded-full blur-2xl transition-all duration-300 ${
+                    mod.allowed
+                      ? 'bg-emerald-400/20 group-hover:bg-emerald-400/35'
+                      : 'bg-transparent'
+                  }`}
+                />
                 <img
                   src={mod.iconSrc}
                   alt={mod.title}
@@ -724,9 +785,9 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                   }`}
                 />
                 {!mod.allowed && (
-                  <div className="absolute inset-0 z-20 flex items-center justify-center">
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-slate-900/85 border border-white/30 flex items-center justify-center text-white shadow-lg">
-                      <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <div className="absolute -top-1 -right-1 sm:top-1 sm:right-1 z-20">
+                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-slate-800/90 border-2 border-white flex items-center justify-center text-white shadow-md">
+                      <Lock className="w-3 h-3 sm:w-4 sm:h-4" />
                     </div>
                   </div>
                 )}
@@ -734,7 +795,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
 
               {/* Title & Subtitle (MDS Flobamora Typography) */}
               <h3
-                className={`text-xs sm:text-[19px] font-extrabold text-[#0F172A] mt-2 sm:mt-4 transition-colors leading-[1.25] whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
+                className={`text-[13px] sm:text-[19px] font-extrabold text-[#0F172A] mt-2 sm:mt-4 transition-colors leading-[1.25] whitespace-nowrap drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)] ${
                   mod.allowed ? mod.hoverText : ''
                 }`}
               >
@@ -754,47 +815,33 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           ))}
         </div>
 
-        {/* Kotak Quotes Harian Relevan dengan Role Login — Liquid Glass Card */}
-        <div className="max-w-xl mx-auto w-full">
-          <div className="relative overflow-hidden liquid-glass-card rounded-[22px] px-5 py-4 transition-all duration-300 hover:-translate-y-0.5">
-            {/* Specular top highlight */}
-            <div className="pointer-events-none absolute inset-x-10 top-0 h-[1px] bg-gradient-to-r from-transparent via-white to-transparent opacity-90" />
-
-            <div className="flex items-start gap-3.5">
-              <div className="p-2 rounded-[12px] bg-amber-400/18 border border-amber-500/25 backdrop-blur-sm text-[#92400E] shrink-0 mt-0.5 shadow-2xs">
-                <Quote className="w-4 h-4" />
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#047857]">
-                      {quoteHeader}
-                    </span>
-                    {currentQuote.tag && (
-                      <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-400/18 border border-amber-500/25 text-[#92400E] font-bold text-[10px] leading-tight">
-                        {currentQuote.tag}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleNextQuote}
-                    className="p-1.5 rounded-full hover:bg-white/60 text-[#64748B] hover:text-[#047857] transition-all cursor-pointer shrink-0"
-                    title="Ganti quotes motivasi berikutnya"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${isRotatingQuote ? 'animate-spin' : ''}`}
-                    />
-                  </button>
-                </div>
-
-                <p className="text-xs sm:text-[13.5px] italic text-[#0F172A] leading-[1.5] font-medium">
-                  &ldquo;{currentQuote.quote}&rdquo;
-                </p>
-              </div>
-            </div>
+        {/* Quotes Harian Minimalis Tanpa Box Cover */}
+        <div className="max-w-sm sm:max-w-lg mx-auto w-full px-3 pt-1 text-center">
+          <div className="w-10 h-[1.5px] bg-gradient-to-r from-transparent via-emerald-700/35 to-transparent mx-auto mb-2.5" />
+          <div className="inline-flex items-center justify-center gap-1.5 mb-1">
+            <Quote className="w-3 h-3 text-[#047857]/75 shrink-0" />
+            <span className="text-[9.5px] sm:text-[10.5px] font-extrabold uppercase tracking-wider text-[#047857]">
+              {quoteHeader}
+            </span>
+            {currentQuote.tag && (
+              <span className="text-[9.5px] font-bold text-[#92400E]/85">
+                • {currentQuote.tag}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleNextQuote}
+              className="p-0.5 rounded-full hover:bg-white/50 text-[#64748B] hover:text-[#047857] transition-all cursor-pointer shrink-0"
+              title="Ganti quotes motivasi berikutnya"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${isRotatingQuote ? 'animate-spin' : ''}`}
+              />
+            </button>
           </div>
+          <p className="text-[11.5px] sm:text-xs italic text-[#334155] leading-[1.55] font-medium drop-shadow-[0_1px_6px_rgba(255,255,255,0.75)]">
+            &ldquo;{currentQuote.quote}&rdquo;
+          </p>
         </div>
       </main>
 
@@ -837,6 +884,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
             setShiftReportOpen(true)
           }
         }}
+        onOpenShiftReport={() => setShiftReportOpen(true)}
       />
 
       {/* Pop-up Pemberitahuan Berhasil Clock In / Clock Out (referensi Flobamora) */}

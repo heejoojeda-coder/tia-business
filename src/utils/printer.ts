@@ -300,7 +300,8 @@ function padLine(left: string, right: string, width: number): string {
 function buildEscPosBytes(
   tx: PosTransaction,
   settings: PortalSettings,
-  printerOverride?: PrinterSettings
+  printerOverride?: PrinterSettings,
+  isReprint?: boolean
 ): Uint8Array {
   const r = getEffectiveReceiptSettings(settings)
   const p = printerOverride || getEffectivePrinterSettings(settings)
@@ -320,6 +321,9 @@ function buildEscPosBytes(
   // Center + Bold
   pushBytes(0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01)
   pushText('Heejoo Jeda')
+  if (isReprint) {
+    pushText('*** CETAK ULANG / COPY ***')
+  }
   pushBytes(0x1b, 0x45, 0x00)
   if (r.headerText) pushText(r.headerText)
   if (settings.businessAddress) pushText(settings.businessAddress)
@@ -412,13 +416,18 @@ async function sendBluetoothBytes(data: Uint8Array) {
   }
 }
 
-export function buildPlainReceiptText(tx: PosTransaction, settings: PortalSettings): string {
+export function buildPlainReceiptText(
+  tx: PosTransaction,
+  settings: PortalSettings,
+  isReprint?: boolean
+): string {
   const r = getEffectiveReceiptSettings(settings)
   const p = getEffectivePrinterSettings(settings)
   const width = p.paperWidth === '80mm' ? 42 : 32
   const divider = '-'.repeat(width)
   const out: string[] = [
     'HEEJOO JEDA',
+    ...(isReprint ? ['*** CETAK ULANG / COPY ***'] : []),
     ...(r.headerText ? [r.headerText] : []),
     ...(settings.businessAddress ? [settings.businessAddress] : []),
     ...(settings.businessPhone ? [settings.businessPhone] : []),
@@ -466,9 +475,10 @@ export function buildPlainReceiptText(tx: PosTransaction, settings: PortalSettin
 
 export async function shareReceiptToApp(
   tx: PosTransaction,
-  settings: PortalSettings
+  settings: PortalSettings,
+  options?: { isReprint?: boolean }
 ): Promise<'shared' | 'copied'> {
-  const text = buildPlainReceiptText(tx, settings)
+  const text = buildPlainReceiptText(tx, settings, options?.isReprint)
   if (typeof navigator !== 'undefined' && navigator.share) {
     await navigator.share({
       title: `Struk ${tx.invoiceNo}`,
@@ -491,7 +501,8 @@ function escapeHtml(s: string): string {
 function buildReceiptHtml(
   tx: PosTransaction,
   settings: PortalSettings,
-  printerOverride?: PrinterSettings
+  printerOverride?: PrinterSettings,
+  isReprint?: boolean
 ): string {
   const r = getEffectiveReceiptSettings(settings)
   const p = printerOverride || getEffectivePrinterSettings(settings)
@@ -527,6 +538,11 @@ function buildReceiptHtml(
             : ''
         }
         <div style="font-size:14px;font-weight:800;">Heejoo Jeda</div>
+        ${
+          isReprint
+            ? `<div style="font-size:10px;font-weight:800;margin-top:2px;letter-spacing:0.5px;">*** CETAK ULANG / COPY ***</div>`
+            : ''
+        }
         ${r.headerText ? `<div style="font-size:10px;color:#444;">${escapeHtml(r.headerText)}</div>` : ''}
         <div style="font-size:10px;color:#555;margin-top:2px;">
           ${escapeHtml(settings.businessAddress || '')}${
@@ -608,13 +624,14 @@ function buildReceiptHtml(
 export async function printReceipt(
   tx: PosTransaction,
   settings: PortalSettings,
-  options?: { ignoreLocalOverride?: boolean }
+  options?: { ignoreLocalOverride?: boolean; isReprint?: boolean }
 ): Promise<void> {
   const p = getEffectivePrinterSettings(settings, options)
   const copies = Math.max(1, Math.min(3, Number(p.copies) || 1))
+  const isReprint = Boolean(options?.isReprint)
 
   if (p.connectionType === 'rawbt') {
-    const single = buildEscPosBytes(tx, settings, p)
+    const single = buildEscPosBytes(tx, settings, p, isReprint)
     const combined = new Uint8Array(single.length * copies)
     for (let i = 0; i < copies; i++) {
       combined.set(single, i * single.length)
@@ -624,7 +641,7 @@ export async function printReceipt(
   }
 
   if (p.connectionType === 'bluetooth') {
-    const single = buildEscPosBytes(tx, settings, p)
+    const single = buildEscPosBytes(tx, settings, p, isReprint)
     if (isNativeAndroidApp()) {
       const combined = new Uint8Array(single.length * copies)
       for (let i = 0; i < copies; i++) {
@@ -663,7 +680,7 @@ export async function printReceipt(
   }
 
   // Browser print with exact thermal paper width (iframe fallback jika popup diblokir di iOS/Android)
-  const html = buildReceiptHtml(tx, settings, p)
+  const html = buildReceiptHtml(tx, settings, p, isReprint)
   const win = window.open('', '_blank', 'width=420,height=680')
   if (win) {
     win.document.open()

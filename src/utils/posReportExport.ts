@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
 import { PortalSettings, PosTransaction, Product, ProductBrand } from '../types'
 import { inferProductBrand } from './fnbHpp'
 import { formatDateTime, formatRupiah } from './format'
@@ -28,11 +28,102 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;')
 }
 
+const CURRENCY_FMT = '"Rp "#,##0;-"Rp "#,##0;"Rp "0'
+const INT_FMT = '#,##0'
+const PCT_FMT = '0.0%'
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+  bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+  left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+  right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+}
+
+const TOTAL_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: 'FF047857' } },
+  bottom: { style: 'double', color: { argb: 'FF047857' } },
+  left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+  right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+}
+
+function applySheetBanner(
+  ws: ExcelJS.Worksheet,
+  colCount: number,
+  title: string,
+  subtitle: string
+) {
+  ws.mergeCells(1, 1, 1, colCount)
+  const titleCell = ws.getCell(1, 1)
+  titleCell.value = title
+  titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FFFFFFFF' } }
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF047857' } }
+  titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
+  ws.getRow(1).height = 30
+
+  ws.mergeCells(2, 1, 2, colCount)
+  const subCell = ws.getCell(2, 1)
+  subCell.value = subtitle
+  subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF065F46' } }
+  subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } }
+  subCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
+  subCell.border = { bottom: { style: 'medium', color: { argb: 'FF10B981' } } }
+  ws.getRow(2).height = 20
+}
+
+function styleSectionHeader(ws: ExcelJS.Worksheet, rowIdx: number, colCount: number, label: string) {
+  ws.mergeCells(rowIdx, 1, rowIdx, colCount)
+  const cell = ws.getCell(rowIdx, 1)
+  cell.value = label
+  cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } }
+  cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }
+  ws.getRow(rowIdx).height = 24
+}
+
+function styleTableHeader(row: ExcelJS.Row, colCount: number) {
+  row.height = 22
+  for (let c = 1; c <= colCount; c++) {
+    const cell = row.getCell(c)
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } }
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF334155' } },
+      bottom: { style: 'thin', color: { argb: 'FF334155' } },
+      left: { style: 'thin', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF334155' } },
+    }
+  }
+}
+
+function styleDataRow(row: ExcelJS.Row, colCount: number, zebra: boolean) {
+  row.height = 20
+  const fillArgb = zebra ? 'FFF8FAFC' : 'FFFFFFFF'
+  for (let c = 1; c <= colCount; c++) {
+    const cell = row.getCell(c)
+    cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } }
+    cell.border = THIN_BORDER
+    cell.alignment = { vertical: 'middle' }
+  }
+}
+
+function styleTotalRow(row: ExcelJS.Row, colCount: number) {
+  row.height = 23
+  for (let c = 1; c <= colCount; c++) {
+    const cell = row.getCell(c)
+    cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF064E3B' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } }
+    cell.border = TOTAL_BORDER
+    cell.alignment = { vertical: 'middle' }
+  }
+}
+
 /**
- * Export Laporan Penjualan ke file Excel (.xlsx) multi-sheet:
- * 1. Ringkasan  2. Menu Terlaris  3. Detail Transaksi
+ * Export Laporan Penjualan ke file Excel (.xlsx) profesional bergaya eksekutif (4 sheet):
+ * 1. Dashboard (Owner Overview)  2. Ringkasan Per Nota  3. Menu Terlaris  4. Detail Per Transaksi
  */
-export function exportPosReportExcel(params: PosReportExportParams) {
+export async function exportPosReportExcel(params: PosReportExportParams): Promise<void> {
   const {
     settings,
     periodLabel,
@@ -42,99 +133,824 @@ export function exportPosReportExcel(params: PosReportExportParams) {
     summary,
     heejooSummary,
     jedaSummary,
-    heejooShare,
-    jedaShare,
     paymentBreakdown,
     bestSellers,
     transactions,
     products,
   } = params
 
-  const wb = XLSX.utils.book_new()
-  const marginPct = summary.omset > 0 ? Math.round((summary.laba / summary.omset) * 100) : 0
+  const wb = new ExcelJS.Workbook()
+  wb.creator = 'TIA BUSINESS HUB'
+  wb.created = new Date()
 
-  // === SHEET 1: RINGKASAN ===
-  const ringkasanRows: (string | number)[][] = [
-    ['LAPORAN PENJUALAN — HEEJOO JEDA'],
-    ['Alamat', settings.businessAddress || 'KOMPLEK KOMODO GYM'],
-    ['Telepon', settings.businessPhone || '085236266156'],
-    ['Periode', periodLabel],
-    ['Filter Brand', brandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : brandFilter],
-    ['Dicetak Oleh', preparedBy],
-    ['Waktu Export', formatDateTime(new Date().toISOString())],
-    [],
-    ['RINGKASAN UTAMA', 'NILAI'],
-    ['Total Transaksi (Nota)', summary.trxCount],
-    ['Total Item Terjual (Porsi)', summary.qty],
-    ['Total Omzet (Rp)', summary.omset],
-    ['Total HPP (Rp)', summary.hpp],
-    ['Laba Kotor (Rp)', summary.laba],
-    ['Margin Laba Kotor (%)', `${marginPct}%`],
-    [],
-    ['PERBANDINGAN BRAND', 'TRANSAKSI', 'PORSI', 'OMZET (Rp)', 'HPP (Rp)', 'LABA KOTOR (Rp)', 'KONTRIBUSI'],
-    [
-      'HEEJOO',
-      heejooSummary.trxCount,
-      heejooSummary.qty,
-      heejooSummary.omset,
-      heejooSummary.hpp,
-      heejooSummary.laba,
-      `${heejooShare}%`,
-    ],
-    [
-      'JEDA',
-      jedaSummary.trxCount,
-      jedaSummary.qty,
-      jedaSummary.omset,
-      jedaSummary.hpp,
-      jedaSummary.laba,
-      `${jedaShare}%`,
-    ],
-    [],
-    ['REKAP METODE PEMBAYARAN (TUTUP KASIR)', 'JUMLAH TRANSAKSI', 'TOTAL NOMINAL (Rp)'],
-    ...paymentBreakdown.map((pm) => [pm.method, pm.count, pm.total]),
+  const bizName = (settings.businessName || 'HEEJOO X JEDA').toUpperCase()
+  const bizAddress = settings.businessAddress || 'KOMPLEK KOMODO GYM'
+  const bizPhone = settings.businessPhone || '085236266156'
+  const brandLabel = brandFilter === 'ALL' ? 'Gabungan (HEEJOO + JEDA)' : `Khusus ${brandFilter}`
+  const exportedAt = formatDateTime(new Date().toISOString())
+  const marginRatio = summary.omset > 0 ? summary.laba / summary.omset : 0
+  const avgOrder = summary.trxCount > 0 ? Math.round(summary.omset / summary.trxCount) : 0
+
+  // =========================================================================
+  // SHEET 1: DASHBOARD (OWNER EXECUTIVE OVERVIEW — SIAP BACA TANPA OLAH DATA)
+  // =========================================================================
+  const ws1 = wb.addWorksheet('Dashboard', {
+    views: [{ showGridLines: true }],
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  })
+  ws1.columns = [
+    { width: 28 },
+    { width: 15 },
+    { width: 14 },
+    { width: 20 },
+    { width: 18 },
+    { width: 20 },
+    { width: 16 },
   ]
 
-  const wsSummary = XLSX.utils.aoa_to_sheet(ringkasanRows)
-  wsSummary['!cols'] = [
-    { wch: 36 },
-    { wch: 18 },
-    { wch: 18 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 14 },
-  ]
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'Ringkasan')
+  applySheetBanner(
+    ws1,
+    7,
+    `DASHBOARD LAPORAN PENJUALAN — ${bizName}`,
+    `${bizAddress}  •  Telp: ${bizPhone}  •  Periode: ${periodLabel}  •  Brand: ${brandLabel}`
+  )
 
-  // === SHEET 2: MENU TERLARIS ===
-  const topRows: (string | number)[][] = [
-    ['Peringkat', 'Brand', 'Nama Menu', 'Qty Terjual', 'Total Omzet (Rp)'],
-    ...bestSellers.map((b, idx) => [idx + 1, b.brand, b.name, b.qty, b.omset]),
+  // Metadata Box (Baris 4-5)
+  const metaPairs: [string, string, string, string][] = [
+    ['Periode Laporan', periodLabel, 'Filter Brand', brandLabel],
+    ['Dicetak Oleh', preparedBy, 'Waktu Export', exportedAt],
   ]
-  const wsTop = XLSX.utils.aoa_to_sheet(topRows)
-  wsTop['!cols'] = [{ wch: 12 }, { wch: 12 }, { wch: 32 }, { wch: 14 }, { wch: 20 }]
-  XLSX.utils.book_append_sheet(wb, wsTop, 'Menu Terlaris')
+  metaPairs.forEach((m, idx) => {
+    const r = ws1.getRow(4 + idx)
+    r.height = 19
+    ws1.getCell(4 + idx, 1).value = m[0]
+    ws1.mergeCells(4 + idx, 2, 4 + idx, 3)
+    ws1.getCell(4 + idx, 2).value = m[1]
+    ws1.getCell(4 + idx, 4).value = m[2]
+    ws1.mergeCells(4 + idx, 5, 4 + idx, 7)
+    ws1.getCell(4 + idx, 5).value = m[3]
 
-  // === SHEET 3: DETAIL TRANSAKSI ===
-  const detailRows: (string | number)[][] = [
-    [
-      'No Nota',
-      'Waktu',
-      'Brand',
-      'Menu',
-      'Qty',
-      'Harga Satuan (Rp)',
-      'Subtotal (Rp)',
-      'Total HPP (Rp)',
-      'Laba Kotor (Rp)',
-      'Tipe Pesanan',
-      'Meja',
-      'Metode Bayar',
-      'Kasir',
-      'Pelanggan',
-    ],
+    for (let c = 1; c <= 7; c++) {
+      const cell = r.getCell(c)
+      const isLabel = c === 1 || c === 4
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: isLabel,
+        color: { argb: isLabel ? 'FF475569' : 'FF0F172A' },
+      }
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: isLabel ? 'FFF1F5F9' : 'FFFFFFFF' },
+      }
+      cell.border = THIN_BORDER
+      cell.alignment = { vertical: 'middle', horizontal: 'left' }
+    }
+  })
+
+  // --- KARTU KPI EKSEKUTIF (BARIS 7-9, 4 KARTU BERDAMPINGAN) ---
+  const kpiCards: {
+    startCol: number
+    endCol: number
+    title: string
+    value: number
+    fmt: string
+    sub: string
+    bg: string
+    accent: string
+  }[] = [
+    {
+      startCol: 1,
+      endCol: 1,
+      title: 'TOTAL OMZET PENJUALAN',
+      value: summary.omset,
+      fmt: CURRENCY_FMT,
+      sub: `Rata-rata ${formatRupiah(avgOrder)} / nota`,
+      bg: 'FFECFDF5',
+      accent: 'FF047857',
+    },
+    {
+      startCol: 2,
+      endCol: 3,
+      title: 'LABA KOTOR (PROFIT)',
+      value: summary.laba,
+      fmt: CURRENCY_FMT,
+      sub: `Margin ${Math.round(marginRatio * 100)}% • HPP ${formatRupiah(summary.hpp)}`,
+      bg: 'FFF0FDFA',
+      accent: 'FF0F766E',
+    },
+    {
+      startCol: 4,
+      endCol: 5,
+      title: 'TOTAL TRANSAKSI',
+      value: summary.trxCount,
+      fmt: '#,##0" Nota"',
+      sub: `${summary.qty} porsi terjual`,
+      bg: 'FFF8FAFC',
+      accent: 'FF1E293B',
+    },
+    {
+      startCol: 6,
+      endCol: 7,
+      title: 'PERFORMA BRAND UTAMA',
+      value: heejooSummary.omset >= jedaSummary.omset ? heejooSummary.omset : jedaSummary.omset,
+      fmt: CURRENCY_FMT,
+      sub:
+        heejooSummary.omset >= jedaSummary.omset
+          ? `HEEJOO memimpin (${heejooSummary.qty} porsi)`
+          : `JEDA memimpin (${jedaSummary.qty} porsi)`,
+      bg: 'FFFFFBEB',
+      accent: 'FF92400E',
+    },
   ]
+
+  ws1.getRow(7).height = 18
+  ws1.getRow(8).height = 28
+  ws1.getRow(9).height = 18
+
+  kpiCards.forEach((card) => {
+    if (card.endCol > card.startCol) {
+      ws1.mergeCells(7, card.startCol, 7, card.endCol)
+      ws1.mergeCells(8, card.startCol, 8, card.endCol)
+      ws1.mergeCells(9, card.startCol, 9, card.endCol)
+    }
+    const cTitle = ws1.getCell(7, card.startCol)
+    const cVal = ws1.getCell(8, card.startCol)
+    const cSub = ws1.getCell(9, card.startCol)
+
+    cTitle.value = card.title
+    cTitle.font = { name: 'Calibri', size: 9, bold: true, color: { argb: card.accent } }
+    cTitle.alignment = { vertical: 'middle', horizontal: 'center' }
+
+    cVal.value = card.value
+    cVal.numFmt = card.fmt
+    cVal.font = { name: 'Calibri', size: 15, bold: true, color: { argb: card.accent } }
+    cVal.alignment = { vertical: 'middle', horizontal: 'center' }
+
+    cSub.value = card.sub
+    cSub.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF475569' } }
+    cSub.alignment = { vertical: 'middle', horizontal: 'center' }
+
+    for (let r = 7; r <= 9; r++) {
+      for (let c = card.startCol; c <= card.endCol; c++) {
+        const cell = ws1.getCell(r, c)
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: card.bg } }
+        cell.border = {
+          top: r === 7 ? { style: 'medium', color: { argb: card.accent } } : undefined,
+          bottom: r === 9 ? { style: 'thin', color: { argb: 'FFCBD5E1' } } : undefined,
+          left: c === card.startCol ? { style: 'thin', color: { argb: 'FFCBD5E1' } } : undefined,
+          right: c === card.endCol ? { style: 'thin', color: { argb: 'FFCBD5E1' } } : undefined,
+        }
+      }
+    }
+  })
+
+  // --- SEKSI 1: PERBANDINGAN BRAND (HEEJOO vs JEDA) ---
+  let curRow = 11
+  styleSectionHeader(ws1, curRow, 7, '1. PERBANDINGAN PERFORMA BRAND (HEEJOO vs JEDA)')
+  curRow++
+
+  const brandHead = ws1.getRow(curRow)
+  brandHead.values = ['Brand', 'Transaksi', 'Porsi', 'Omzet (Rp)', 'HPP (Rp)', 'Laba Kotor (Rp)', 'Kontribusi']
+  styleTableHeader(brandHead, 7)
+  curRow++
+
+  const totalBrandOmset = heejooSummary.omset + jedaSummary.omset
+  const brandData = [
+    {
+      name: 'HEEJOO',
+      s: heejooSummary,
+      share: totalBrandOmset > 0 ? heejooSummary.omset / totalBrandOmset : 0,
+      fill: 'FFECFDF5',
+      text: 'FF047857',
+    },
+    {
+      name: 'JEDA',
+      s: jedaSummary,
+      share: totalBrandOmset > 0 ? jedaSummary.omset / totalBrandOmset : 0,
+      fill: 'FFFFFBEB',
+      text: 'FF92400E',
+    },
+  ]
+
+  brandData.forEach((b) => {
+    const r = ws1.getRow(curRow)
+    r.values = [b.name, b.s.trxCount, b.s.qty, b.s.omset, b.s.hpp, b.s.laba, b.share]
+    styleDataRow(r, 7, false)
+    r.getCell(1).font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: b.text } }
+    r.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: b.fill } }
+    r.getCell(2).numFmt = INT_FMT
+    r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(3).numFmt = INT_FMT
+    r.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(4).numFmt = CURRENCY_FMT
+    r.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' }
+    r.getCell(5).numFmt = CURRENCY_FMT
+    r.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' }
+    r.getCell(6).numFmt = CURRENCY_FMT
+    r.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+    r.getCell(7).numFmt = PCT_FMT
+    r.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+    curRow++
+  })
+
+  const brandTotalRow = ws1.getRow(curRow)
+  brandTotalRow.values = [
+    'TOTAL GABUNGAN',
+    summary.trxCount,
+    summary.qty,
+    summary.omset,
+    summary.hpp,
+    summary.laba,
+    totalBrandOmset > 0 ? 1 : 0,
+  ]
+  styleTotalRow(brandTotalRow, 7)
+  brandTotalRow.getCell(2).numFmt = INT_FMT
+  brandTotalRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+  brandTotalRow.getCell(3).numFmt = INT_FMT
+  brandTotalRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' }
+  brandTotalRow.getCell(4).numFmt = CURRENCY_FMT
+  brandTotalRow.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' }
+  brandTotalRow.getCell(5).numFmt = CURRENCY_FMT
+  brandTotalRow.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' }
+  brandTotalRow.getCell(6).numFmt = CURRENCY_FMT
+  brandTotalRow.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+  brandTotalRow.getCell(7).numFmt = PCT_FMT
+  brandTotalRow.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+  curRow++
+
+  // --- SEKSI 2: PENJUALAN PER KATEGORI PRODUK ---
+  const catMap = new Map<string, { category: string; qty: number; omset: number; hpp: number; laba: number }>()
+  transactions.forEach((tx) => {
+    tx.items.forEach((it) => {
+      const b = inferProductBrand(it)
+      if (brandFilter !== 'ALL' && b !== brandFilter) return
+      const prod = products.find((p) => p.id === it.productId)
+      const cat = (prod?.category || 'Lainnya').toUpperCase()
+      const unitCost = it.buyPrice ?? prod?.buyPrice ?? 0
+      const itemHpp = unitCost * it.qty
+      const entry = catMap.get(cat) || { category: cat, qty: 0, omset: 0, hpp: 0, laba: 0 }
+      entry.qty += it.qty
+      entry.omset += it.subtotal
+      entry.hpp += itemHpp
+      entry.laba += it.subtotal - itemHpp
+      catMap.set(cat, entry)
+    })
+  })
+  const categoryList = Array.from(catMap.values()).sort((a, b) => b.omset - a.omset)
+  const catTotalOmset = categoryList.reduce((s, c) => s + c.omset, 0)
+  const catTotalQty = categoryList.reduce((s, c) => s + c.qty, 0)
+  const catTotalHpp = categoryList.reduce((s, c) => s + c.hpp, 0)
+  const catTotalLaba = categoryList.reduce((s, c) => s + c.laba, 0)
+
+  curRow++
+  styleSectionHeader(ws1, curRow, 7, '2. PENJUALAN PER KATEGORI PRODUK')
+  curRow++
+
+  const catHead = ws1.getRow(curRow)
+  catHead.getCell(1).value = 'Kategori Produk'
+  ws1.mergeCells(curRow, 2, curRow, 3)
+  catHead.getCell(2).value = 'Qty Terjual'
+  catHead.getCell(4).value = 'Omzet (Rp)'
+  catHead.getCell(5).value = 'HPP (Rp)'
+  catHead.getCell(6).value = 'Profit (Rp)'
+  catHead.getCell(7).value = 'Kontribusi'
+  styleTableHeader(catHead, 7)
+  curRow++
+
+  if (categoryList.length === 0) {
+    ws1.mergeCells(curRow, 1, curRow, 7)
+    const emptyR = ws1.getRow(curRow)
+    emptyR.getCell(1).value = 'Belum ada penjualan kategori pada periode ini.'
+    styleDataRow(emptyR, 7, false)
+    emptyR.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+    curRow++
+  } else {
+    categoryList.forEach((c, idx) => {
+      const r = ws1.getRow(curRow)
+      r.getCell(1).value = c.category
+      ws1.mergeCells(curRow, 2, curRow, 3)
+      r.getCell(2).value = c.qty
+      r.getCell(4).value = c.omset
+      r.getCell(5).value = c.hpp
+      r.getCell(6).value = c.laba
+      r.getCell(7).value = catTotalOmset > 0 ? c.omset / catTotalOmset : 0
+      styleDataRow(r, 7, idx % 2 === 1)
+      r.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+      r.getCell(2).numFmt = '#,##0" porsi"'
+      r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+      ;[4, 5, 6].forEach((col) => {
+        r.getCell(col).numFmt = CURRENCY_FMT
+        r.getCell(col).alignment = { vertical: 'middle', horizontal: 'right' }
+      })
+      r.getCell(7).numFmt = PCT_FMT
+      r.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+      curRow++
+    })
+
+    const catTotRow = ws1.getRow(curRow)
+    catTotRow.getCell(1).value = 'TOTAL KATEGORI'
+    ws1.mergeCells(curRow, 2, curRow, 3)
+    catTotRow.getCell(2).value = catTotalQty
+    catTotRow.getCell(4).value = catTotalOmset
+    catTotRow.getCell(5).value = catTotalHpp
+    catTotRow.getCell(6).value = catTotalLaba
+    catTotRow.getCell(7).value = catTotalOmset > 0 ? 1 : 0
+    styleTotalRow(catTotRow, 7)
+    catTotRow.getCell(2).numFmt = '#,##0" porsi"'
+    catTotRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+    ;[4, 5, 6].forEach((col) => {
+      catTotRow.getCell(col).numFmt = CURRENCY_FMT
+      catTotRow.getCell(col).alignment = { vertical: 'middle', horizontal: 'right' }
+    })
+    catTotRow.getCell(7).numFmt = PCT_FMT
+    catTotRow.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+    curRow++
+  }
+
+  // --- SEKSI 3: REKAP METODE PEMBAYARAN (TUTUP KASIR) ---
+  curRow++
+  styleSectionHeader(ws1, curRow, 7, '3. REKAP METODE PEMBAYARAN (REKONSILIASI TUTUP KASIR)')
+  curRow++
+
+  const pmHead = ws1.getRow(curRow)
+  pmHead.getCell(1).value = 'Metode Pembayaran'
+  pmHead.getCell(2).value = 'Jumlah Nota'
+  ws1.mergeCells(curRow, 3, curRow, 5)
+  pmHead.getCell(3).value = 'Total Nominal (Rp)'
+  ws1.mergeCells(curRow, 6, curRow, 7)
+  pmHead.getCell(6).value = 'Proporsi (%)'
+  styleTableHeader(pmHead, 7)
+  curRow++
+
+  const pmTotalTrx = paymentBreakdown.reduce((s, p) => s + p.count, 0)
+  const pmTotalAmt = paymentBreakdown.reduce((s, p) => s + p.total, 0)
+
+  paymentBreakdown.forEach((pm, idx) => {
+    const r = ws1.getRow(curRow)
+    r.getCell(1).value = pm.method
+    r.getCell(2).value = pm.count
+    ws1.mergeCells(curRow, 3, curRow, 5)
+    r.getCell(3).value = pm.total
+    ws1.mergeCells(curRow, 6, curRow, 7)
+    r.getCell(6).value = pmTotalAmt > 0 ? pm.total / pmTotalAmt : 0
+    styleDataRow(r, 7, idx % 2 === 1)
+    r.getCell(1).font = { name: 'Calibri', size: 10, bold: pm.count > 0, color: { argb: pm.count > 0 ? 'FF0F172A' : 'FF94A3B8' } }
+    r.getCell(2).numFmt = INT_FMT
+    r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(3).numFmt = CURRENCY_FMT
+    r.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' }
+    r.getCell(6).numFmt = PCT_FMT
+    r.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+    curRow++
+  })
+
+  const pmTotalRow = ws1.getRow(curRow)
+  pmTotalRow.getCell(1).value = 'TOTAL PENERIMAAN'
+  pmTotalRow.getCell(2).value = pmTotalTrx
+  ws1.mergeCells(curRow, 3, curRow, 5)
+  pmTotalRow.getCell(3).value = pmTotalAmt
+  ws1.mergeCells(curRow, 6, curRow, 7)
+  pmTotalRow.getCell(6).value = pmTotalAmt > 0 ? 1 : 0
+  styleTotalRow(pmTotalRow, 7)
+  pmTotalRow.getCell(2).numFmt = INT_FMT
+  pmTotalRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+  pmTotalRow.getCell(3).numFmt = CURRENCY_FMT
+  pmTotalRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' }
+  pmTotalRow.getCell(6).numFmt = PCT_FMT
+  pmTotalRow.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+  curRow++
+
+  // --- SEKSI 4: REKAP PENJUALAN PER KASIR / KARYAWAN ---
+  const cashierMap = new Map<string, { name: string; trx: number; qty: number; omset: number }>()
+  transactions.forEach((tx) => {
+    const key = (tx.cashierName || 'Kasir').trim()
+    const entry = cashierMap.get(key) || { name: key, trx: 0, qty: 0, omset: 0 }
+    entry.trx += 1
+    entry.qty += tx.items.reduce((s, it) => s + it.qty, 0)
+    entry.omset += tx.total
+    cashierMap.set(key, entry)
+  })
+  const cashierList = Array.from(cashierMap.values()).sort((a, b) => b.omset - a.omset)
+
+  curRow++
+  styleSectionHeader(ws1, curRow, 7, '4. REKAP PENJUALAN PER KASIR / KARYAWAN')
+  curRow++
+
+  const csHead = ws1.getRow(curRow)
+  csHead.getCell(1).value = 'Nama Kasir / Karyawan'
+  csHead.getCell(2).value = 'Jumlah Nota'
+  csHead.getCell(3).value = 'Total Porsi'
+  ws1.mergeCells(curRow, 4, curRow, 5)
+  csHead.getCell(4).value = 'Total Omzet (Rp)'
+  csHead.getCell(6).value = 'Rata-rata / Nota'
+  csHead.getCell(7).value = 'Kontribusi'
+  styleTableHeader(csHead, 7)
+  curRow++
+
+  const cashierTotalOmset = cashierList.reduce((s, c) => s + c.omset, 0)
+  if (cashierList.length === 0) {
+    ws1.mergeCells(curRow, 1, curRow, 7)
+    const emptyR = ws1.getRow(curRow)
+    emptyR.getCell(1).value = 'Belum ada data transaksi kasir pada periode ini.'
+    styleDataRow(emptyR, 7, false)
+    emptyR.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+    emptyR.getCell(1).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF94A3B8' } }
+    curRow++
+  } else {
+    cashierList.forEach((c, idx) => {
+      const r = ws1.getRow(curRow)
+      r.getCell(1).value = c.name
+      r.getCell(2).value = c.trx
+      r.getCell(3).value = c.qty
+      ws1.mergeCells(curRow, 4, curRow, 5)
+      r.getCell(4).value = c.omset
+      r.getCell(6).value = c.trx > 0 ? Math.round(c.omset / c.trx) : 0
+      r.getCell(7).value = cashierTotalOmset > 0 ? c.omset / cashierTotalOmset : 0
+      styleDataRow(r, 7, idx % 2 === 1)
+      r.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+      r.getCell(2).numFmt = INT_FMT
+      r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(3).numFmt = INT_FMT
+      r.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(4).numFmt = CURRENCY_FMT
+      r.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' }
+      r.getCell(6).numFmt = CURRENCY_FMT
+      r.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+      r.getCell(7).numFmt = PCT_FMT
+      r.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+      curRow++
+    })
+  }
+
+  // --- SEKSI 5: DISTRIBUSI JAM RAMAI (ANALISA SHIFT) ---
+  const shiftSlots = [
+    { label: 'Pagi (08:00 – 12:00)', minH: 0, maxH: 12, trx: 0, qty: 0, omset: 0 },
+    { label: 'Siang (12:00 – 16:00)', minH: 12, maxH: 16, trx: 0, qty: 0, omset: 0 },
+    { label: 'Sore (16:00 – 20:00)', minH: 16, maxH: 20, trx: 0, qty: 0, omset: 0 },
+    { label: 'Malam (20:00 – 24:00)', minH: 20, maxH: 24, trx: 0, qty: 0, omset: 0 },
+  ]
+  transactions.forEach((tx) => {
+    const h = new Date(tx.date).getHours()
+    const slot = shiftSlots.find((s) => h >= s.minH && h < s.maxH) || shiftSlots[0]
+    slot.trx += 1
+    slot.qty += tx.items.reduce((acc, it) => acc + it.qty, 0)
+    slot.omset += tx.total
+  })
+  const slotTotalOmset = shiftSlots.reduce((s, sl) => s + sl.omset, 0)
+
+  curRow++
+  styleSectionHeader(ws1, curRow, 7, '5. DISTRIBUSI JAM RAMAI (ANALISA WAKTU PENJUALAN)')
+  curRow++
+
+  const slHead = ws1.getRow(curRow)
+  slHead.getCell(1).value = 'Rentang Waktu'
+  slHead.getCell(2).value = 'Jumlah Nota'
+  slHead.getCell(3).value = 'Total Porsi'
+  ws1.mergeCells(curRow, 4, curRow, 6)
+  slHead.getCell(4).value = 'Total Omzet (Rp)'
+  slHead.getCell(7).value = 'Proporsi'
+  styleTableHeader(slHead, 7)
+  curRow++
+
+  shiftSlots.forEach((sl, idx) => {
+    const r = ws1.getRow(curRow)
+    r.getCell(1).value = sl.label
+    r.getCell(2).value = sl.trx
+    r.getCell(3).value = sl.qty
+    ws1.mergeCells(curRow, 4, curRow, 6)
+    r.getCell(4).value = sl.omset
+    r.getCell(7).value = slotTotalOmset > 0 ? sl.omset / slotTotalOmset : 0
+    styleDataRow(r, 7, idx % 2 === 1)
+    r.getCell(2).numFmt = INT_FMT
+    r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(3).numFmt = INT_FMT
+    r.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(4).numFmt = CURRENCY_FMT
+    r.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' }
+    r.getCell(7).numFmt = PCT_FMT
+    r.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+    curRow++
+  })
+
+  // --- SEKSI 6: TOP 5 MENU TERLARIS ---
+  if (bestSellers.length > 0) {
+    curRow++
+    styleSectionHeader(ws1, curRow, 7, '6. TOP 5 MENU TERLARIS')
+    curRow++
+
+    const t5Head = ws1.getRow(curRow)
+    t5Head.getCell(1).value = 'Nama Menu'
+    t5Head.getCell(2).value = 'Brand'
+    t5Head.getCell(3).value = 'Qty Terjual'
+    ws1.mergeCells(curRow, 4, curRow, 6)
+    t5Head.getCell(4).value = 'Total Omzet (Rp)'
+    t5Head.getCell(7).value = 'Kontribusi'
+    styleTableHeader(t5Head, 7)
+    curRow++
+
+    const top5List = bestSellers.slice(0, 5)
+    top5List.forEach((m, idx) => {
+      const r = ws1.getRow(curRow)
+      r.getCell(1).value = `${idx + 1}. ${m.name}`
+      r.getCell(2).value = m.brand
+      r.getCell(3).value = m.qty
+      ws1.mergeCells(curRow, 4, curRow, 6)
+      r.getCell(4).value = m.omset
+      r.getCell(7).value = summary.omset > 0 ? m.omset / summary.omset : 0
+      styleDataRow(r, 7, idx % 2 === 1)
+      r.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+      r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(2).font = {
+        name: 'Calibri',
+        size: 10,
+        bold: true,
+        color: { argb: m.brand === 'JEDA' ? 'FF92400E' : 'FF047857' },
+      }
+      r.getCell(3).numFmt = '#,##0" porsi"'
+      r.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(4).numFmt = CURRENCY_FMT
+      r.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' }
+      r.getCell(7).numFmt = PCT_FMT
+      r.getCell(7).alignment = { vertical: 'middle', horizontal: 'right' }
+      curRow++
+    })
+  }
+
+  // Blok Tanda Tangan
+  curRow += 2
+  ws1.mergeCells(curRow, 1, curRow, 2)
+  ws1.getCell(curRow, 1).value = 'Disiapkan Oleh (Kasir / Staf),'
+  ws1.getCell(curRow, 1).alignment = { horizontal: 'center' }
+  ws1.getCell(curRow, 1).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } }
+
+  ws1.mergeCells(curRow, 5, curRow, 7)
+  ws1.getCell(curRow, 5).value = 'Mengetahui / Menyetujui (Owner),'
+  ws1.getCell(curRow, 5).alignment = { horizontal: 'center' }
+  ws1.getCell(curRow, 5).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } }
+
+  curRow += 3
+  ws1.mergeCells(curRow, 1, curRow, 2)
+  ws1.getCell(curRow, 1).value = `( ${preparedBy} )`
+  ws1.getCell(curRow, 1).alignment = { horizontal: 'center' }
+  ws1.getCell(curRow, 1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+
+  ws1.mergeCells(curRow, 5, curRow, 7)
+  ws1.getCell(curRow, 5).value = `( Owner — ${bizName} )`
+  ws1.getCell(curRow, 5).alignment = { horizontal: 'center' }
+  ws1.getCell(curRow, 5).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+
+  // =========================================================================
+  // SHEET 2: RINGKASAN PER NOTA
+  // =========================================================================
+  const wsNota = wb.addWorksheet('Ringkasan Per Nota', {
+    views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  })
+  wsNota.columns = [
+    { width: 6 },
+    { width: 18 },
+    { width: 20 },
+    { width: 20 },
+    { width: 20 },
+    { width: 13 },
+    { width: 16 },
+    { width: 11 },
+    { width: 17 },
+    { width: 14 },
+    { width: 17 },
+    { width: 17 },
+  ]
+  applySheetBanner(
+    wsNota,
+    12,
+    `RINGKASAN PER NOTA — ${bizName}`,
+    `Periode: ${periodLabel}  •  Total ${transactions.length} nota  •  Diekspor: ${exportedAt}`
+  )
+
+  const notaHead = wsNota.getRow(4)
+  notaHead.values = [
+    'No',
+    'No. Nota',
+    'Tanggal & Waktu',
+    'Kasir',
+    'Pelanggan',
+    'Tipe Pesanan',
+    'Metode Bayar',
+    'Total Porsi',
+    'Subtotal (Rp)',
+    'Diskon (Rp)',
+    'Total Bayar (Rp)',
+    'Laba Kotor (Rp)',
+  ]
+  styleTableHeader(notaHead, 12)
+  wsNota.autoFilter = { from: 'A4', to: 'L4' }
+
+  let sumNotaQty = 0
+  let sumNotaSub = 0
+  let sumNotaDisc = 0
+  let sumNotaTot = 0
+  let sumNotaLaba = 0
+
+  transactions.forEach((tx, i) => {
+    const qty = tx.items.reduce((s, it) => s + it.qty, 0)
+    const laba = tx.grossProfit ?? tx.total - (tx.totalCost ?? 0)
+    sumNotaQty += qty
+    sumNotaSub += tx.subtotal
+    sumNotaDisc += tx.discount
+    sumNotaTot += tx.total
+    sumNotaLaba += laba
+
+    const r = wsNota.addRow([
+      i + 1,
+      tx.invoiceNo,
+      formatDateTime(tx.date),
+      tx.cashierName || '-',
+      tx.customerName || 'Umum',
+      tx.orderType || 'Dine In',
+      tx.paymentMethod,
+      qty,
+      tx.subtotal,
+      tx.discount,
+      tx.total,
+      laba,
+    ])
+    styleDataRow(r, 12, i % 2 === 1)
+    r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(2).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+    r.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(8).numFmt = INT_FMT
+    r.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' }
+    ;[9, 10, 11, 12].forEach((c) => {
+      r.getCell(c).numFmt = CURRENCY_FMT
+      r.getCell(c).alignment = { vertical: 'middle', horizontal: 'right' }
+    })
+    r.getCell(11).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF047857' } }
+  })
+
+  const notaTotRow = wsNota.addRow([
+    '',
+    'TOTAL',
+    `${transactions.length} Nota`,
+    '',
+    '',
+    '',
+    '',
+    sumNotaQty,
+    sumNotaSub,
+    sumNotaDisc,
+    sumNotaTot,
+    sumNotaLaba,
+  ])
+  styleTotalRow(notaTotRow, 12)
+  notaTotRow.getCell(8).numFmt = INT_FMT
+  notaTotRow.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' }
+  ;[9, 10, 11, 12].forEach((c) => {
+    notaTotRow.getCell(c).numFmt = CURRENCY_FMT
+    notaTotRow.getCell(c).alignment = { vertical: 'middle', horizontal: 'right' }
+  })
+
+  // =========================================================================
+  // SHEET 3: MENU TERLARIS
+  // =========================================================================
+  const wsTop = wb.addWorksheet('Menu Terlaris', {
+    views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  })
+  wsTop.columns = [
+    { width: 12 },
+    { width: 14 },
+    { width: 34 },
+    { width: 16 },
+    { width: 20 },
+    { width: 15 },
+  ]
+  applySheetBanner(
+    wsTop,
+    6,
+    `PERINGKAT MENU TERLARIS — ${bizName}`,
+    `Periode: ${periodLabel}  •  Brand: ${brandLabel}  •  Diekspor: ${exportedAt}`
+  )
+
+  const topHead = wsTop.getRow(4)
+  topHead.values = ['Peringkat', 'Brand', 'Nama Menu', 'Qty Terjual', 'Total Omzet (Rp)', 'Kontribusi']
+  styleTableHeader(topHead, 6)
+  wsTop.autoFilter = { from: 'A4', to: 'F4' }
+
+  const topTotalQty = bestSellers.reduce((s, b) => s + b.qty, 0)
+  const topTotalOmset = bestSellers.reduce((s, b) => s + b.omset, 0)
+
+  bestSellers.forEach((b, idx) => {
+    const r = wsTop.addRow([
+      `#${idx + 1}`,
+      b.brand,
+      b.name,
+      b.qty,
+      b.omset,
+      topTotalOmset > 0 ? b.omset / topTotalOmset : 0,
+    ])
+    styleDataRow(r, 6, idx % 2 === 1)
+    r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(1).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF047857' } }
+    r.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(2).font = {
+      name: 'Calibri',
+      size: 10,
+      bold: true,
+      color: { argb: b.brand === 'JEDA' ? 'FF92400E' : 'FF047857' },
+    }
+    r.getCell(2).fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: b.brand === 'JEDA' ? 'FFFEF3C7' : 'FFD1FAE5' },
+    }
+    r.getCell(3).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+    r.getCell(4).numFmt = '#,##0" porsi"'
+    r.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(5).numFmt = CURRENCY_FMT
+    r.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' }
+    r.getCell(6).numFmt = PCT_FMT
+    r.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+  })
+
+  const topTotRow = wsTop.addRow([
+    'TOTAL',
+    '',
+    `${bestSellers.length} Menu`,
+    topTotalQty,
+    topTotalOmset,
+    topTotalOmset > 0 ? 1 : 0,
+  ])
+  styleTotalRow(topTotRow, 6)
+  topTotRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+  topTotRow.getCell(4).numFmt = '#,##0" porsi"'
+  topTotRow.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' }
+  topTotRow.getCell(5).numFmt = CURRENCY_FMT
+  topTotRow.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' }
+  topTotRow.getCell(6).numFmt = PCT_FMT
+  topTotRow.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' }
+
+  // =========================================================================
+  // SHEET 4: DETAIL PER TRANSAKSI (RAPI, ANGKA NUMERIK ASLI, KOLOM KATEGORI)
+  // =========================================================================
+  const wsDetail = wb.addWorksheet('Detail Per Transaksi', {
+    views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  })
+  wsDetail.columns = [
+    { width: 6 },
+    { width: 19 },
+    { width: 17 },
+    { width: 11 },
+    { width: 18 },
+    { width: 32 },
+    { width: 8 },
+    { width: 10 },
+    { width: 16 },
+    { width: 17 },
+    { width: 16 },
+    { width: 17 },
+    { width: 13 },
+    { width: 15 },
+    { width: 18 },
+    { width: 18 },
+  ]
+  applySheetBanner(
+    wsDetail,
+    16,
+    `LAPORAN PENJUALAN DETAIL PER TRANSAKSI — ${bizName}`,
+    `Periode: ${periodLabel}  •  Brand: ${brandLabel}  •  Diekspor: ${exportedAt}`
+  )
+
+  const detHead = wsDetail.getRow(4)
+  detHead.values = [
+    'No',
+    'Tanggal & Waktu',
+    'No. Transaksi',
+    'Brand',
+    'Kategori',
+    'Nama Produk',
+    'Qty',
+    'Satuan',
+    'Harga',
+    'Subtotal',
+    'HPP',
+    'Profit',
+    'Tipe',
+    'Metode Bayar',
+    'Kasir',
+    'Pelanggan',
+  ]
+  styleTableHeader(detHead, 16)
+  wsDetail.autoFilter = { from: 'A4', to: 'P4' }
+
+  let detIdx = 0
+  let detSumQty = 0
+  let detSumSub = 0
+  let detSumHpp = 0
+  let detSumLaba = 0
 
   transactions.forEach((tx) => {
     tx.items.forEach((it) => {
@@ -143,46 +959,95 @@ export function exportPosReportExcel(params: PosReportExportParams) {
       const prod = products.find((p) => p.id === it.productId)
       const unitCost = it.buyPrice ?? prod?.buyPrice ?? 0
       const totalHpp = unitCost * it.qty
-      detailRows.push([
-        tx.invoiceNo,
+      const laba = it.subtotal - totalHpp
+
+      detSumQty += it.qty
+      detSumSub += it.subtotal
+      detSumHpp += totalHpp
+      detSumLaba += laba
+
+      const r = wsDetail.addRow([
+        detIdx + 1,
         formatDateTime(tx.date),
+        tx.invoiceNo,
         b,
+        (prod?.category || '-').toUpperCase(),
         it.name,
         it.qty,
+        prod?.unit || 'Porsi',
         it.price,
         it.subtotal,
         totalHpp,
-        it.subtotal - totalHpp,
+        laba,
         tx.orderType || 'Dine In',
-        tx.tableNumber || '-',
         tx.paymentMethod,
-        tx.cashierName,
-        tx.customerName,
+        tx.cashierName || '-',
+        tx.customerName || 'Umum',
       ])
+      styleDataRow(r, 16, detIdx % 2 === 1)
+      r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(4).font = {
+        name: 'Calibri',
+        size: 10,
+        bold: true,
+        color: { argb: b === 'JEDA' ? 'FF92400E' : 'FF047857' },
+      }
+      r.getCell(6).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } }
+      r.getCell(7).numFmt = INT_FMT
+      r.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' }
+      ;[9, 10, 11, 12].forEach((c) => {
+        r.getCell(c).numFmt = CURRENCY_FMT
+        r.getCell(c).alignment = { vertical: 'middle', horizontal: 'right' }
+      })
+      r.getCell(12).font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF047857' } }
+      r.getCell(13).alignment = { vertical: 'middle', horizontal: 'center' }
+      r.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' }
+      detIdx++
     })
   })
 
-  const wsDetail = XLSX.utils.aoa_to_sheet(detailRows)
-  wsDetail['!cols'] = [
-    { wch: 16 },
-    { wch: 20 },
-    { wch: 10 },
-    { wch: 28 },
-    { wch: 8 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 15 },
-    { wch: 16 },
-    { wch: 13 },
-    { wch: 8 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 18 },
-  ]
-  XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail Transaksi')
+  const detTotRow = wsDetail.addRow([
+    '',
+    'TOTAL',
+    `${detIdx} Item`,
+    '',
+    '',
+    '',
+    detSumQty,
+    '',
+    '',
+    detSumSub,
+    detSumHpp,
+    detSumLaba,
+    '',
+    '',
+    '',
+    '',
+  ])
+  styleTotalRow(detTotRow, 16)
+  detTotRow.getCell(7).numFmt = INT_FMT
+  detTotRow.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' }
+  ;[10, 11, 12].forEach((c) => {
+    detTotRow.getCell(c).numFmt = CURRENCY_FMT
+    detTotRow.getCell(c).alignment = { vertical: 'middle', horizontal: 'right' }
+  })
 
+  // Download file .xlsx ke browser
+  const buffer = await wb.xlsx.writeBuffer()
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
   const brandSlug = brandFilter === 'ALL' ? 'semua' : brandFilter.toLowerCase()
-  XLSX.writeFile(wb, `laporan-penjualan-heejoo-jeda-${brandSlug}-${periodSlug}.xlsx`)
+  a.href = url
+  a.download = `Laporan-Penjualan-Heejoo-Jeda-${brandSlug}-${periodSlug}.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.setTimeout(() => URL.revokeObjectURL(url), 3000)
 }
 
 /**

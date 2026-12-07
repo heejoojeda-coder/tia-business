@@ -1,5 +1,14 @@
-import { Employee, PaymentMethod, PortalUser, PosTransaction } from '../types'
+import {
+  AttendanceRecord,
+  Employee,
+  PaymentMethod,
+  PortalUser,
+  PosTransaction,
+  ShiftCode,
+  ShiftScheduleRecord,
+} from '../types'
 import { formatDate, formatRupiah } from './format'
+import { SHIFT_DEFINITIONS } from './shifts'
 
 export interface ShiftSalesSummary {
   date: string
@@ -160,29 +169,129 @@ export function getShiftClosingQuote(seedText: string): string {
   return SHIFT_CLOSING_QUOTES[idx]
 }
 
+const SHIFT_ORDER_RANK: Record<ShiftCode, number> = {
+  LIBUR: 0,
+  PAGI: 1,
+  MIDDLE: 2,
+  SORE: 3,
+}
+
+export interface LastShiftDetectionResult {
+  isLastShift: boolean
+  shiftLabel: string
+  reason: string
+}
+
+/**
+ * Mendeteksi apakah shift karyawan yang sedang clock out adalah shift terakhir di hari tersebut.
+ * Prioritas 1: Berdasarkan jadwal shift hari ini (PAGI < MIDDLE < SORE).
+ * Prioritas 2 (fallback jika belum ada jadwal): jam clock out >= 19:00 atau seluruh kasir yang masuk hari ini sudah clock out.
+ */
+export function detectIsLastShiftOfDay(params: {
+  employee?: Employee | null
+  dateISO: string
+  checkOut?: string
+  schedules?: ShiftScheduleRecord[]
+  attendances?: AttendanceRecord[]
+}): LastShiftDetectionResult {
+  const { employee, dateISO, checkOut, schedules = [], attendances = [] } = params
+
+  const todayWorkSchedules = schedules.filter(
+    (s) => s.date === dateISO && s.shift !== 'LIBUR'
+  )
+
+  if (employee && todayWorkSchedules.length > 0) {
+    const mySchedule = todayWorkSchedules.find((s) => s.employeeId === employee.id)
+    if (mySchedule) {
+      const maxRankToday = Math.max(
+        ...todayWorkSchedules.map((s) => SHIFT_ORDER_RANK[s.shift] || 0)
+      )
+      const myRank = SHIFT_ORDER_RANK[mySchedule.shift] || 0
+      const def = SHIFT_DEFINITIONS[mySchedule.shift]
+      const isLast = myRank >= maxRankToday && myRank > 0
+      return {
+        isLastShift: isLast,
+        shiftLabel: def ? `${def.label} (${def.timeRange})` : mySchedule.shift,
+        reason: isLast
+          ? `Terdeteksi sebagai shift terakhir hari ini (${def?.label || mySchedule.shift})`
+          : `Jadwal hari ini: ${def?.label || mySchedule.shift}`,
+      }
+    }
+  }
+
+  // Fallback berdasarkan jam clock out (>= 19:00 = jam tutup toko)
+  const outHour = checkOut ? Number(checkOut.split(':')[0]) : NaN
+  if (!Number.isNaN(outHour) && outHour >= 19) {
+    return {
+      isLastShift: true,
+      shiftLabel: 'Shift Sore / Penutupan',
+      reason: `Clock Out pukul ${checkOut} (jam penutupan outlet)`,
+    }
+  }
+
+  // Fallback jika tidak ada pegawai lain yang masih aktif (belum clock out) hari ini
+  const todayAtt = attendances.filter((a) => a.date === dateISO && Boolean(a.checkIn))
+  if (todayAtt.length > 0) {
+    const stillWorkingOthers = todayAtt.some(
+      (a) => a.employeeId !== employee?.id && !a.checkOut
+    )
+    if (!stillWorkingOthers) {
+      return {
+        isLastShift: true,
+        shiftLabel: 'Shift Terakhir Hari Ini',
+        reason: 'Seluruh tim yang masuk hari ini telah selesai bertugas',
+      }
+    }
+  }
+
+  return {
+    isLastShift: false,
+    shiftLabel: 'Shift Harian',
+    reason: 'Shift operasional harian',
+  }
+}
+
 export function buildShiftWhatsAppText(params: {
   businessName: string
   employeeName: string
   dateISO: string
   checkIn?: string
   checkOut?: string
+  shiftLabel?: string
   summary: ShiftSalesSummary
+  dailySummary?: ShiftSalesSummary | null
 }): string {
-  const { businessName, employeeName, dateISO, checkIn, checkOut, summary } = params
+  const {
+    businessName,
+    employeeName,
+    dateISO,
+    checkIn,
+    checkOut,
+    shiftLabel,
+    summary,
+    dailySummary,
+  } = params
+
+  const isClosingWithDaily = Boolean(dailySummary)
+  const titleText = isClosingWithDaily
+    ? `📊 *LAPORAN SHIFT TERAKHIR & HARIAN — ${businessName.toUpperCase()}*`
+    : `📊 *LAPORAN PENJUALAN SHIFT — ${businessName.toUpperCase()}*`
+
   const lines: string[] = [
-    `📊 *LAPORAN PENJUALAN SHIFT — ${businessName.toUpperCase()}*`,
+    titleText,
     `📅 Tanggal: ${formatDate(dateISO)}`,
     `👤 Karyawan: ${employeeName}`,
+    ...(shiftLabel ? [`🏷️ Shift: ${shiftLabel}`] : []),
     `🕒 Jam Shift: ${checkIn || '--:--'} s/d ${checkOut || '--:--'}`,
-    `📌 Cakupan: ${summary.scope === 'employee' ? 'Penjualan Kasir Ini' : 'Total Penjualan Outlet Hari Ini'}`,
+    `📌 Cakupan: ${summary.scope === 'employee' ? 'Penjualan Shift Kasir Ini' : 'Total Penjualan Outlet Hari Ini'}`,
     '--------------------------------',
-    `💰 *RINGKASAN PENJUALAN*`,
+    `💰 *RINGKASAN PENJUALAN SHIFT*`,
     `• Total Transaksi: ${summary.trxCount} trx (${summary.itemsSold} item)`,
     `• Total Omzet: *${formatRupiah(summary.totalOmset)}*`,
     `• 🥗 HEEJOO: ${formatRupiah(summary.heejooOmset)} (${summary.heejooQty} porsi)`,
     `• ☕ JEDA: ${formatRupiah(summary.jedaOmset)} (${summary.jedaQty} porsi)`,
     '--------------------------------',
-    `💳 *RINCIAN METODE PEMBAYARAN*`,
+    `💳 *RINCIAN METODE PEMBAYARAN SHIFT*`,
   ]
 
   const activePayments = summary.paymentBreakdown.filter((p) => p.count > 0 || p.total > 0)
@@ -202,12 +311,40 @@ export function buildShiftWhatsAppText(params: {
     })
   }
 
+  // Tambahan Rekap 1 Hari Penuh saat shift terakhir (tutup toko)
+  if (dailySummary) {
+    lines.push('================================')
+    lines.push(`🏪 *REKAP PENJUALAN 1 HARI PENUH (TOTAL OUTLET)*`)
+    lines.push(`• Total Transaksi 1 Hari: ${dailySummary.trxCount} trx (${dailySummary.itemsSold} item)`)
+    lines.push(`• Total Omzet 1 Hari: *${formatRupiah(dailySummary.totalOmset)}*`)
+    lines.push(`• Total HPP: ${formatRupiah(dailySummary.totalCost)}`)
+    lines.push(`• Laba Kotor 1 Hari: *${formatRupiah(dailySummary.grossProfit)}*`)
+    lines.push(`• 🥗 HEEJOO (1 Hari): ${formatRupiah(dailySummary.heejooOmset)} (${dailySummary.heejooQty} porsi)`)
+    lines.push(`• ☕ JEDA (1 Hari): ${formatRupiah(dailySummary.jedaOmset)} (${dailySummary.jedaQty} porsi)`)
+
+    const dailyPayments = dailySummary.paymentBreakdown.filter((p) => p.count > 0 || p.total > 0)
+    if (dailyPayments.length > 0) {
+      lines.push('💳 *METODE PEMBAYARAN 1 HARI*')
+      dailyPayments.forEach((p) => {
+        lines.push(`• ${p.method}: ${formatRupiah(p.total)} (${p.count} trx)`)
+      })
+    }
+
+    if (dailySummary.topMenus.length > 0) {
+      lines.push('🏆 *MENU TERLARIS 1 HARI*')
+      dailySummary.topMenus.forEach((m, i) => {
+        lines.push(`${i + 1}. ${m.name} (${m.qty}x) — ${formatRupiah(m.omset)}`)
+      })
+    }
+  }
+
   const quoteIndex =
     (dateISO.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) +
       employeeName.length) %
     SHIFT_CLOSING_QUOTES.length
 
   lines.push('--------------------------------')
+  lines.push('📎 _Lampiran: File PDF Laporan Penjualan_')
   lines.push('🙏 *Terima Kasih*')
   lines.push(`_"${SHIFT_CLOSING_QUOTES[quoteIndex]}"_ ✨`)
   return lines.join('\n')

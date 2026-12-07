@@ -188,21 +188,25 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Legend 3 Jenis Shift Kerja */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+    <div className="space-y-3.5 sm:space-y-4">
+      {/* Legend 3 Jenis Shift Kerja + Libur */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {ALL_SHIFT_CODES.map((code) => {
           const def = SHIFT_DEFINITIONS[code]
           return (
             <div
               key={code}
-              className={`rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 ${def.badgeCls}`}
+              className={`rounded-xl px-2.5 sm:px-3.5 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 ${def.badgeCls}`}
             >
-              <div>
-                <div className="text-xs font-extrabold">{def.label}</div>
-                <div className="text-[11px] font-semibold opacity-85">{def.timeRange}</div>
+              <div className="min-w-0">
+                <div className="text-[11px] sm:text-xs font-extrabold whitespace-nowrap truncate">
+                  {def.label}
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-semibold opacity-85 whitespace-nowrap">
+                  {def.timeRange}
+                </div>
               </div>
-              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-white/70">
+              <span className="text-[9px] sm:text-[10px] font-extrabold uppercase px-1.5 sm:px-2 py-0.5 rounded-full bg-white/75 shrink-0">
                 {def.shortLabel}
               </span>
             </div>
@@ -211,15 +215,15 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
       </div>
 
       {/* Kontrol Periode & Aksi */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Switch Mingguan / Bulanan */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+          {/* Switch Mingguan / Bulanan + Navigasi Periode */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="grid grid-cols-2 sm:inline-flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setViewMode('weekly')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition text-center ${
                   viewMode === 'weekly'
                     ? 'bg-emerald-600 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -230,7 +234,7 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('monthly')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition text-center ${
                   viewMode === 'monthly'
                     ? 'bg-emerald-600 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -241,32 +245,34 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
             </div>
 
             {viewMode === 'weekly' ? (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setWeekAnchor(addDaysISO(weekAnchor, -7))}
-                  className="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                  title="Minggu sebelumnya"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWeekAnchor(today)}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  Minggu Ini
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWeekAnchor(addDaysISO(weekAnchor, 7))}
-                  className="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                  title="Minggu berikutnya"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+              <div className="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50/90 sm:bg-transparent border border-slate-200/80 sm:border-0 rounded-xl p-1.5 sm:p-0">
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setWeekAnchor(addDaysISO(weekAnchor, -7))}
+                    className="p-1.5 rounded-lg sm:rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                    title="Minggu sebelumnya"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWeekAnchor(today)}
+                    className="px-2.5 py-1.5 rounded-lg sm:rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer"
+                  >
+                    Minggu Ini
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWeekAnchor(addDaysISO(weekAnchor, 7))}
+                    className="p-1.5 rounded-lg sm:rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                    title="Minggu berikutnya"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
                 {dates.length === 7 && (
-                  <span className="text-xs font-bold text-slate-700 ml-1">
+                  <span className="text-[11px] sm:text-xs font-bold text-slate-700 whitespace-nowrap truncate pr-1 sm:pl-1">
                     {formatDate(dates[0])} – {formatDate(dates[6])}
                   </span>
                 )}
@@ -276,30 +282,40 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
                 type="month"
                 value={monthISO}
                 onChange={(e) => setMonthISO(e.target.value)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white font-semibold"
+                className="w-full sm:w-auto px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white font-semibold"
               />
             )}
           </div>
 
           {/* Tombol Aksi */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             {viewMode === 'weekly' && (
               <button
                 type="button"
                 disabled={bulkSaving}
                 onClick={handleCopyPreviousWeek}
-                className={btnSecondary}
+                className={`${btnSecondary} justify-center whitespace-nowrap text-[11px] sm:text-xs px-2.5 sm:px-3.5 py-2`}
               >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Salin Minggu Lalu</span>
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Salin Minggu Lalu</span>
               </button>
             )}
-            <button type="button" onClick={openBulkModal} className={btnPrimary}>
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Isi Pola {viewMode === 'weekly' ? 'Mingguan' : 'Bulanan'}</span>
+            <button
+              type="button"
+              onClick={openBulkModal}
+              className={`${btnPrimary} justify-center whitespace-nowrap text-[11px] sm:text-xs px-2.5 sm:px-3.5 py-2 ${
+                viewMode !== 'weekly' ? 'col-span-2 sm:col-span-1' : ''
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Isi Pola {viewMode === 'weekly' ? 'Mingguan' : 'Bulanan'}</span>
             </button>
             {!onlyEmployee && (
-              <button type="button" onClick={handleExportCsv} className={btnSecondary}>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className={`${btnSecondary} justify-center col-span-2 sm:col-span-1`}
+              >
                 <Download className="w-3.5 h-3.5" />
                 <span>CSV</span>
               </button>
@@ -308,52 +324,136 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
         </div>
 
         {/* Kuas Klik Cepat */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-[11px]">
-          <span className="font-bold text-slate-500 mr-1">Mode Klik Sel:</span>
-          <button
-            type="button"
-            onClick={() => setBrush('CYCLE')}
-            className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
-              brush === 'CYCLE'
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            Ganti Otomatis
-          </button>
-          {ALL_SHIFT_CODES.map((code) => {
-            const def = SHIFT_DEFINITIONS[code]
-            return (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setBrush(code)}
-                className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
-                  brush === code
-                    ? def.activeBtnCls
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {def.shortLabel}
-              </button>
-            )
-          })}
-          <button
-            type="button"
-            onClick={() => setBrush('CLEAR')}
-            className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${
-              brush === 'CLEAR'
-                ? 'bg-rose-600 text-white border-rose-600'
-                : 'bg-white text-rose-600 border-rose-200 hover:bg-rose-50'
-            }`}
-          >
-            Kosongkan
-          </button>
+        <div className="pt-2.5 border-t border-slate-100 space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5 text-[11px]">
+          <span className="block sm:inline text-[10px] sm:text-[11px] uppercase sm:normal-case tracking-wider sm:tracking-normal font-bold text-slate-400 sm:text-slate-500 sm:mr-1">
+            Mode Klik Sel
+          </span>
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBrush('CYCLE')}
+              className={`px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg font-bold border text-center whitespace-nowrap cursor-pointer transition ${
+                brush === 'CYCLE'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Otomatis
+            </button>
+            {ALL_SHIFT_CODES.map((code) => {
+              const def = SHIFT_DEFINITIONS[code]
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setBrush(code)}
+                  className={`px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg font-bold border text-center whitespace-nowrap cursor-pointer transition ${
+                    brush === code
+                      ? def.activeBtnCls
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {def.shortLabel}
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => setBrush('CLEAR')}
+              className={`px-2 py-1.5 sm:px-2.5 sm:py-1 rounded-lg font-bold border text-center whitespace-nowrap cursor-pointer transition ${
+                brush === 'CLEAR'
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-white text-rose-600 border-rose-200 hover:bg-rose-50'
+              }`}
+            >
+              Kosongkan
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Tabel Matriks Jadwal Shift */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      {/* Mobile Card Grid (< md) — semua 7 hari tampil rapi tanpa scroll horizontal */}
+      <div className="md:hidden space-y-2.5">
+        {visibleEmployees.map((emp) => {
+          const counts = { PAGI: 0, MIDDLE: 0, SORE: 0, LIBUR: 0 }
+          dates.forEach((d) => {
+            const c = scheduleMap.get(`${emp.id}__${d}`)
+            if (c) counts[c] += 1
+          })
+          return (
+            <div
+              key={emp.id}
+              className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900 truncate">{emp.name}</div>
+                  <div className="text-[10.5px] text-slate-500 truncate">{emp.position}</div>
+                </div>
+                <div className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-[10px] text-slate-600 whitespace-nowrap shrink-0 mds-numeric">
+                  <span className="font-bold text-amber-700">P:{counts.PAGI}</span> •{' '}
+                  <span className="font-bold text-sky-700">M:{counts.MIDDLE}</span> •{' '}
+                  <span className="font-bold text-violet-700">S:{counts.SORE}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {dates.map((d) => {
+                  const key = `${emp.id}__${d}`
+                  const code = scheduleMap.get(key)
+                  const def = code ? SHIFT_DEFINITIONS[code] : null
+                  const isToday = d === today
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      disabled={savingKey === key}
+                      onClick={() => handleCellClick(emp.id, d)}
+                      className={`rounded-xl py-1.5 px-0.5 flex flex-col items-center justify-center gap-1 border transition cursor-pointer disabled:opacity-50 ${
+                        isToday
+                          ? 'border-emerald-300 bg-emerald-50/50'
+                          : 'border-slate-100 bg-slate-50/50'
+                      }`}
+                    >
+                      <span
+                        className={`text-[9px] font-bold uppercase leading-none ${
+                          isToday ? 'text-emerald-700' : 'text-slate-400'
+                        }`}
+                      >
+                        {getShortDayLabel(d)}
+                      </span>
+                      <span
+                        className={`text-[11px] font-extrabold leading-none mds-numeric ${
+                          isToday ? 'text-emerald-800' : 'text-slate-700'
+                        }`}
+                      >
+                        {d.slice(8)}
+                      </span>
+                      <span
+                        className={`w-full rounded-md py-1 text-[9px] font-extrabold leading-none text-center truncate ${
+                          def
+                            ? def.badgeCls
+                            : 'bg-white text-slate-300 border border-dashed border-slate-200'
+                        }`}
+                      >
+                        {def ? def.shortLabel.slice(0, 3) : '+'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+        {visibleEmployees.length === 0 && (
+          <div className="bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-400 py-8">
+            Belum ada pegawai aktif untuk dijadwalkan.
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Tabel Matriks Jadwal Shift (>= md) */}
+      <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>

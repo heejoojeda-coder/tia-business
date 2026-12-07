@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   FileEdit,
+  FileText,
   LogIn,
   LogOut,
   MapPin,
@@ -46,6 +47,7 @@ interface EmployeeSelfServiceModalProps {
   mandatoryGateMessage?: string | null
   onClose: () => void
   onClockSuccess?: (mode: 'in' | 'out', result?: AttendanceSuccessData) => void
+  onOpenShiftReport?: () => void
 }
 
 const LEAVE_TYPES: LeaveType[] = ['Izin', 'Cuti Tahunan', 'Sakit', 'Cuti Khusus']
@@ -68,6 +70,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
   mandatoryGateMessage,
   onClose,
   onClockSuccess,
+  onOpenShiftReport,
 }) => {
   const {
     db,
@@ -134,6 +137,21 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
       streamRef.current = null
     }
     setCameraActive(false)
+  }
+
+  const isLocalDev =
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+
+  const simulateOutletGps = () => {
+    setGeoLoading(false)
+    setGeoError(null)
+    setGeo({
+      lat: attSettings.officeLat,
+      lng: attSettings.officeLng,
+      accuracy: 5,
+    })
   }
 
   const fetchGeo = async () => {
@@ -279,12 +297,39 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
     }
   }
 
+  const gpsReady = !attSettings.requireRadius || (Boolean(geo) && withinRadius)
+  const selfieReady = !attSettings.requireSelfie || Boolean(selfieDataUrl)
+
   const canClockSubmit =
     Boolean(myEmployee) &&
     clockMode !== 'done' &&
     !clockSubmitting &&
-    (!attSettings.requireRadius || (Boolean(geo) && withinRadius)) &&
-    (!attSettings.requireSelfie || Boolean(selfieDataUrl))
+    gpsReady &&
+    selfieReady
+
+  const missingSubmitReasons: string[] = []
+  if (!gpsReady) {
+    missingSubmitReasons.push(
+      geoLoading
+        ? 'menunggu deteksi lokasi GPS outlet'
+        : geo
+        ? `lokasi GPS masih di luar radius ${attSettings.radiusMeters} m`
+        : 'lokasi GPS belum terdeteksi'
+    )
+  }
+  if (!selfieReady) {
+    missingSubmitReasons.push('klik "Ambil Foto Selfie" terlebih dahulu')
+  }
+
+  const liveClockOutEval =
+    clockMode === 'out' && myTodayAttendance?.checkIn
+      ? evaluateClockOut(getCurrentTimeHHMM(), mySchedule, myTodayAttendance.checkIn)
+      : null
+  const isVeryShortShift =
+    clockMode === 'out' &&
+    liveClockOutEval?.workedMinutes !== null &&
+    liveClockOutEval?.workedMinutes !== undefined &&
+    liveClockOutEval.workedMinutes < 60
 
   const handleClockSubmit = async () => {
     if (!myEmployee || clockMode === 'done' || !canClockSubmit) return
@@ -456,19 +501,19 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
         ) : (
           <>
             {/* Info Pegawai & Tabs */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-              <div>
-                <div className="text-sm font-extrabold text-slate-900">{myEmployee.name}</div>
-                <div className="text-[11px] text-slate-500">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3 border-b border-slate-100">
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">{myEmployee.name}</div>
+                <div className="text-[11px] text-slate-500 truncate">
                   {myEmployee.nip} • {myEmployee.position} ({myEmployee.department})
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 w-full sm:w-auto">
                 {[
-                  { key: 'clock' as const, label: 'Clock In/Out', icon: <Clock className="w-3.5 h-3.5" /> },
-                  { key: 'shifts' as const, label: 'Jadwal Shift', icon: <CalendarDays className="w-3.5 h-3.5" /> },
-                  { key: 'leaves' as const, label: 'Izin & Cuti', icon: <CalendarOff className="w-3.5 h-3.5" /> },
-                  { key: 'corrections' as const, label: 'Koreksi', icon: <FileEdit className="w-3.5 h-3.5" /> },
+                  { key: 'clock' as const, label: 'Clock In/Out', icon: <Clock className="w-3.5 h-3.5 shrink-0" /> },
+                  { key: 'shifts' as const, label: 'Jadwal Shift', icon: <CalendarDays className="w-3.5 h-3.5 shrink-0" /> },
+                  { key: 'leaves' as const, label: 'Izin & Cuti', icon: <CalendarOff className="w-3.5 h-3.5 shrink-0" /> },
+                  { key: 'corrections' as const, label: 'Koreksi', icon: <FileEdit className="w-3.5 h-3.5 shrink-0" /> },
                 ].map((t) => (
                   <button
                     key={t.key}
@@ -477,9 +522,9 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                       setActiveTab(t.key)
                       setNotice(null)
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
                       activeTab === t.key
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
@@ -550,19 +595,84 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                 </div>
 
                 {clockMode === 'done' ? (
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center gap-2.5">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <div>
-                      <div className="font-bold">Absensi Hari Ini Sudah Lengkap</div>
+                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                       <div>
-                        Clock In pukul {myTodayAttendance?.checkIn} • Clock Out pukul{' '}
-                        {myTodayAttendance?.checkOut}. Jika ada kesalahan jam, ajukan melalui tab{' '}
-                        <strong>Koreksi</strong>.
+                        <div className="font-bold">Absensi Hari Ini Sudah Lengkap</div>
+                        <div className="mt-0.5">
+                          Clock In pukul <strong>{myTodayAttendance?.checkIn}</strong> • Clock Out
+                          pukul <strong>{myTodayAttendance?.checkOut}</strong>. Jika ada kesalahan
+                          jam, ajukan melalui tab <strong>Koreksi</strong>.
+                        </div>
                       </div>
                     </div>
+                    {onOpenShiftReport && (
+                      <div className="pt-2 border-t border-emerald-200/80 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-emerald-800">
+                          Belum sempat kirim laporan ke Owner atau ingin unduh PDF lagi?
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopCamera()
+                            onClose()
+                            onOpenShiftReport()
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Buka Laporan Shift Hari Ini</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <>
+                    {/* Panduan Checklist 2 Langkah agar Karyawan Langsung Paham */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] font-bold ${
+                          gpsReady
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                            gpsReady
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-amber-200 text-amber-900'
+                          }`}
+                        >
+                          {gpsReady ? '✓' : '1'}
+                        </span>
+                        <span className="truncate">
+                          {gpsReady ? 'Lokasi GPS Siap' : '1. Cek GPS Outlet'}
+                        </span>
+                      </div>
+                      <div
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] font-bold ${
+                          selfieReady
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                            selfieReady
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-amber-200 text-amber-900'
+                          }`}
+                        >
+                          {selfieReady ? '✓' : '2'}
+                        </span>
+                        <span className="truncate">
+                          {selfieReady ? 'Foto Selfie Siap' : '2. Ambil Foto Selfie'}
+                        </span>
+                      </div>
+                    </div>
+
                     {/* GPS Status */}
                     <div
                       className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
@@ -592,14 +702,26 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                               : 'Lokasi GPS Belum Terdeteksi'}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={fetchGeo}
-                          disabled={geoLoading}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                        >
-                          Perbarui GPS
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isLocalDev && (
+                            <button
+                              type="button"
+                              onClick={simulateOutletGps}
+                              className="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-200 cursor-pointer"
+                              title="Khusus localhost: simulasi posisi GPS tepat di titik outlet agar bisa uji Clock In/Out"
+                            >
+                              Simulasi GPS Outlet (Dev)
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={fetchGeo}
+                            disabled={geoLoading}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          >
+                            Perbarui GPS
+                          </button>
+                        </div>
                       </div>
                       <div className="text-[11px] opacity-80 flex items-center gap-1">
                         <MapPin className="w-3 h-3 shrink-0" />
@@ -666,12 +788,12 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                         )}
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {cameraActive && !selfieDataUrl && (
                           <button
                             type="button"
                             onClick={handleCaptureSelfie}
-                            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer shadow-sm"
                           >
                             <Camera className="w-4 h-4" />
                             <span>Ambil Foto Selfie</span>
@@ -688,10 +810,15 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className={btnSecondary}
+                          className={
+                            cameraActive && !selfieDataUrl
+                              ? 'inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-600 text-[11px] font-semibold cursor-pointer'
+                              : `${btnSecondary} flex-1`
+                          }
+                          title="Alternatif jika kamera langsung tidak muncul"
                         >
                           <Upload className="w-3.5 h-3.5" />
-                          <span>Unggah / Kamera HP</span>
+                          <span>{cameraActive && !selfieDataUrl ? 'Kamera HP' : 'Unggah / Kamera HP'}</span>
                         </button>
                       </div>
                       {selfieDataUrl && (
@@ -705,6 +832,43 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                         </div>
                       )}
                     </div>
+
+                    {/* Peringatan Pulang Lebih Awal / Durasi Shift Singkat saat Clock Out */}
+                    {clockMode === 'out' && (liveClockOutEval?.isEarlyLeave || isVeryShortShift) && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="leading-snug">
+                          <div className="font-bold">Perhatian: Anda Clock Out Lebih Awal</div>
+                          <div className="text-[11px] text-amber-900 mt-0.5">
+                            {liveClockOutEval?.isEarlyLeave
+                              ? `Jadwal pulang shift Anda adalah ${mySchedule.workEndTime} (${liveClockOutEval.label}). `
+                              : ''}
+                            {liveClockOutEval?.workedMinutes !== null &&
+                            liveClockOutEval?.workedMinutes !== undefined
+                              ? `Durasi kerja saat ini baru ${formatShortDuration(
+                                  liveClockOutEval.workedMinutes
+                                )}. `
+                              : ''}
+                            Pastikan shift Anda benar-benar sudah selesai karena Clock Out hanya
+                            dapat dilakukan 1 kali per hari.
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Petunjuk Jelas Jika Tombol Konfirmasi Belum Aktif */}
+                    {!canClockSubmit && !clockSubmitting && missingSubmitReasons.length > 0 && (
+                      <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-[11px] flex items-center gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>
+                          Untuk mengaktifkan tombol{' '}
+                          <strong>
+                            {clockMode === 'in' ? 'Konfirmasi Clock In' : 'Konfirmasi Clock Out'}
+                          </strong>
+                          , silakan: <strong>{missingSubmitReasons.join(' dan ')}</strong>.
+                        </span>
+                      </div>
+                    )}
 
                     <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                       <button

@@ -141,11 +141,11 @@ export const ShiftSwapSection: React.FC<ShiftSwapSectionProps> = ({ onlyEmployee
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center flex-wrap gap-2">
             <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-              <ArrowLeftRight className="w-4 h-4 text-emerald-600" />
+              <ArrowLeftRight className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Pengajuan Pertukaran Shift</span>
             </h3>
             {pendingCount > 0 && (
@@ -154,7 +154,7 @@ export const ShiftSwapSection: React.FC<ShiftSwapSectionProps> = ({ onlyEmployee
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
             Karyawan dapat mengajukan tukar shift dengan rekan kerja; jadwal otomatis bertukar saat
             disetujui Owner.
           </p>
@@ -164,7 +164,7 @@ export const ShiftSwapSection: React.FC<ShiftSwapSectionProps> = ({ onlyEmployee
           type="button"
           disabled={activeEmployees.length < 2}
           onClick={openCreateModal}
-          className={btnPrimary}
+          className={`${btnPrimary} w-full sm:w-auto justify-center shrink-0`}
           title={
             activeEmployees.length < 2
               ? 'Minimal dibutuhkan 2 karyawan aktif untuk tukar shift'

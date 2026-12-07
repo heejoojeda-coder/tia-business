@@ -35,6 +35,10 @@ import { useApp } from '../../context/AppContext'
 import { ROLE_LABELS } from '../../data/seedData'
 import { ModuleKey, UserRole } from '../../types'
 import {
+  AttendanceSuccessData,
+  AttendanceSuccessModal,
+} from '../hr/AttendanceSuccessModal'
+import {
   ClockOutBeforeLogoutModal,
   EmployeeSelfServiceModal,
 } from '../hr/EmployeeSelfServiceModal'
@@ -170,6 +174,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   const [selfServiceOpen, setSelfServiceOpen] = useState(false)
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+  const [attendanceSuccess, setAttendanceSuccess] = useState<AttendanceSuccessData | null>(null)
   const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
 
@@ -446,16 +451,23 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
               <button
                 type="button"
                 onClick={() => setSelfServiceOpen(true)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
                   myTodayAttendance?.checkOut
                     ? 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
                     : myTodayAttendance?.checkIn
-                    ? 'bg-teal-50 hover:bg-teal-100 border-teal-200 text-[#007D85]'
-                    : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
+                    ? 'bg-teal-50 hover:bg-teal-100 border-teal-300 text-[#007D85]'
+                    : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
                 }`}
                 title="Absensi Clock In/Out, Izin & Koreksi Absen"
               >
                 <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span className="md:hidden">
+                  {myTodayAttendance?.checkOut
+                    ? 'Selesai'
+                    : myTodayAttendance?.checkIn
+                    ? 'Clock Out'
+                    : 'Clock In'}
+                </span>
                 <span className="hidden md:inline">
                   {myTodayAttendance?.checkOut
                     ? `Selesai (${myTodayAttendance.checkOut})`
@@ -596,12 +608,36 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           setSelfServiceOpen(false)
           setLogoutAfterClockOut(false)
         }}
-        onClockSuccess={(mode) => {
+        onClockSuccess={(mode, result) => {
           setSelfServiceOpen(false)
-          if (mode === 'out') {
+          if (result) {
+            setAttendanceSuccess(result)
+          } else if (mode === 'out') {
             setShiftReportOpen(true)
           }
         }}
+        onOpenShiftReport={() => setShiftReportOpen(true)}
+      />
+
+      <AttendanceSuccessModal
+        open={Boolean(attendanceSuccess)}
+        data={attendanceSuccess}
+        onClose={() => {
+          const wasClockOut = attendanceSuccess?.mode === 'out'
+          setAttendanceSuccess(null)
+          if (wasClockOut && logoutAfterClockOut) {
+            setLogoutAfterClockOut(false)
+            logout()
+          }
+        }}
+        onProceedToSalesReport={
+          attendanceSuccess?.mode === 'out'
+            ? () => {
+                setAttendanceSuccess(null)
+                setShiftReportOpen(true)
+              }
+            : undefined
+        }
       />
 
       <ShiftSalesReportModal
