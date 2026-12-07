@@ -651,6 +651,10 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           if (logoutAfterClockOut) {
             setLogoutAfterClockOut(false)
             logout()
+            return
+          }
+          if (activeModule === 'pos' && session.user.role !== 'owner' && myTodayAttendance?.checkOut) {
+            onBackToHub()
           }
         }}
       />

@@ -577,6 +577,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
             setShiftReportOpen(true)
           }
         }}
+        onOpenShiftReport={() => setShiftReportOpen(true)}
       />
 
       <ShiftSalesReportModal
@@ -590,6 +591,10 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
           if (logoutAfterClockOut) {
             setLogoutAfterClockOut(false)
             logout()
+            return
+          }
+          if (activeModule === 'pos' && session.user.role !== 'owner' && myTodayAttendance?.checkOut) {
+            onBackToHub()
           }
         }}
       />

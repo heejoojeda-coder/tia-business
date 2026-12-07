@@ -806,9 +806,24 @@ export const PortalHub: React.FC<PortalHubProps> = ({
                 {mod.allowed ? mod.subtitle : `Khusus ${mod.title}`}
               </p>
               {session && mod.key === 'pos' && mod.allowed && needsClockInForPos && (
-                <span className="mt-1 sm:mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[9px] sm:text-[10px] font-bold">
-                  <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                  <span>Clock In</span>
+                <span
+                  className={`mt-1 sm:mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border ${
+                    myTodayAttendance?.checkOut
+                      ? 'bg-slate-100 border-slate-300 text-slate-700'
+                      : 'bg-amber-100 border-amber-300 text-amber-900'
+                  }`}
+                >
+                  {myTodayAttendance?.checkOut ? (
+                    <>
+                      <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                      <span>Terkunci</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                      <span>Clock In</span>
+                    </>
+                  )}
                 </span>
               )}
             </button>
@@ -859,7 +874,9 @@ export const PortalHub: React.FC<PortalHubProps> = ({
         initialTab={clockInGateForPos ? 'clock' : selfServiceTab}
         mandatoryGateMessage={
           clockInGateForPos
-            ? 'Silakan lakukan absensi Clock In (verifikasi radius outlet & foto selfie) untuk mulai bekerja di Aplikasi Kasir.'
+            ? myTodayAttendance?.checkOut
+              ? `Shift Anda hari ini sudah selesai (Clock Out ${myTodayAttendance.checkOut}). Menu Kasir otomatis dikunci setelah Clock Out — gunakan "Mulai Shift Tambahan" jika Anda bertugas lembur di outlet.`
+              : 'Silakan lakukan absensi Clock In (verifikasi radius outlet & foto selfie) untuk mulai bekerja di Aplikasi Kasir.'
             : null
         }
         onClose={() => {

@@ -47,7 +47,8 @@ function entryToHash(e: NavHistoryEntry): string {
 }
 
 function AppContent() {
-  const { session, activeModule, setActiveModule, canAccess, needsClockInForPos } = useApp()
+  const { session, activeModule, setActiveModule, canAccess, myTodayAttendance, needsClockInForPos } =
+    useApp()
   const { isMobileApp } = useMobileAppMode()
 
   const [navState, setNavState] = useState<NavHistoryEntry>({
@@ -155,11 +156,25 @@ function AppContent() {
     if (session && navState.view === 'module' && !canOpenView(navState.module)) {
       setDeniedModule(navState.module)
       pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
-    } else if (session && navState.view === 'module' && navState.module === 'pos' && needsClockInForPos) {
+    } else if (
+      session &&
+      navState.view === 'module' &&
+      navState.module === 'pos' &&
+      needsClockInForPos &&
+      !myTodayAttendance?.checkOut
+    ) {
       setClockInGateForPos(true)
       pushNav({ view: 'hub', module: 'hub', subPage: '', targetModule: null }, true)
     }
-  }, [session, navState.view, navState.module, canAccess, needsClockInForPos, pushNav])
+  }, [
+    session,
+    navState.view,
+    navState.module,
+    canAccess,
+    needsClockInForPos,
+    myTodayAttendance?.checkOut,
+    pushNav,
+  ])
 
   const effectiveView =
     !session && navState.view === 'login'

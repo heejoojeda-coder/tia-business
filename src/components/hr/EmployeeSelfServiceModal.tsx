@@ -96,6 +96,7 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
 
   const [activeTab, setActiveTab] = useState<SelfServiceTab>(initialTab)
   const [notice, setNotice] = useState<string | null>(null)
+  const [extraShiftMode, setExtraShiftMode] = useState(false)
 
   // GPS + Camera state
   const [geo, setGeo] = useState<GeoPosition | null>(null)
@@ -125,10 +126,16 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
   const streamRef = useRef<MediaStream | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
+  const hasCompletedShiftToday = Boolean(
+    myTodayAttendance?.checkIn && myTodayAttendance?.checkOut
+  )
+  const isExtraShift = hasCompletedShiftToday && extraShiftMode
   const clockMode: 'in' | 'out' | 'done' = !myTodayAttendance?.checkIn
     ? 'in'
     : !myTodayAttendance?.checkOut
     ? 'out'
+    : extraShiftMode
+    ? 'in'
     : 'done'
 
   const stopCamera = () => {
@@ -201,19 +208,30 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
     if (open) {
       setActiveTab(initialTab)
       setNotice(null)
+      setExtraShiftMode(false)
       setSelfieDataUrl(null)
       setCameraError(null)
       setCorrCheckIn(myTodayAttendance?.checkIn || mySchedule.workStartTime)
       setCorrCheckOut(myTodayAttendance?.checkOut || mySchedule.workEndTime)
-      if (initialTab === 'clock' && myEmployee && clockMode !== 'done') {
+      if (initialTab === 'clock' && myEmployee && (!myTodayAttendance?.checkIn || !myTodayAttendance?.checkOut)) {
         fetchGeo()
         if (attSettings.requireSelfie) startCamera()
       }
     } else {
+      setExtraShiftMode(false)
       stopCamera()
     }
     return () => stopCamera()
   }, [open, initialTab])
+
+  const handleStartExtraShift = () => {
+    setExtraShiftMode(true)
+    setNotice(null)
+    setSelfieDataUrl(null)
+    setCameraError(null)
+    fetchGeo()
+    if (attSettings.requireSelfie) startCamera()
+  }
 
   useEffect(() => {
     if (!open) return
@@ -338,6 +356,43 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
     try {
       const timeNow = getCurrentTimeHHMM()
       if (clockMode === 'in') {
+        if (isExtraShift && myTodayAttendance) {
+          const gpsDist = distanceMeters !== null ? formatDistance(distanceMeters) : '-'
+          const prevSummary = `[Shift Sebelumnya: ${myTodayAttendance.checkIn || '-'}–${
+            myTodayAttendance.checkOut || '-'
+          }]`
+          const prevNotes = myTodayAttendance.notes
+            ? `${myTodayAttendance.notes} | `
+            : ''
+          const extraNote = `${prevNotes}${prevSummary} • Shift Tambahan masuk ${timeNow} (GPS ${gpsDist})`
+          await upsertAttendance({
+            employeeId: myEmployee.id,
+            date: today,
+            checkIn: timeNow,
+            checkOut: '',
+            status: myTodayAttendance.status || 'Hadir',
+            notes: extraNote,
+            checkInLat: geo?.lat,
+            checkInLng: geo?.lng,
+            checkInDistance: distanceMeters ?? undefined,
+            checkInPhoto: selfieDataUrl || undefined,
+          })
+          stopCamera()
+          setSelfieDataUrl(null)
+          setExtraShiftMode(false)
+          onClockSuccess?.('in', {
+            mode: 'in',
+            employee: myEmployee,
+            dateISO: today,
+            timeHHMM: timeNow,
+            status: myTodayAttendance.status || 'Hadir',
+            isLate: false,
+            punctualityLabel: 'Shift Tambahan Aktif',
+            distanceText: distanceMeters !== null ? formatDistance(distanceMeters) : undefined,
+          })
+          return
+        }
+
         const inEval = evaluateClockIn(timeNow, mySchedule)
         const nextStatus: AttendanceStatus = inEval?.status || 'Hadir'
         const gpsNote = `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
@@ -595,40 +650,89 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                 </div>
 
                 {clockMode === 'done' ? (
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-3">
-                    <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-bold">Absensi Hari Ini Sudah Lengkap</div>
-                        <div className="mt-0.5">
-                          Clock In pukul <strong>{myTodayAttendance?.checkIn}</strong> • Clock Out
-                          pukul <strong>{myTodayAttendance?.checkOut}</strong>. Jika ada kesalahan
-                          jam, ajukan melalui tab <strong>Koreksi</strong>.
+                  <div className="space-y-3">
+                    <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-3">
+                      <div className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-bold">Absensi Shift Hari Ini Sudah Selesai</div>
+                          <div className="mt-0.5">
+                            Clock In pukul <strong>{myTodayAttendance?.checkIn}</strong> • Clock Out
+                            pukul <strong>{myTodayAttendance?.checkOut}</strong>. Menu{' '}
+                            <strong>Kasir</strong> otomatis dikunci setelah Clock Out.
+                          </div>
                         </div>
                       </div>
+                      {onOpenShiftReport && (
+                        <div className="pt-2 border-t border-emerald-200/80 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-emerald-800">
+                            Belum sempat kirim laporan ke Owner atau ingin unduh PDF lagi?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              stopCamera()
+                              onClose()
+                              onOpenShiftReport()
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Buka Laporan Shift Hari Ini</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    {onOpenShiftReport && (
-                      <div className="pt-2 border-t border-emerald-200/80 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] text-emerald-800">
-                          Belum sempat kirim laporan ke Owner atau ingin unduh PDF lagi?
-                        </span>
+
+                    {/* Opsi Shift Tambahan / Lembur (Wajib GPS Outlet + Selfie) */}
+                    <div className="p-4 rounded-xl bg-teal-50/80 border border-teal-200 text-teal-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-[#007D85]">
+                          Ada Shift Tambahan / Lembur Hari Ini?
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          Anda dapat membuka kembali akses Kasir dengan verifikasi{' '}
+                          <strong>GPS di area outlet</strong> dan <strong>Foto Selfie baru</strong>.
+                          Riwayat shift sebelumnya tetap tersimpan.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleStartExtraShift}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#007D85] hover:bg-[#00666d] text-white text-xs font-bold cursor-pointer shadow-xs shrink-0"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Mulai Shift Tambahan</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* Info Banner khusus Mode Shift Tambahan */}
+                    {isExtraShift && (
+                      <div className="p-3 rounded-xl bg-teal-50 border border-teal-300 text-teal-950 text-xs flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-[#007D85]">
+                            Mode Clock In Shift Tambahan / Lembur
+                          </div>
+                          <div className="text-[11px] text-slate-700 mt-0.5">
+                            Riwayat shift sebelumnya ({myTodayAttendance?.checkIn}–
+                            {myTodayAttendance?.checkOut}) otomatis tersimpan di catatan absensi.
+                          </div>
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
                             stopCamera()
-                            onClose()
-                            onOpenShiftReport()
+                            setExtraShiftMode(false)
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+                          className="px-2.5 py-1 rounded-lg bg-white border border-teal-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
                         >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Buka Laporan Shift Hari Ini</span>
+                          Batal
                         </button>
                       </div>
                     )}
-                  </div>
-                ) : (
-                  <>
+
                     {/* Panduan Checklist 2 Langkah agar Karyawan Langsung Paham */}
                     <div className="grid grid-cols-2 gap-2">
                       <div
@@ -899,6 +1003,8 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                         <span>
                           {clockSubmitting
                             ? 'Menyimpan...'
+                            : isExtraShift
+                            ? 'Konfirmasi Shift Tambahan'
                             : clockMode === 'in'
                             ? 'Konfirmasi Clock In'
                             : 'Konfirmasi Clock Out'}

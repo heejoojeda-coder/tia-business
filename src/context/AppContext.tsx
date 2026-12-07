@@ -501,9 +501,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return db.attendance.find((a) => a.employeeId === myEmployee.id && a.date === today) || null
   }, [myEmployee, db.attendance])
 
-  // Wajib Clock In sebelum membuka Kasir bagi role non-Owner
+  // Wajib Clock In aktif (sudah Clock In & belum Clock Out) sebelum membuka Kasir bagi role non-Owner
   const needsClockInForPos = Boolean(
-    session && session.user.role !== 'owner' && !myTodayAttendance?.checkIn
+    session &&
+      session.user.role !== 'owner' &&
+      (!myTodayAttendance?.checkIn || Boolean(myTodayAttendance?.checkOut))
   )
 
   // ===== AUTH =====
