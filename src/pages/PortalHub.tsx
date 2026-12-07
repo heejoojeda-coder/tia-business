@@ -541,11 +541,11 @@ export const PortalHub: React.FC<PortalHubProps> = ({
         {/* Banner Ucapan Selamat Datang */}
         <div className="text-center max-w-3xl mx-auto mb-5 sm:mb-9">
           {/* Greeting — Minimalis Tanpa Box */}
-          <div className="inline-flex items-center gap-1.5 sm:gap-2 text-[11.5px] sm:text-xs font-bold text-[#14532D] mb-1.5 sm:mb-2.5 drop-shadow-[0_1px_6px_rgba(255,255,255,0.8)]">
-            <GreetingIcon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${greetingInfo.color} shrink-0 animate-bounce`} />
+          <div className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm md:text-base font-bold text-[#14532D] mb-1.5 sm:mb-2.5 drop-shadow-[0_1px_6px_rgba(255,255,255,0.8)]">
+            <GreetingIcon className={`w-4 h-4 sm:w-5 sm:h-5 ${greetingInfo.color} shrink-0 animate-bounce`} />
             <span className="sm:hidden">{greetingInfo.shortText}</span>
             <span className="hidden sm:inline">{greetingInfo.text}</span>
-            <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D97706] shrink-0" />
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#D97706] shrink-0" />
           </div>
 
           <h2 className="text-2xl sm:text-5xl lg:text-6xl font-extrabold text-[#0F172A] tracking-tight leading-[1.12] drop-shadow-[0_2px_12px_rgba(255,255,255,0.8)]">
