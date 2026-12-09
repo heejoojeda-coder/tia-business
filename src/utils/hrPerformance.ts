@@ -76,10 +76,14 @@ export function computeEmployeePerformance(
       ? attendance
       : attendance.filter((a) => a.date.startsWith(periodPrefix))
 
+  const activePos = posTransactions.filter(
+    (t) => t.status !== 'cancelled' && t.status !== 'refunded'
+  )
+
   const periodPos =
     periodPrefix === 'ALL'
-      ? posTransactions
-      : posTransactions.filter((t) => {
+      ? activePos
+      : activePos.filter((t) => {
           const d = new Date(t.date)
           if (Number.isNaN(d.getTime())) return false
           const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`

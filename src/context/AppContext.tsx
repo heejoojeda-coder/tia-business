@@ -22,7 +22,10 @@ import {
   PayrollRecord,
   PortalSettings,
   PortalUser,
+  PosEditTransactionInput,
+  PosRefundCancelInput,
   PosTransaction,
+  PosTransactionLogEntry,
   Product,
   ShiftCode,
   ShiftScheduleRecord,
@@ -88,6 +91,8 @@ interface AppContextValue {
   deleteProduct: (id: string) => Promise<void>
   uploadProductImage: (file: File, productName?: string) => Promise<string>
   createPosTransaction: (tx: Omit<PosTransaction, 'id' | 'invoiceNo' | 'date'>) => Promise<PosTransaction>
+  refundOrCancelPosTransaction: (input: PosRefundCancelInput) => Promise<PosTransaction>
+  editPosTransaction: (input: PosEditTransactionInput) => Promise<PosTransaction>
 
   // Finance actions
   addFinanceTransaction: (tx: Omit<FinanceTransaction, 'id'>) => Promise<void>
@@ -777,6 +782,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: generateId('pos'),
       invoiceNo: `INV-${year}-${seq}`,
       date: new Date().toISOString(),
+      status: 'completed',
+      refundedAmount: 0,
+      adjustmentLogs: [],
     }
 
     const targetAccountId =
@@ -820,6 +828,418 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     )
 
     return newTx
+  }
+
+  const assertCanModifyPosTransaction = () => {
+    const role = session?.user.role
+    if (role !== 'owner' && role !== 'kasir') {
+      throw new Error('Hanya Owner atau Kasir yang dapat mengubah atau membatalkan transaksi.')
+    }
+  }
+
+  const resolvePosFinanceAccountId = (paymentMethod: PosTransaction['paymentMethod'], preferredId?: string) => {
+    return (
+      preferredId ||
+      (paymentMethod === 'Tunai'
+        ? db.financeAccounts.find((a) => a.type === 'cash')?.id
+        : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].includes(paymentMethod)
+        ? db.financeAccounts.find((a) => a.type === 'ewallet')?.id
+        : db.financeAccounts.find((a) => a.type === 'bank')?.id) ||
+      db.financeAccounts[0]?.id ||
+      'acc-cash'
+    )
+  }
+
+  const refundOrCancelPosTransaction = async (
+    input: PosRefundCancelInput
+  ): Promise<PosTransaction> => {
+    assertCanModifyPosTransaction()
+    const reason = input.reason.trim()
+    if (!reason) throw new Error('Alasan pembatalan/refund wajib diisi.')
+
+    if (isCloud) {
+      const updated = await runCloudAction<PosTransaction>('posRefundOrCancel', {
+        ...input,
+        reason,
+        localDate: getTodayISO(),
+      })
+      const label =
+        updated.status === 'cancelled'
+          ? 'Order Dibatalkan'
+          : updated.status === 'refunded'
+          ? 'Refund Penuh'
+          : 'Refund Sebagian'
+      pushNotification(
+        'transaction',
+        `${label} • ${updated.invoiceNo}`,
+        `Alasan: ${reason} • Oleh: ${session?.user.name || 'Petugas'}`
+      )
+      return updated
+    }
+
+    const existing = db.posTransactions.find((t) => t.id === input.transactionId)
+    if (!existing) throw new Error('Transaksi tidak ditemukan.')
+    if (existing.status === 'cancelled' || existing.status === 'refunded') {
+      throw new Error('Transaksi ini sudah dibatalkan/direfund penuh.')
+    }
+
+    const actorName = session?.user.name || 'Kasir'
+    const actorRole = session?.user.role || 'kasir'
+    const nowIso = new Date().toISOString()
+    const oldItems = existing.items || []
+    const prevLogs = existing.adjustmentLogs || []
+
+    let isFull = input.mode === 'cancel' || input.mode === 'refund'
+    const refundMap: Record<string, number> = {}
+    if (!isFull) {
+      for (const r of input.refundItems || []) {
+        const q = Math.max(0, Math.floor(Number(r.qty) || 0))
+        if (q > 0) refundMap[r.productId] = (refundMap[r.productId] || 0) + q
+      }
+      if (Object.keys(refundMap).length === 0) {
+        throw new Error('Pilih minimal 1 item untuk dibatalkan/direfund.')
+      }
+      const allRemoved = oldItems.every((it) => it.qty - Math.min(it.qty, refundMap[it.productId] || 0) <= 0)
+      if (allRemoved) isFull = true
+    }
+
+    if (isFull) {
+      const finalStatus = input.mode === 'cancel' ? 'cancelled' : 'refunded'
+      const refundAmount = existing.total
+      const logEntry: PosTransactionLogEntry = {
+        at: nowIso,
+        by: actorName,
+        role: actorRole,
+        action: input.mode === 'cancel' ? 'cancel' : 'refund',
+        reason,
+        summary: `${input.mode === 'cancel' ? 'Cancel penuh' : 'Refund penuh'} seluruh item (${oldItems.length} menu)`,
+        amountDelta: -refundAmount,
+        restocked: input.restock,
+      }
+      const updatedTx: PosTransaction = {
+        ...existing,
+        status: finalStatus,
+        refundedAmount: (existing.refundedAmount || 0) + refundAmount,
+        cancelledAt: nowIso,
+        cancelledBy: actorName,
+        cancelReason: reason,
+        updatedAt: nowIso,
+        updatedBy: actorName,
+        adjustmentLogs: [...prevLogs, logEntry],
+      }
+
+      const finEntry: FinanceTransaction | null =
+        refundAmount > 0
+          ? {
+              id: generateId('fin'),
+              date: getTodayISO(),
+              type: 'expense',
+              category: input.mode === 'cancel' ? 'Batal Order POS' : 'Refund Penjualan POS',
+              accountId:
+                existing.financeAccountId || resolvePosFinanceAccountId(existing.paymentMethod),
+              amount: refundAmount,
+              description: `${input.mode === 'cancel' ? 'Batal Order' : 'Refund'} ${existing.invoiceNo} — ${reason}`,
+              reference: existing.invoiceNo,
+              source: 'pos',
+              createdBy: actorName,
+            }
+          : null
+
+      mutateLocal((prev) => ({
+        ...prev,
+        products: input.restock
+          ? prev.products.map((prod) => {
+              const qtyBack = oldItems
+                .filter((i) => i.productId === prod.id)
+                .reduce((s, i) => s + i.qty, 0)
+              return qtyBack > 0 ? { ...prod, stock: prod.stock + qtyBack } : prod
+            })
+          : prev.products,
+        posTransactions: prev.posTransactions.map((t) => (t.id === updatedTx.id ? updatedTx : t)),
+        financeTransactions: finEntry
+          ? [finEntry, ...prev.financeTransactions]
+          : prev.financeTransactions,
+      }))
+
+      pushNotification(
+        'transaction',
+        `${finalStatus === 'cancelled' ? 'Order Dibatalkan' : 'Refund Penuh'} • ${updatedTx.invoiceNo}`,
+        `${formatRupiah(refundAmount)} • Alasan: ${reason} • Oleh: ${actorName}`
+      )
+      return updatedTx
+    }
+
+    // Partial refund per item
+    const remainingItems: PosTransaction['items'] = []
+    const refundedSummaryParts: string[] = []
+    const restockMap: Record<string, number> = {}
+
+    for (const it of oldItems) {
+      const rq = Math.min(it.qty, refundMap[it.productId] || 0)
+      if (rq > 0) {
+        refundedSummaryParts.push(`${rq}x ${it.name}`)
+        if (input.restock) restockMap[it.productId] = (restockMap[it.productId] || 0) + rq
+      }
+      const remQty = it.qty - rq
+      if (remQty > 0) {
+        remainingItems.push({
+          ...it,
+          qty: remQty,
+          subtotal: it.price * remQty,
+        })
+      }
+    }
+
+    const oldTotal = existing.total
+    const oldTaxable = Math.max(0, existing.subtotal - existing.discount)
+    const effTaxRate = oldTaxable > 0 && existing.tax > 0 ? existing.tax / oldTaxable : 0
+    const newSubtotal = remainingItems.reduce((s, i) => s + i.subtotal, 0)
+    const discPct = existing.discountPercent || 0
+    const newDiscount =
+      discPct > 0
+        ? Math.round((newSubtotal * discPct) / 100)
+        : Math.min(existing.discount, newSubtotal)
+    const newTax = effTaxRate > 0 ? Math.round((newSubtotal - newDiscount) * effTaxRate) : 0
+    const newTotal = Math.max(0, newSubtotal - newDiscount + newTax)
+    const newTotalCost = remainingItems.reduce((s, i) => s + (i.buyPrice || 0) * i.qty, 0)
+    const newGrossProfit = newTotal - newTotalCost
+    const refundDelta = Math.max(0, oldTotal - newTotal)
+
+    const logEntry: PosTransactionLogEntry = {
+      at: nowIso,
+      by: actorName,
+      role: actorRole,
+      action: 'partial_refund',
+      reason,
+      summary: `Cancel/refund sebagian: ${refundedSummaryParts.join(', ')}`,
+      amountDelta: -refundDelta,
+      restocked: input.restock,
+    }
+
+    const newPaidAmount = Math.max(newTotal, existing.paidAmount - refundDelta)
+    const updatedTx: PosTransaction = {
+      ...existing,
+      items: remainingItems,
+      subtotal: newSubtotal,
+      discount: newDiscount,
+      tax: newTax,
+      total: newTotal,
+      totalCost: newTotalCost,
+      grossProfit: newGrossProfit,
+      paidAmount: newPaidAmount,
+      changeAmount: Math.max(0, newPaidAmount - newTotal),
+      status: 'partial_refund',
+      refundedAmount: (existing.refundedAmount || 0) + refundDelta,
+      updatedAt: nowIso,
+      updatedBy: actorName,
+      adjustmentLogs: [...prevLogs, logEntry],
+    }
+
+    const finEntry: FinanceTransaction | null =
+      refundDelta > 0
+        ? {
+            id: generateId('fin'),
+            date: getTodayISO(),
+            type: 'expense',
+            category: 'Refund Sebagian POS',
+            accountId:
+              existing.financeAccountId || resolvePosFinanceAccountId(existing.paymentMethod),
+            amount: refundDelta,
+            description: `Refund sebagian ${existing.invoiceNo} (${refundedSummaryParts.join(', ')}) — ${reason}`,
+            reference: existing.invoiceNo,
+            source: 'pos',
+            createdBy: actorName,
+          }
+        : null
+
+    mutateLocal((prev) => ({
+      ...prev,
+      products: input.restock
+        ? prev.products.map((prod) => {
+            const addBack = restockMap[prod.id] || 0
+            return addBack > 0 ? { ...prod, stock: prod.stock + addBack } : prod
+          })
+        : prev.products,
+      posTransactions: prev.posTransactions.map((t) => (t.id === updatedTx.id ? updatedTx : t)),
+      financeTransactions: finEntry
+        ? [finEntry, ...prev.financeTransactions]
+        : prev.financeTransactions,
+    }))
+
+    pushNotification(
+      'transaction',
+      `Refund Sebagian • ${updatedTx.invoiceNo}`,
+      `-${formatRupiah(refundDelta)} (${refundedSummaryParts.join(', ')}) • Alasan: ${reason}`
+    )
+    return updatedTx
+  }
+
+  const editPosTransaction = async (input: PosEditTransactionInput): Promise<PosTransaction> => {
+    assertCanModifyPosTransaction()
+    const reason = input.reason.trim()
+    if (!reason) throw new Error('Alasan edit transaksi wajib diisi.')
+
+    const cleanedItems = input.items
+      .filter((i) => i.qty > 0)
+      .map((i) => ({
+        ...i,
+        qty: Math.floor(i.qty),
+        subtotal: i.price * Math.floor(i.qty),
+      }))
+    if (cleanedItems.length === 0) {
+      throw new Error(
+        'Minimal harus ada 1 item. Gunakan fitur Cancel/Refund Penuh untuk membatalkan semua item.'
+      )
+    }
+
+    if (isCloud) {
+      const updated = await runCloudAction<PosTransaction>('posEditTransaction', {
+        ...input,
+        items: cleanedItems,
+        reason,
+      })
+      pushNotification(
+        'transaction',
+        `Transaksi Diedit • ${updated.invoiceNo}`,
+        `Total: ${formatRupiah(updated.total)} (${updated.paymentMethod}) • Alasan: ${reason}`
+      )
+      return updated
+    }
+
+    const existing = db.posTransactions.find((t) => t.id === input.transactionId)
+    if (!existing) throw new Error('Transaksi tidak ditemukan.')
+    if (existing.status === 'cancelled' || existing.status === 'refunded') {
+      throw new Error('Transaksi yang sudah dibatalkan/direfund penuh tidak dapat diedit.')
+    }
+
+    const oldQtyMap: Record<string, number> = {}
+    existing.items.forEach((i) => {
+      oldQtyMap[i.productId] = (oldQtyMap[i.productId] || 0) + i.qty
+    })
+    const newQtyMap: Record<string, number> = {}
+    cleanedItems.forEach((i) => {
+      newQtyMap[i.productId] = (newQtyMap[i.productId] || 0) + i.qty
+    })
+
+    if (input.adjustStock) {
+      for (const pid of Object.keys(newQtyMap)) {
+        const delta = (newQtyMap[pid] || 0) - (oldQtyMap[pid] || 0)
+        if (delta > 0) {
+          const prod = db.products.find((p) => p.id === pid)
+          if (prod && prod.stock < delta) {
+            throw new Error(
+              `Stok ${prod.name} tidak cukup untuk menambah ${delta} qty (sisa ${prod.stock}).`
+            )
+          }
+        }
+      }
+    }
+
+    const actorName = session?.user.name || 'Kasir'
+    const actorRole = session?.user.role || 'kasir'
+    const nowIso = new Date().toISOString()
+    const oldTotal = existing.total
+    const oldMethod = existing.paymentMethod
+    const newMethod = input.paymentMethod
+    const newAccId = resolvePosFinanceAccountId(
+      newMethod,
+      input.financeAccountId || (newMethod === oldMethod ? existing.financeAccountId : undefined)
+    )
+
+    const oldTaxable = Math.max(0, existing.subtotal - existing.discount)
+    const effTaxRate = oldTaxable > 0 && existing.tax > 0 ? existing.tax / oldTaxable : 0
+    const newSubtotal = cleanedItems.reduce((s, i) => s + i.subtotal, 0)
+    const discPct =
+      input.discountPercent !== undefined ? input.discountPercent : existing.discountPercent || 0
+    const newDiscount =
+      input.discount !== undefined
+        ? Math.min(input.discount, newSubtotal)
+        : discPct > 0
+        ? Math.round((newSubtotal * discPct) / 100)
+        : Math.min(existing.discount, newSubtotal)
+    const newTax = effTaxRate > 0 ? Math.round((newSubtotal - newDiscount) * effTaxRate) : 0
+    const newTotal = Math.max(0, newSubtotal - newDiscount + newTax)
+    const newTotalCost = cleanedItems.reduce((s, i) => s + (i.buyPrice || 0) * i.qty, 0)
+    const newGrossProfit = newTotal - newTotalCost
+    const amountDelta = newTotal - oldTotal
+
+    const summaryParts: string[] = []
+    if (newMethod !== oldMethod) summaryParts.push(`Metode: ${oldMethod} → ${newMethod}`)
+    if (amountDelta !== 0) {
+      summaryParts.push(
+        `Total: ${formatRupiah(oldTotal)} → ${formatRupiah(newTotal)}`
+      )
+    }
+    if (summaryParts.length === 0) summaryParts.push('Item/catatan diperbarui')
+
+    const logEntry: PosTransactionLogEntry = {
+      at: nowIso,
+      by: actorName,
+      role: actorRole,
+      action: 'edit',
+      reason,
+      summary: summaryParts.join(' • '),
+      amountDelta,
+      restocked: input.adjustStock,
+    }
+
+    const newPaidAmount =
+      newMethod === 'Tunai' ? Math.max(newTotal, existing.paidAmount) : newTotal
+    const updatedTx: PosTransaction = {
+      ...existing,
+      items: cleanedItems,
+      subtotal: newSubtotal,
+      discount: newDiscount,
+      discountPercent: discPct,
+      tax: newTax,
+      total: newTotal,
+      totalCost: newTotalCost,
+      grossProfit: newGrossProfit,
+      paymentMethod: newMethod,
+      financeAccountId: newAccId,
+      notes: input.notes !== undefined ? input.notes : existing.notes,
+      paidAmount: newPaidAmount,
+      changeAmount: Math.max(0, newPaidAmount - newTotal),
+      updatedAt: nowIso,
+      updatedBy: actorName,
+      adjustmentLogs: [...(existing.adjustmentLogs || []), logEntry],
+    }
+
+    mutateLocal((prev) => {
+      let updatedIncome = false
+      const nextFinance = prev.financeTransactions.map((f) => {
+        if (!updatedIncome && f.source === 'pos' && f.reference === existing.invoiceNo && f.type === 'income') {
+          updatedIncome = true
+          return {
+            ...f,
+            accountId: newAccId,
+            amount: Math.max(0, f.amount + amountDelta),
+            description: `Penjualan Kasir ${existing.invoiceNo} (${existing.customerName || 'Umum'}) [Diedit]`,
+          }
+        }
+        return f
+      })
+
+      return {
+        ...prev,
+        products: input.adjustStock
+          ? prev.products.map((prod) => {
+              const delta = (newQtyMap[prod.id] || 0) - (oldQtyMap[prod.id] || 0)
+              if (delta === 0) return prod
+              return { ...prod, stock: Math.max(0, prod.stock - delta) }
+            })
+          : prev.products,
+        posTransactions: prev.posTransactions.map((t) => (t.id === updatedTx.id ? updatedTx : t)),
+        financeTransactions: nextFinance,
+      }
+    })
+
+    pushNotification(
+      'transaction',
+      `Transaksi Diedit • ${updatedTx.invoiceNo}`,
+      `${summaryParts.join(' • ')} • Alasan: ${reason}`
+    )
+    return updatedTx
   }
 
   // ===== FINANCE ACTIONS =====
@@ -1558,6 +1978,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       deleteProduct,
       uploadProductImage,
       createPosTransaction,
+      refundOrCancelPosTransaction,
+      editPosTransaction,
       addFinanceTransaction,
       deleteFinanceTransaction,
       addFinanceAccount,

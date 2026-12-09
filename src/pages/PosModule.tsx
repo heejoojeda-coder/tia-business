@@ -72,7 +72,43 @@ import {
   shareReportWithPdfToWhatsApp,
 } from '../utils/shiftReportPdf'
 import { MenuHppModal } from '../components/pos/MenuHppModal'
+import { PosTransactionManageModal } from '../components/pos/PosTransactionManageModal'
 import { ResepDetailModal } from '../components/pos/ResepDetailModal'
+
+const isTxVoided = (tx: PosTransaction) =>
+  tx.status === 'cancelled' || tx.status === 'refunded'
+
+const renderTxStatusBadge = (tx: PosTransaction) => {
+  if (tx.status === 'cancelled') {
+    return (
+      <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-extrabold uppercase border border-rose-200">
+        Batal
+      </span>
+    )
+  }
+  if (tx.status === 'refunded') {
+    return (
+      <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-extrabold uppercase border border-rose-200">
+        Refund
+      </span>
+    )
+  }
+  if (tx.status === 'partial_refund') {
+    return (
+      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold uppercase border border-amber-200">
+        Refund Sebagian
+      </span>
+    )
+  }
+  if (tx.adjustmentLogs && tx.adjustmentLogs.length > 0) {
+    return (
+      <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[9px] font-extrabold uppercase border border-sky-200">
+        Diedit
+      </span>
+    )
+  }
+  return null
+}
 
 type PosMainTab = 'dashboard' | 'pos' | 'menu' | 'reports'
 type MenuSubTab = 'daftar' | 'bahan' | 'simulasi'
@@ -109,6 +145,7 @@ function computeBrandSummary(
   let trxCount = 0
 
   transactions.forEach((tx) => {
+    if (isTxVoided(tx)) return
     const matchedItems = tx.items.filter((it) => {
       const b = inferProductBrand(it)
       return targetBrand === 'ALL' || b === targetBrand
@@ -137,7 +174,22 @@ interface PosModuleProps {
 }
 
 export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateSubPage }) => {
-  const { db, session, myEmployee, myTodayAttendance, createPosTransaction, addProduct, updateProduct, deleteProduct } = useApp()
+  const {
+    db,
+    session,
+    myEmployee,
+    myTodayAttendance,
+    createPosTransaction,
+    refundOrCancelPosTransaction,
+    editPosTransaction,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+  } = useApp()
+
+  const canManageTransactions =
+    session?.user.role === 'owner' || session?.user.role === 'kasir'
+  const [managingTx, setManagingTx] = useState<PosTransaction | null>(null)
 
   const [localMainTab, setLocalMainTab] = useState<PosMainTab>('dashboard')
   const [localMenuSubTab, setLocalMenuSubTab] = useState<MenuSubTab>('daftar')
@@ -388,7 +440,9 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   // Dashboard Metrics (Hari Ini)
   const todayTransactions = useMemo(() => {
     const todayStr = new Date().toDateString()
-    return db.posTransactions.filter((t) => new Date(t.date).toDateString() === todayStr)
+    return db.posTransactions.filter(
+      (t) => !isTxVoided(t) && new Date(t.date).toDateString() === todayStr
+    )
   }, [db.posTransactions])
 
   const todayAll = useMemo(
@@ -412,7 +466,9 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     const y = new Date()
     y.setDate(y.getDate() - 1)
     const yStr = y.toDateString()
-    return db.posTransactions.filter((t) => new Date(t.date).toDateString() === yStr)
+    return db.posTransactions.filter(
+      (t) => !isTxVoided(t) && new Date(t.date).toDateString() === yStr
+    )
   }, [db.posTransactions])
 
   const yesterdayOmset = useMemo(
@@ -719,10 +775,11 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   }, [db.posTransactions, reportPeriod, reportDate])
 
   const reportPaymentBreakdown = useMemo(() => {
+    const activePeriod = periodTransactions.filter((tx) => !isTxVoided(tx))
     const list =
       reportBrandFilter === 'ALL'
-        ? periodTransactions
-        : periodTransactions.filter((tx) =>
+        ? activePeriod
+        : activePeriod.filter((tx) =>
             tx.items.some((it) => inferProductBrand(it) === reportBrandFilter)
           )
     const map = new Map<string, { method: string; count: number; total: number }>()
@@ -956,6 +1013,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
   const bestSellers = useMemo(() => {
     const map: Record<string, { name: string; brand: ProductBrand; qty: number; omset: number }> = {}
     periodTransactions.forEach((tx) => {
+      if (isTxVoided(tx)) return
       tx.items.forEach((it) => {
         const b = inferProductBrand(it)
         if (reportBrandFilter !== 'ALL' && b !== reportBrandFilter) return
@@ -982,7 +1040,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     jedaShare: jedaShareReport,
     paymentBreakdown: reportPaymentBreakdown,
     bestSellers,
-    transactions: visibleReportTransactions,
+    transactions: visibleReportTransactions.filter((t) => !isTxVoided(t)),
     products: db.products,
   })
 
@@ -2812,14 +2870,16 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       new Set(tx.items.map((it) => inferProductBrand(it)))
                     )
                     const itemCount = tx.items.reduce((s, it) => s + it.qty, 0)
+                    const voided = isTxVoided(tx)
                     return (
-                      <div key={tx.id} className="py-3 space-y-2">
+                      <div key={tx.id} className={`py-3 space-y-2 ${voided ? 'opacity-70' : ''}`}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="mds-numeric text-xs font-extrabold text-[#0F172A]">
                                 {tx.invoiceNo}
                               </span>
+                              {renderTxStatusBadge(tx)}
                               {brandsInTx.map((b) => (
                                 <span
                                   key={b}
@@ -2839,10 +2899,25 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                             </div>
                           </div>
                           <div className="flex flex-col items-end gap-1.5 shrink-0">
-                            <span className="mds-numeric text-xs font-extrabold text-[#047857]">
+                            <span
+                              className={`mds-numeric text-xs font-extrabold ${
+                                voided ? 'line-through text-rose-500' : 'text-[#047857]'
+                              }`}
+                            >
                               {formatRupiah(tx.total)}
                             </span>
                             <div className="flex items-center gap-1.5">
+                              {canManageTransactions && (
+                                <button
+                                  type="button"
+                                  onClick={() => setManagingTx(tx)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] cursor-pointer"
+                                  title="Edit, cancel sebagian, atau refund transaksi"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>{voided ? 'Log' : 'Kelola'}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => openReceiptPreview(tx, true)}
@@ -2894,11 +2969,18 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                         const brandsInTx = Array.from(
                           new Set(tx.items.map((it) => inferProductBrand(it)))
                         )
+                        const voided = isTxVoided(tx)
                         return (
-                          <tr key={tx.id} className="hover:bg-slate-50/70">
+                          <tr
+                            key={tx.id}
+                            className={`hover:bg-slate-50/70 ${voided ? 'bg-rose-50/30 opacity-75' : ''}`}
+                          >
                             <td className="px-4 py-2.5">
-                              <div className="mds-numeric font-bold text-[#0F172A]">
-                                {tx.invoiceNo}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="mds-numeric font-bold text-[#0F172A]">
+                                  {tx.invoiceNo}
+                                </span>
+                                {renderTxStatusBadge(tx)}
                               </div>
                               <div className="text-[10px] text-[#64748B]">
                                 {formatDateTime(tx.date)} • {tx.customerName}
@@ -2921,11 +3003,26 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                             <td className="px-4 py-2.5 text-[#475569] font-semibold">
                               {tx.paymentMethod}
                             </td>
-                            <td className="px-4 py-2.5 text-right mds-numeric font-extrabold text-[#047857]">
+                            <td
+                              className={`px-4 py-2.5 text-right mds-numeric font-extrabold ${
+                                voided ? 'line-through text-rose-500' : 'text-[#047857]'
+                              }`}
+                            >
                               {formatRupiah(tx.total)}
                             </td>
                             <td className="px-4 py-2.5 text-right">
                               <div className="inline-flex items-center justify-end gap-1.5">
+                                {canManageTransactions && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setManagingTx(tx)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] cursor-pointer"
+                                    title="Edit, cancel sebagian, atau refund transaksi"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    <span>{voided ? 'Log' : 'Kelola'}</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => openReceiptPreview(tx, true)}
@@ -3238,16 +3335,20 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                     new Set(tx.items.map((it) => inferProductBrand(it)))
                   )
                   const totalQty = tx.items.reduce((s, it) => s + it.qty, 0)
+                  const voided = isTxVoided(tx)
                   return (
                     <div
                       key={tx.id}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      className={`py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                        voided ? 'opacity-70' : ''
+                      }`}
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="mds-numeric text-xs font-extrabold text-[#0F172A]">
                             {tx.invoiceNo}
                           </span>
+                          {renderTxStatusBadge(tx)}
                           {brandsInTx.map((b) => (
                             <span
                               key={b}
@@ -3272,9 +3373,24 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       </div>
 
                       <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                        <span className="mds-numeric text-xs font-extrabold text-[#047857] mr-1">
+                        <span
+                          className={`mds-numeric text-xs font-extrabold mr-1 ${
+                            voided ? 'line-through text-rose-500' : 'text-[#047857]'
+                          }`}
+                        >
                           {formatRupiah(tx.total)}
                         </span>
+                        {canManageTransactions && (
+                          <button
+                            type="button"
+                            onClick={() => setManagingTx(tx)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] cursor-pointer"
+                            title="Edit, cancel sebagian, atau refund transaksi"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>{voided ? 'Log' : 'Kelola'}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openReceiptPreview(tx, true)}
@@ -3306,8 +3422,12 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                 transaksi selesai
               </span>
               <span className="mds-numeric font-extrabold text-[#047857]">
-                Total:{' '}
-                {formatRupiah(reprintTransactions.reduce((sum, tx) => sum + tx.total, 0))}
+                Total Aktif:{' '}
+                {formatRupiah(
+                  reprintTransactions
+                    .filter((tx) => !isTxVoided(tx))
+                    .reduce((sum, tx) => sum + tx.total, 0)
+                )}
               </span>
             </div>
           </div>
@@ -3348,6 +3468,16 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         checkIn={myTodayAttendance?.checkIn}
         checkOut={myTodayAttendance?.checkOut}
         onClose={() => setShiftReportOpen(false)}
+      />
+
+      <PosTransactionManageModal
+        transaction={managingTx}
+        products={db.products}
+        financeAccounts={db.financeAccounts}
+        canManage={canManageTransactions}
+        onClose={() => setManagingTx(null)}
+        onRefundOrCancel={refundOrCancelPosTransaction}
+        onEditTransaction={editPosTransaction}
       />
     </div>
   )

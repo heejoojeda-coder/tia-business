@@ -91,6 +91,19 @@ export type PaymentMethod =
   | 'Kartu Debit'
 export type OrderType = 'Dine In' | 'Take Away'
 
+export type PosTransactionStatus = 'completed' | 'partial_refund' | 'refunded' | 'cancelled'
+
+export interface PosTransactionLogEntry {
+  at: string // ISO string
+  by: string
+  role: UserRole
+  action: 'edit' | 'partial_refund' | 'refund' | 'cancel'
+  reason: string
+  summary: string
+  amountDelta?: number
+  restocked?: boolean
+}
+
 export interface PosTransaction {
   id: string
   invoiceNo: string
@@ -112,6 +125,35 @@ export interface PosTransaction {
   paymentMethod: PaymentMethod
   financeAccountId?: string
   notes?: string
+  status?: PosTransactionStatus
+  refundedAmount?: number
+  cancelledAt?: string
+  cancelledBy?: string
+  cancelReason?: string
+  updatedAt?: string
+  updatedBy?: string
+  adjustmentLogs?: PosTransactionLogEntry[]
+}
+
+export interface PosRefundCancelInput {
+  transactionId: string
+  mode: 'cancel' | 'refund' | 'partial_refund'
+  reason: string
+  restock: boolean
+  /** Khusus partial_refund: daftar item & qty yang dibatalkan/direfund */
+  refundItems?: { productId: string; qty: number }[]
+}
+
+export interface PosEditTransactionInput {
+  transactionId: string
+  paymentMethod: PaymentMethod
+  financeAccountId?: string
+  items: PosCartItem[]
+  discount?: number
+  discountPercent?: number
+  notes?: string
+  reason: string
+  adjustStock: boolean
 }
 
 // ===== MODULE 2: FINANCE (MANAJEMEN KEUANGAN) =====

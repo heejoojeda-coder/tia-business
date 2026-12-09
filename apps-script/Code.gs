@@ -30,6 +30,7 @@ const SCHEMA = {
     'id', 'invoiceNo', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount',
     'tax', 'total', 'paidAmount', 'changeAmount', 'paymentMethod', 'financeAccountId', 'notes',
     'orderType', 'tableNumber', 'discountPercent', 'totalCost', 'grossProfit',
+    'status', 'refundedAmount', 'cancelledAt', 'cancelledBy', 'cancelReason', 'updatedAt', 'updatedBy', 'adjustmentLogs',
   ],
   financeAccounts: ['id', 'name', 'type', 'accountNumber', 'initialBalance'],
   financeTransactions: [
@@ -88,12 +89,13 @@ const SHEET_NAMES = {
 const NUMBER_FIELDS = [
   'buyPrice', 'sellPrice', 'stock', 'minStock', 'overheadCost', 'targetMargin', 'subtotal', 'discount',
   'discountPercent', 'tax', 'total', 'totalCost', 'grossProfit', 'paidAmount', 'changeAmount',
+  'refundedAmount',
   'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary',
   'checkInLat', 'checkInLng', 'checkInDistance', 'checkOutLat', 'checkOutLng', 'checkOutDistance', 'totalDays',
 ];
 const DECIMAL_FIELDS = ['checkInLat', 'checkInLng', 'checkOutLat', 'checkOutLng'];
 const BOOL_FIELDS = ['active'];
-const JSON_FIELDS = ['items', 'recipeIngredients'];
+const JSON_FIELDS = ['items', 'recipeIngredients', 'adjustmentLogs'];
 const ROLES = ['owner', 'kasir', 'keuangan', 'hrd'];
 
 const DEFAULT_SETTINGS = {
@@ -220,6 +222,10 @@ function handle_(action, p, user) {
       return deleteGeneric_(p.collection, p.id, user);
     case 'posCheckout':
       return posCheckout_(p, user);
+    case 'posRefundOrCancel':
+      return posRefundOrCancel_(p, user);
+    case 'posEditTransaction':
+      return posEditTransaction_(p, user);
     case 'uploadProductImage':
       return uploadProductImage_(p, user);
     case 'upsertAttendance':
@@ -608,6 +614,9 @@ function posCheckout_(p, user) {
     paymentMethod: p.paymentMethod || 'Tunai',
     financeAccountId: accId,
     notes: p.notes || '',
+    status: 'completed',
+    refundedAmount: 0,
+    adjustmentLogs: [],
   };
   upsertRow_('posTransactions', tx);
 
@@ -623,6 +632,361 @@ function posCheckout_(p, user) {
     source: 'pos',
     createdBy: user.name,
   });
+  return tx;
+}
+
+function requireOwnerOrCashier_(user) {
+  requirePerm_(user, 'pos');
+  if (user.role !== 'owner' && user.role !== 'kasir') {
+    throw new Error('Hanya Owner atau Kasir yang dapat mengubah/membatalkan transaksi.');
+  }
+}
+
+function resolvePosAccountId_(paymentMethod, financeAccountId) {
+  const accounts = readAll_('financeAccounts');
+  const pick = function (t) {
+    const a = accounts.find(function (x) { return x.type === t; });
+    return a ? a.id : '';
+  };
+  return (
+    financeAccountId ||
+    (paymentMethod === 'Tunai'
+      ? pick('cash')
+      : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].indexOf(paymentMethod) >= 0
+      ? pick('ewallet')
+      : pick('bank')) ||
+    (accounts[0] ? accounts[0].id : '')
+  );
+}
+
+function posRefundOrCancel_(p, user) {
+  requireOwnerOrCashier_(user);
+  const reason = String((p && p.reason) || '').trim();
+  if (!reason) throw new Error('Alasan pembatalan/refund wajib diisi.');
+
+  const allTx = readAll_('posTransactions');
+  const tx = allTx.find(function (x) { return x.id === p.transactionId; });
+  if (!tx) throw new Error('Transaksi tidak ditemukan.');
+  if (tx.status === 'cancelled' || tx.status === 'refunded') {
+    throw new Error('Transaksi ini sudah dibatalkan/direfund penuh.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const mode = p.mode || 'refund';
+  const restock = p.restock !== false;
+  const products = readAll_('products');
+  const prodById = {};
+  products.forEach(function (x) { prodById[x.id] = x; });
+
+  const oldItems = Array.isArray(tx.items) ? tx.items : [];
+  const logs = Array.isArray(tx.adjustmentLogs) ? tx.adjustmentLogs.slice() : [];
+  const localDate = p.localDate || todayStr_();
+
+  // Tentukan apakah penuh atau sebagian
+  let isFull = mode === 'cancel' || mode === 'refund';
+  let refundMap = {};
+  if (!isFull) {
+    const reqItems = Array.isArray(p.refundItems) ? p.refundItems : [];
+    reqItems.forEach(function (r) {
+      const q = Math.max(0, Math.floor(Number(r.qty) || 0));
+      if (q > 0) refundMap[r.productId] = (refundMap[r.productId] || 0) + q;
+    });
+    const hasAny = Object.keys(refundMap).length > 0;
+    if (!hasAny) throw new Error('Pilih minimal 1 item untuk dibatalkan/direfund.');
+
+    let allRemoved = true;
+    oldItems.forEach(function (it) {
+      const rq = Math.min(Number(it.qty) || 0, refundMap[it.productId] || 0);
+      if ((Number(it.qty) || 0) - rq > 0) allRemoved = false;
+    });
+    if (allRemoved) isFull = true;
+  }
+
+  if (isFull) {
+    const finalStatus = mode === 'cancel' ? 'cancelled' : 'refunded';
+    const refundAmount = Number(tx.total) || 0;
+    if (restock) {
+      oldItems.forEach(function (it) {
+        const prod = prodById[it.productId];
+        if (prod) {
+          prod.stock = Number(prod.stock || 0) + Number(it.qty || 0);
+          upsertRow_('products', prod);
+        }
+      });
+    }
+
+    logs.push({
+      at: nowIso,
+      by: user.name,
+      role: user.role,
+      action: mode === 'cancel' ? 'cancel' : 'refund',
+      reason: reason,
+      summary: (mode === 'cancel' ? 'Cancel penuh' : 'Refund penuh') + ' seluruh item (' + oldItems.length + ' menu)',
+      amountDelta: -refundAmount,
+      restocked: restock,
+    });
+
+    tx.status = finalStatus;
+    tx.refundedAmount = (Number(tx.refundedAmount) || 0) + refundAmount;
+    tx.cancelledAt = nowIso;
+    tx.cancelledBy = user.name;
+    tx.cancelReason = reason;
+    tx.updatedAt = nowIso;
+    tx.updatedBy = user.name;
+    tx.adjustmentLogs = logs;
+    upsertRow_('posTransactions', tx);
+
+    if (refundAmount > 0) {
+      upsertRow_('financeTransactions', {
+        id: newId_('fin'),
+        date: localDate,
+        type: 'expense',
+        category: mode === 'cancel' ? 'Batal Order POS' : 'Refund Penjualan POS',
+        accountId: tx.financeAccountId || resolvePosAccountId_(tx.paymentMethod, ''),
+        amount: refundAmount,
+        description: (mode === 'cancel' ? 'Batal Order ' : 'Refund ') + tx.invoiceNo + ' — ' + reason,
+        reference: tx.invoiceNo,
+        source: 'pos',
+        createdBy: user.name,
+      });
+    }
+    return tx;
+  }
+
+  // Partial refund per item
+  const remainingItems = [];
+  const refundedSummaryParts = [];
+  oldItems.forEach(function (it) {
+    const origQty = Number(it.qty) || 0;
+    const rq = Math.min(origQty, refundMap[it.productId] || 0);
+    if (rq > 0) {
+      refundedSummaryParts.push(rq + 'x ' + it.name);
+      if (restock) {
+        const prod = prodById[it.productId];
+        if (prod) {
+          prod.stock = Number(prod.stock || 0) + rq;
+          upsertRow_('products', prod);
+        }
+      }
+    }
+    const remQty = origQty - rq;
+    if (remQty > 0) {
+      remainingItems.push({
+        productId: it.productId,
+        sku: it.sku,
+        name: it.name,
+        brand: it.brand,
+        price: Number(it.price) || 0,
+        buyPrice: Number(it.buyPrice) || 0,
+        qty: remQty,
+        subtotal: (Number(it.price) || 0) * remQty,
+        note: it.note || '',
+      });
+    }
+  });
+
+  const oldTotal = Number(tx.total) || 0;
+  const oldSubtotal = Number(tx.subtotal) || 0;
+  const oldTaxable = Math.max(0, oldSubtotal - (Number(tx.discount) || 0));
+  const effTaxRate = oldTaxable > 0 && Number(tx.tax) > 0 ? Number(tx.tax) / oldTaxable : 0;
+
+  const newSubtotal = remainingItems.reduce(function (s, i) { return s + i.subtotal; }, 0);
+  const discPct = Number(tx.discountPercent) || 0;
+  const newDiscount = discPct > 0
+    ? Math.round((newSubtotal * discPct) / 100)
+    : Math.min(Number(tx.discount) || 0, newSubtotal);
+  const newTax = effTaxRate > 0 ? Math.round((newSubtotal - newDiscount) * effTaxRate) : 0;
+  const newTotal = Math.max(0, newSubtotal - newDiscount + newTax);
+  const newTotalCost = remainingItems.reduce(function (s, i) { return s + (Number(i.buyPrice) || 0) * i.qty; }, 0);
+  const newGrossProfit = newTotal - newTotalCost;
+  const refundDelta = Math.max(0, oldTotal - newTotal);
+
+  logs.push({
+    at: nowIso,
+    by: user.name,
+    role: user.role,
+    action: 'partial_refund',
+    reason: reason,
+    summary: 'Cancel/refund sebagian: ' + refundedSummaryParts.join(', '),
+    amountDelta: -refundDelta,
+    restocked: restock,
+  });
+
+  tx.items = remainingItems;
+  tx.subtotal = newSubtotal;
+  tx.discount = newDiscount;
+  tx.tax = newTax;
+  tx.total = newTotal;
+  tx.totalCost = newTotalCost;
+  tx.grossProfit = newGrossProfit;
+  tx.paidAmount = Math.max(newTotal, (Number(tx.paidAmount) || 0) - refundDelta);
+  tx.changeAmount = Math.max(0, tx.paidAmount - newTotal);
+  tx.status = 'partial_refund';
+  tx.refundedAmount = (Number(tx.refundedAmount) || 0) + refundDelta;
+  tx.updatedAt = nowIso;
+  tx.updatedBy = user.name;
+  tx.adjustmentLogs = logs;
+  upsertRow_('posTransactions', tx);
+
+  if (refundDelta > 0) {
+    upsertRow_('financeTransactions', {
+      id: newId_('fin'),
+      date: localDate,
+      type: 'expense',
+      category: 'Refund Sebagian POS',
+      accountId: tx.financeAccountId || resolvePosAccountId_(tx.paymentMethod, ''),
+      amount: refundDelta,
+      description: 'Refund sebagian ' + tx.invoiceNo + ' (' + refundedSummaryParts.join(', ') + ') — ' + reason,
+      reference: tx.invoiceNo,
+      source: 'pos',
+      createdBy: user.name,
+    });
+  }
+  return tx;
+}
+
+function posEditTransaction_(p, user) {
+  requireOwnerOrCashier_(user);
+  const reason = String((p && p.reason) || '').trim();
+  if (!reason) throw new Error('Alasan edit transaksi wajib diisi.');
+
+  const allTx = readAll_('posTransactions');
+  const tx = allTx.find(function (x) { return x.id === p.transactionId; });
+  if (!tx) throw new Error('Transaksi tidak ditemukan.');
+  if (tx.status === 'cancelled' || tx.status === 'refunded') {
+    throw new Error('Transaksi yang sudah dibatalkan/direfund penuh tidak dapat diedit.');
+  }
+
+  const newItemsRaw = Array.isArray(p.items) ? p.items : [];
+  const newItems = newItemsRaw
+    .filter(function (i) { return Number(i.qty) > 0; })
+    .map(function (i) {
+      const qty = Math.floor(Number(i.qty));
+      const price = Number(i.price) || 0;
+      return {
+        productId: i.productId,
+        sku: i.sku || '',
+        name: i.name || '',
+        brand: i.brand,
+        price: price,
+        buyPrice: Number(i.buyPrice) || 0,
+        qty: qty,
+        subtotal: price * qty,
+        note: i.note || '',
+      };
+    });
+  if (!newItems.length) {
+    throw new Error('Minimal harus ada 1 item. Gunakan fitur Cancel/Refund Penuh untuk membatalkan semua item.');
+  }
+
+  const adjustStock = p.adjustStock !== false;
+  const oldItems = Array.isArray(tx.items) ? tx.items : [];
+  if (adjustStock) {
+    const products = readAll_('products');
+    const prodById = {};
+    products.forEach(function (x) { prodById[x.id] = x; });
+
+    const oldQtyMap = {};
+    oldItems.forEach(function (it) { oldQtyMap[it.productId] = (oldQtyMap[it.productId] || 0) + Number(it.qty || 0); });
+    const newQtyMap = {};
+    newItems.forEach(function (it) { newQtyMap[it.productId] = (newQtyMap[it.productId] || 0) + Number(it.qty || 0); });
+
+    const touchedIds = {};
+    Object.keys(oldQtyMap).forEach(function (k) { touchedIds[k] = true; });
+    Object.keys(newQtyMap).forEach(function (k) { touchedIds[k] = true; });
+
+    // Validasi stok terlebih dahulu jika ada penambahan qty
+    Object.keys(touchedIds).forEach(function (pid) {
+      const delta = (newQtyMap[pid] || 0) - (oldQtyMap[pid] || 0);
+      if (delta > 0) {
+        const prod = prodById[pid];
+        if (prod && Number(prod.stock || 0) < delta) {
+          throw new Error('Stok ' + prod.name + ' tidak cukup untuk menambah ' + delta + ' qty (sisa ' + prod.stock + ').');
+        }
+      }
+    });
+
+    // Terapkan perubahan stok
+    Object.keys(touchedIds).forEach(function (pid) {
+      const delta = (newQtyMap[pid] || 0) - (oldQtyMap[pid] || 0);
+      if (delta !== 0 && prodById[pid]) {
+        prodById[pid].stock = Math.max(0, Number(prodById[pid].stock || 0) - delta);
+        upsertRow_('products', prodById[pid]);
+      }
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  const oldTotal = Number(tx.total) || 0;
+  const oldMethod = tx.paymentMethod || 'Tunai';
+  const newMethod = p.paymentMethod || oldMethod;
+  const newAccId = resolvePosAccountId_(newMethod, p.financeAccountId || (newMethod === oldMethod ? tx.financeAccountId : ''));
+
+  const oldSubtotal = Number(tx.subtotal) || 0;
+  const oldTaxable = Math.max(0, oldSubtotal - (Number(tx.discount) || 0));
+  const effTaxRate = oldTaxable > 0 && Number(tx.tax) > 0 ? Number(tx.tax) / oldTaxable : 0;
+
+  const newSubtotal = newItems.reduce(function (s, i) { return s + i.subtotal; }, 0);
+  const discPct = p.discountPercent !== undefined ? Number(p.discountPercent) || 0 : Number(tx.discountPercent) || 0;
+  const newDiscount =
+    p.discount !== undefined
+      ? Math.min(Number(p.discount) || 0, newSubtotal)
+      : discPct > 0
+      ? Math.round((newSubtotal * discPct) / 100)
+      : Math.min(Number(tx.discount) || 0, newSubtotal);
+  const newTax = effTaxRate > 0 ? Math.round((newSubtotal - newDiscount) * effTaxRate) : 0;
+  const newTotal = Math.max(0, newSubtotal - newDiscount + newTax);
+  const newTotalCost = newItems.reduce(function (s, i) { return s + (Number(i.buyPrice) || 0) * i.qty; }, 0);
+  const newGrossProfit = newTotal - newTotalCost;
+  const amountDelta = newTotal - oldTotal;
+
+  const summaryParts = [];
+  if (newMethod !== oldMethod) summaryParts.push('Metode: ' + oldMethod + ' → ' + newMethod);
+  if (amountDelta !== 0) summaryParts.push('Total berubah (' + (amountDelta > 0 ? '+' : '') + amountDelta + ')');
+  if (!summaryParts.length) summaryParts.push('Item/catatan diperbarui');
+
+  const logs = Array.isArray(tx.adjustmentLogs) ? tx.adjustmentLogs.slice() : [];
+  logs.push({
+    at: nowIso,
+    by: user.name,
+    role: user.role,
+    action: 'edit',
+    reason: reason,
+    summary: summaryParts.join(' • '),
+    amountDelta: amountDelta,
+    restocked: adjustStock,
+  });
+
+  tx.items = newItems;
+  tx.subtotal = newSubtotal;
+  tx.discount = newDiscount;
+  tx.discountPercent = discPct;
+  tx.tax = newTax;
+  tx.total = newTotal;
+  tx.totalCost = newTotalCost;
+  tx.grossProfit = newGrossProfit;
+  tx.paymentMethod = newMethod;
+  tx.financeAccountId = newAccId;
+  if (p.notes !== undefined) tx.notes = p.notes;
+  tx.paidAmount = newMethod === 'Tunai' ? Math.max(newTotal, Number(tx.paidAmount) || newTotal) : newTotal;
+  tx.changeAmount = Math.max(0, tx.paidAmount - newTotal);
+  tx.updatedAt = nowIso;
+  tx.updatedBy = user.name;
+  tx.adjustmentLogs = logs;
+  upsertRow_('posTransactions', tx);
+
+  // Sinkronkan entri pemasukan POS di Keuangan
+  const finList = readAll_('financeTransactions');
+  const incomeFin = finList.find(function (f) {
+    return f.source === 'pos' && f.reference === tx.invoiceNo && f.type === 'income';
+  });
+  if (incomeFin) {
+    incomeFin.accountId = newAccId;
+    incomeFin.amount = Math.max(0, Number(incomeFin.amount || 0) + amountDelta);
+    incomeFin.description = 'Penjualan Kasir ' + tx.invoiceNo + ' (' + (tx.customerName || 'Umum') + ') [Diedit]';
+    upsertRow_('financeTransactions', incomeFin);
+  }
+
   return tx;
 }
 

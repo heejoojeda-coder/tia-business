@@ -70,6 +70,7 @@ export function computeShiftSalesSummary(
   users: PortalUser[] = []
 ): ShiftSalesSummary {
   const dayTx = transactions.filter((tx) => {
+    if (tx.status === 'cancelled' || tx.status === 'refunded') return false
     const d = new Date(tx.date)
     if (Number.isNaN(d.getTime())) return false
     const txDateISO = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(

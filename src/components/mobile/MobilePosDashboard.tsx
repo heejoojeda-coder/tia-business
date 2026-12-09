@@ -210,7 +210,10 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
 
   const summary = useMemo(() => {
     const todayTransactions = db.posTransactions.filter(
-      (t) => new Date(t.date).toDateString() === todayDateStr
+      (t) =>
+        t.status !== 'cancelled' &&
+        t.status !== 'refunded' &&
+        new Date(t.date).toDateString() === todayDateStr
     )
 
     const todayAll = computeBrandSummary(todayTransactions, db.products, 'ALL')
@@ -226,7 +229,12 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
     yesterday.setDate(yesterday.getDate() - 1)
     const yesterdayStr = yesterday.toDateString()
     const yesterdayOmset = db.posTransactions
-      .filter((t) => new Date(t.date).toDateString() === yesterdayStr)
+      .filter(
+        (t) =>
+          t.status !== 'cancelled' &&
+          t.status !== 'refunded' &&
+          new Date(t.date).toDateString() === yesterdayStr
+      )
       .reduce((s, t) => s + (t.total || 0), 0)
 
     const omsetDeltaPct =
@@ -331,6 +339,7 @@ export const MobilePosDashboard: React.FC<MobilePosDashboardProps> = ({
 
     const txByYmd: Record<string, PosTransaction[]> = {}
     db.posTransactions.forEach((tx) => {
+      if (tx.status === 'cancelled' || tx.status === 'refunded') return
       const parsed = new Date(tx.date)
       if (Number.isNaN(parsed.getTime())) return
       const key = toLocalYmd(parsed)
