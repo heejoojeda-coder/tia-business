@@ -45,7 +45,7 @@ export interface SheetsApiResponse<T = unknown> {
   result?: T
   me?: PortalUser
   db?: Partial<DatabaseState>
-  meta?: { spreadsheetUrl?: string }
+  meta?: { spreadsheetUrl?: string; sessionExpiresAt?: number }
   code?: string
   error?: string
 }
@@ -198,4 +198,24 @@ export async function loginWithPasswordApi(
     throw err
   }
   return data
+}
+
+/**
+ * Cabut token sesi persistent di server saat pengguna Logout (best-effort).
+ */
+export async function logoutSessionApi(appsScriptUrl: string, token: string): Promise<void> {
+  const url = appsScriptUrl.trim()
+  if (!url || !token) return
+  try {
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'logout',
+        token,
+      }),
+    })
+  } catch {
+    // Abaikan error jaringan agar logout lokal tetap berjalan mulus
+  }
 }

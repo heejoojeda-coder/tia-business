@@ -159,6 +159,14 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
 
+    // Logout: cabut sesi persistent di server (best-effort)
+    if (body.action === 'logout') {
+      if (body.token) {
+        revokeSessionToken_(body.token);
+      }
+      return json_({ ok: true, result: { loggedOut: true } });
+    }
+
     // Login dengan Username / Email + Password (belum punya token)
     if (body.action === 'loginPassword') {
       const lockLogin = LockService.getScriptLock();
@@ -185,14 +193,31 @@ function doPost(e) {
     try {
       ensureSetup_();
       const user = resolveUser_(auth.email, body.name, body.action === 'bootstrap');
-      const result = handle_(body.action, body.payload || {}, user);
+      let result = handle_(body.action, body.payload || {}, user);
+      let sessionExpiresAt = auth.expiresAt || null;
+
+      // Saat login Google pertama kali (bootstrap dengan Google access_token),
+      // terbitkan token sesi jangka panjang (30 hari) agar tidak perlu login ulang tiap 1 jam.
+      if (body.action === 'bootstrap' && !auth.isSessionToken) {
+        const persistent = createPersistentSession_(user.email);
+        result = {
+          sessionToken: persistent.sessionToken,
+          expiresAt: persistent.expiresAt,
+        };
+        sessionExpiresAt = persistent.expiresAt;
+      }
+
       const me = resolveUser_(auth.email, null, false);
+      const responseMeta = meta_(me);
+      if (sessionExpiresAt) {
+        responseMeta.sessionExpiresAt = sessionExpiresAt;
+      }
       return json_({
         ok: true,
         result: result === undefined ? null : result,
         me: sanitizeUser_(me),
         db: snapshot_(me),
-        meta: meta_(me),
+        meta: responseMeta,
       });
     } finally {
       lock.releaseLock();
@@ -288,6 +313,110 @@ function sanitizeUser_(u) {
   return copy;
 }
 
+const SESSION_TTL_DAYS = 30;
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000; // 30 hari
+const SESSION_SLIDING_REFRESH_MS = 12 * 60 * 60 * 1000; // Perbarui expiry di server tiap 12 jam aktivitas
+const SESSION_CACHE_TTL_SEC = 21600; // 6 jam (batas maksimal CacheService sebagai L1 cache)
+const SESSION_PROP_PREFIX = 'sess_v2_';
+
+function sessionPropKey_(token) {
+  return SESSION_PROP_PREFIX + sha256_(String(token)).slice(0, 40);
+}
+
+function cleanupExpiredSessions_() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const all = props.getProperties();
+    const now = Date.now();
+    const keys = Object.keys(all);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k.indexOf(SESSION_PROP_PREFIX) !== 0) continue;
+      try {
+        const rec = JSON.parse(all[k]);
+        if (!rec || !rec.expiresAt || now > rec.expiresAt) {
+          props.deleteProperty(k);
+        }
+      } catch (e) {
+        props.deleteProperty(k);
+      }
+    }
+  } catch (e) {
+    // Abaikan error cleanup agar tidak menghambat login
+  }
+}
+
+function createPersistentSession_(email) {
+  cleanupExpiredSessions_();
+  const sessionToken =
+    'ses_' +
+    Utilities.getUuid().replace(/-/g, '') +
+    Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  const now = Date.now();
+  const expiresAt = now + SESSION_TTL_MS;
+  const record = {
+    email: String(email).toLowerCase(),
+    createdAt: now,
+    lastUsedAt: now,
+    expiresAt: expiresAt,
+  };
+  const serialized = JSON.stringify(record);
+  const propKey = sessionPropKey_(sessionToken);
+
+  PropertiesService.getScriptProperties().setProperty(propKey, serialized);
+  CacheService.getScriptCache().put(propKey, serialized, SESSION_CACHE_TTL_SEC);
+
+  return {
+    sessionToken: sessionToken,
+    expiresAt: expiresAt,
+  };
+}
+
+function revokeSessionToken_(token) {
+  if (!token || String(token).indexOf('ses_') !== 0) return;
+  const propKey = sessionPropKey_(token);
+  try {
+    PropertiesService.getScriptProperties().deleteProperty(propKey);
+  } catch (e) {
+    // ignore
+  }
+  try {
+    const cache = CacheService.getScriptCache();
+    cache.remove(propKey);
+    cache.remove('sess_' + token);
+  } catch (e) {
+    // ignore
+  }
+}
+
+function revokeUserSessions_(email) {
+  const target = String(email || '').trim().toLowerCase();
+  if (!target) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const cache = CacheService.getScriptCache();
+    const all = props.getProperties();
+    const now = Date.now();
+    const keys = Object.keys(all);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k.indexOf(SESSION_PROP_PREFIX) !== 0) continue;
+      try {
+        const rec = JSON.parse(all[k]);
+        if (!rec || rec.email === target || (rec.expiresAt && now > rec.expiresAt)) {
+          props.deleteProperty(k);
+          cache.remove(k);
+        }
+      } catch (e) {
+        props.deleteProperty(k);
+        cache.remove(k);
+      }
+    }
+  } catch (e) {
+    // ignore
+  }
+}
+
 function loginPassword_(p) {
   const identifier = String(p.identifier || '').trim().toLowerCase();
   const password = String(p.password || '');
@@ -319,14 +448,12 @@ function loginPassword_(p) {
   u.lastLogin = new Date().toISOString();
   upsertRow_('users', u);
 
-  const sessionToken = 'ses_' + Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
-  const ttlSec = 21600; // 6 jam
-  CacheService.getScriptCache().put('sess_' + sessionToken, JSON.stringify({ email: String(u.email).toLowerCase() }), ttlSec);
+  const persistent = createPersistentSession_(u.email);
 
   return {
     user: u,
-    sessionToken: sessionToken,
-    expiresAt: Date.now() + ttlSec * 1000,
+    sessionToken: persistent.sessionToken,
+    expiresAt: persistent.expiresAt,
   };
 }
 
@@ -334,11 +461,51 @@ function authenticate_(token) {
   if (!token) throw authError_('Token login tidak ditemukan. Silakan login ulang.');
   const cache = CacheService.getScriptCache();
 
-  // Sesi dari login Username & Password
+  // Sesi persistent (dari login Password maupun login Google)
   if (String(token).indexOf('ses_') === 0) {
-    const sessRaw = cache.get('sess_' + token);
-    if (!sessRaw) throw authError_('Sesi login telah berakhir. Silakan login kembali.');
-    return JSON.parse(sessRaw);
+    const propKey = sessionPropKey_(token);
+    let sessRaw = cache.get(propKey);
+    let fromCache = Boolean(sessRaw);
+    if (!sessRaw) {
+      sessRaw = PropertiesService.getScriptProperties().getProperty(propKey);
+    }
+    // Kompatibilitas sementara untuk sesi lama di CacheService sebelum upgrade
+    if (!sessRaw) {
+      const legacyRaw = cache.get('sess_' + token);
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        return { email: legacy.email, isSessionToken: true };
+      }
+      throw authError_('Sesi login telah berakhir. Silakan login kembali.');
+    }
+
+    const sess = JSON.parse(sessRaw);
+    const now = Date.now();
+    if (sess.expiresAt && now > sess.expiresAt) {
+      revokeSessionToken_(token);
+      throw authError_('Sesi login telah berakhir karena tidak aktif selama 30 hari. Silakan login kembali.');
+    }
+
+    // Sliding expiration: perpanjang 30 hari sejak aktivitas terakhir (hemat tulis tiap 12 jam)
+    if (!sess.lastUsedAt || now - sess.lastUsedAt >= SESSION_SLIDING_REFRESH_MS) {
+      sess.lastUsedAt = now;
+      sess.expiresAt = now + SESSION_TTL_MS;
+      const updated = JSON.stringify(sess);
+      PropertiesService.getScriptProperties().setProperty(propKey, updated);
+      cache.put(propKey, updated, SESSION_CACHE_TTL_SEC);
+    } else if (!fromCache) {
+      const remainingSec = Math.max(
+        60,
+        Math.min(SESSION_CACHE_TTL_SEC, Math.floor((sess.expiresAt - now) / 1000))
+      );
+      cache.put(propKey, sessRaw, remainingSec);
+    }
+
+    return {
+      email: sess.email,
+      expiresAt: sess.expiresAt,
+      isSessionToken: true,
+    };
   }
 
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token);
@@ -360,7 +527,7 @@ function authenticate_(token) {
   if (!info.email || String(info.email_verified) !== 'true') {
     throw authError_('Email akun Google belum terverifikasi.');
   }
-  const out = { email: String(info.email).toLowerCase() };
+  const out = { email: String(info.email).toLowerCase(), isSessionToken: false };
   cache.put(key, JSON.stringify(out), 600);
   return out;
 }
@@ -526,15 +693,23 @@ function upsertGeneric_(coll, record, user) {
       });
       if (dupUser) throw new Error('Username "' + rec.username + '" sudah dipakai pengguna lain.');
     }
+    let passwordChanged = false;
     if (record.password && String(record.password).trim() !== '') {
-      rec.passwordHash = sha256_(String(record.password));
+      const nextHash = sha256_(String(record.password));
+      passwordChanged = Boolean(existing && existing.passwordHash && existing.passwordHash !== nextHash);
+      rec.passwordHash = nextHash;
     } else if (existing && existing.passwordHash) {
       rec.passwordHash = existing.passwordHash;
     }
     delete rec.password;
+    upsertRow_(coll, rec);
+    if (passwordChanged || rec.active === false) {
+      revokeUserSessions_(rec.email);
+    }
+    return sanitizeUser_(rec);
   }
   upsertRow_(coll, rec);
-  return coll === 'users' ? sanitizeUser_(rec) : rec;
+  return rec;
 }
 
 function deleteGeneric_(coll, id, user) {
@@ -550,6 +725,9 @@ function deleteGeneric_(coll, id, user) {
     throw new Error('Akun Owner utama tidak dapat dihapus.');
   }
   deleteRow_(coll, id);
+  if (coll === 'users' && existing.email) {
+    revokeUserSessions_(existing.email);
+  }
   return id;
 }
 

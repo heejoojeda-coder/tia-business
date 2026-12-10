@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createSeedDatabase, DEFAULT_ATTENDANCE_SETTINGS } from '../data/seedData'
 import {
   callSheetsApi,
   loginWithPasswordApi,
+  logoutSessionApi,
   revokeGoogleToken,
   signInWithGoogle,
 } from '../services/sheetsApi'
@@ -358,7 +359,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (
       remoteDb: Partial<DatabaseState> | undefined,
       me: PortalUser | undefined,
-      meta: { spreadsheetUrl?: string } | undefined,
+      meta: { spreadsheetUrl?: string; sessionExpiresAt?: number } | undefined,
       connOverride?: ConnectionConfig
     ) => {
       if (remoteDb) {
@@ -393,12 +394,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
         }))
       }
-      if (me) {
+      if (me || meta?.sessionExpiresAt) {
         setSession((prev) =>
           prev
             ? {
                 ...prev,
-                user: { ...me, avatar: prev.user.avatar },
+                user: me ? { ...me, avatar: prev.user.avatar } : prev.user,
+                tokenExpiresAt: meta?.sessionExpiresAt ?? prev.tokenExpiresAt,
               }
             : prev
         )
@@ -444,17 +446,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [session, db.settings.appsScriptUrl, applyServerSnapshot]
   )
 
-  // Background auto-refresh every 30s when in Google Sheets mode and tab is visible
+  const lastBgSyncRef = useRef<number>(0)
+
+  // Sinkronisasi awal saat sesi dipulihkan (app dibuka ulang), saat resume ke foreground, dan rutin tiap 30 detik
   useEffect(() => {
     if (!isCloud) return
-    const timer = window.setInterval(() => {
+
+    const triggerSync = (force = false) => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (!force && now - lastBgSyncRef.current < 15000) return
+      lastBgSyncRef.current = now
+      runCloudAction('sync').catch(() => {
+        // error state already recorded; jika offline sesi tetap dipertahankan
+      })
+    }
+
+    // Jika aplikasi baru dibuka dengan sesi tersimpan (belum pernah sync di sesi tab ini), langsung sync di latar belakang
+    if (lastBgSyncRef.current === 0) {
+      triggerSync(true)
+    }
+
+    const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        runCloudAction('sync').catch(() => {
-          // error state already recorded
-        })
+        triggerSync(false)
       }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility)
+    const timer = window.setInterval(() => {
+      triggerSync(false)
     }, 30000)
-    return () => window.clearInterval(timer)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.clearInterval(timer)
+    }
   }, [isCloud, runCloudAction])
 
   const mutateLocal = (updater: (prev: DatabaseState) => DatabaseState) => {
@@ -559,7 +585,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSyncError(null)
 
     try {
-      const res = await callSheetsApi(
+      const res = await callSheetsApi<{ sessionToken?: string; expiresAt?: number } | null>(
         scriptUrl,
         auth.accessToken,
         'bootstrap',
@@ -577,15 +603,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             active: true,
           }
 
+      const persistentToken = res.result?.sessionToken || auth.accessToken
+      const persistentExpiresAt =
+        res.result?.expiresAt || res.meta?.sessionExpiresAt || auth.expiresAt
+
       applyServerSnapshot(res.db, me, res.meta, {
         googleClientId: clientId,
         appsScriptUrl: scriptUrl,
       })
+      lastBgSyncRef.current = Date.now()
       setSession({
         user: me,
         mode: 'google',
-        accessToken: auth.accessToken,
-        tokenExpiresAt: auth.expiresAt,
+        accessToken: persistentToken,
+        tokenExpiresAt: persistentExpiresAt,
       })
       setSyncStatus('synced')
       setLastSyncedAt(new Date().toISOString())
@@ -608,11 +639,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await loginWithPasswordApi(scriptUrl, identifier, password)
       const token = res.result?.sessionToken
-      const expiresAt = res.result?.expiresAt || Date.now() + 6 * 3600 * 1000
+      const expiresAt = res.result?.expiresAt || Date.now() + 30 * 24 * 3600 * 1000
       if (!token || !res.me) {
         throw new Error('Respons login tidak valid. Pastikan Code.gs sudah diperbarui ke versi terbaru.')
       }
       applyServerSnapshot(res.db, res.me, res.meta)
+      lastBgSyncRef.current = Date.now()
       setSession({
         user: res.me,
         mode: 'password',
@@ -631,9 +663,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   const logout = () => {
-    if (session?.mode === 'google' && session.accessToken) {
-      revokeGoogleToken(session.accessToken)
+    if (session?.accessToken) {
+      if (session.accessToken.startsWith('ses_')) {
+        void logoutSessionApi(db.settings.appsScriptUrl, session.accessToken)
+      } else if (session.mode === 'google') {
+        revokeGoogleToken(session.accessToken)
+      }
     }
+    lastBgSyncRef.current = 0
     setSession(null)
     setActiveModuleState('hub')
     setSyncStatus('local')
