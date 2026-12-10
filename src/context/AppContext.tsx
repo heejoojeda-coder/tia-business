@@ -360,7 +360,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       remoteDb: Partial<DatabaseState> | undefined,
       me: PortalUser | undefined,
       meta: { spreadsheetUrl?: string; sessionExpiresAt?: number } | undefined,
-      connOverride?: ConnectionConfig
+      connOverride?: ConnectionConfig,
+      delta?: {
+        posTransaction?: PosTransaction
+        financeTransaction?: FinanceTransaction
+        updatedProducts?: Array<{ id: string; stock: number }>
+      }
     ) => {
       if (remoteDb) {
         setDb((prev) => ({
@@ -393,6 +398,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             spreadsheetUrl: meta?.spreadsheetUrl || prev.settings.spreadsheetUrl,
           },
         }))
+      } else if (delta) {
+        setDb((prev) => {
+          const stockMap = new Map(
+            (delta.updatedProducts || []).map((p) => [p.id, p.stock])
+          )
+          const nextProducts =
+            stockMap.size > 0
+              ? prev.products.map((prod) =>
+                  stockMap.has(prod.id) ? { ...prod, stock: stockMap.get(prod.id)! } : prod
+                )
+              : prev.products
+          const nextPosTransactions =
+            delta.posTransaction &&
+            !prev.posTransactions.some((t) => t.id === delta.posTransaction!.id)
+              ? [...prev.posTransactions, delta.posTransaction]
+              : prev.posTransactions
+          const nextFinanceTransactions =
+            delta.financeTransaction &&
+            !prev.financeTransactions.some((t) => t.id === delta.financeTransaction!.id)
+              ? [...prev.financeTransactions, delta.financeTransaction]
+              : prev.financeTransactions
+          return {
+            ...prev,
+            updatedAt: new Date().toISOString(),
+            products: nextProducts,
+            posTransactions: nextPosTransactions,
+            financeTransactions: nextFinanceTransactions,
+            settings: meta?.spreadsheetUrl
+              ? { ...prev.settings, spreadsheetUrl: meta.spreadsheetUrl }
+              : prev.settings,
+          }
+        })
       }
       if (me || meta?.sessionExpiresAt) {
         setSession((prev) =>
@@ -428,7 +465,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           payload,
           session.user.name
         )
-        applyServerSnapshot(res.db, res.me, res.meta)
+        applyServerSnapshot(res.db, res.me, res.meta, undefined, res.delta)
         setSyncStatus('synced')
         setLastSyncedAt(new Date().toISOString())
         return res.result as T
@@ -803,6 +840,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const created = await runCloudAction<PosTransaction>('posCheckout', {
         ...tx,
         localDate: getTodayISO(),
+        deltaOnly: true,
       })
       pushNotification(
         'transaction',

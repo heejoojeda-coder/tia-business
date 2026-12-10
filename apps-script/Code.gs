@@ -172,6 +172,7 @@ function doPost(e) {
       const lockLogin = LockService.getScriptLock();
       if (!lockLogin.tryLock(25000)) throw new Error('Server sedang sibuk, silakan coba lagi beberapa detik lagi.');
       try {
+        resetRequestCache_();
         ensureSetup_();
         const loginRes = loginPassword_(body.payload || {});
         return json_({
@@ -182,6 +183,7 @@ function doPost(e) {
           meta: meta_(loginRes.user),
         });
       } finally {
+        resetRequestCache_();
         lockLogin.releaseLock();
       }
     }
@@ -191,6 +193,7 @@ function doPost(e) {
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(25000)) throw new Error('Server sedang sibuk, silakan coba lagi beberapa detik lagi.');
     try {
+      resetRequestCache_();
       ensureSetup_();
       const user = resolveUser_(auth.email, body.name, body.action === 'bootstrap');
       let result = handle_(body.action, body.payload || {}, user);
@@ -207,19 +210,31 @@ function doPost(e) {
         sessionExpiresAt = persistent.expiresAt;
       }
 
-      const me = resolveUser_(auth.email, null, false);
+      const mayMutateUsers =
+        body.action === 'upsert' || body.action === 'delete' || body.action === 'importAll';
+      const me = mayMutateUsers ? resolveUser_(auth.email, null, false) : user;
       const responseMeta = meta_(me);
       if (sessionExpiresAt) {
         responseMeta.sessionExpiresAt = sessionExpiresAt;
       }
-      return json_({
+
+      // Untuk aksi yang mendukung delta ringan (mis. posCheckout dengan deltaOnly: true),
+      // kembalikan delta perubahan saja tanpa membaca ulang seluruh 12+ sheet (snapshot_).
+      const useDeltaOnly = Boolean(body.payload && body.payload.deltaOnly === true && _reqDelta_);
+      const responsePayload = {
         ok: true,
         result: result === undefined ? null : result,
         me: sanitizeUser_(me),
-        db: snapshot_(me),
         meta: responseMeta,
-      });
+      };
+      if (useDeltaOnly) {
+        responsePayload.delta = _reqDelta_;
+      } else {
+        responsePayload.db = snapshot_(me);
+      }
+      return json_(responsePayload);
     } finally {
+      resetRequestCache_();
       lock.releaseLock();
     }
   } catch (err) {
@@ -736,13 +751,46 @@ function posCheckout_(p, user) {
   const items = p.items || [];
   if (!items.length) throw new Error('Keranjang belanja kosong.');
 
-  const products = readAll_('products');
+  // Baca sheet produk sekali sambil mencatat nomor baris untuk update stok cepat
+  const prodSheet = sheet_('products');
+  const prodCols = SCHEMA.products;
+  const prodLast = prodSheet.getLastRow();
+  const idIdx = prodCols.indexOf('id');
+  const nameIdx = prodCols.indexOf('name');
+  const stockIdx = prodCols.indexOf('stock');
   const byId = {};
-  products.forEach(function (x) { byId[x.id] = x; });
+  if (prodLast >= 2) {
+    const prodValues = prodSheet.getRange(2, 1, prodLast - 1, prodCols.length).getValues();
+    for (let r = 0; r < prodValues.length; r++) {
+      const rowId = String(prodValues[r][idIdx] || '');
+      if (!rowId) continue;
+      byId[rowId] = {
+        rowNum: r + 2,
+        id: rowId,
+        name: String(prodValues[r][nameIdx] || ''),
+        stock: Number(prodValues[r][stockIdx]) || 0,
+      };
+    }
+  }
+
+  // Akumulasi qty per productId (aman jika ada item dengan productId sama di keranjang)
+  const qtyByProductId = {};
+  const orderedProductIds = [];
   items.forEach(function (i) {
-    const prod = byId[i.productId];
+    const pid = String(i.productId || '');
+    const qty = Number(i.qty) || 0;
+    const prod = byId[pid];
     if (!prod) throw new Error('Produk tidak ditemukan: ' + i.name);
-    if (Number(prod.stock) < Number(i.qty)) {
+    if (qtyByProductId[pid] === undefined) {
+      qtyByProductId[pid] = 0;
+      orderedProductIds.push(pid);
+    }
+    qtyByProductId[pid] += qty;
+  });
+
+  orderedProductIds.forEach(function (pid) {
+    const prod = byId[pid];
+    if (prod.stock < qtyByProductId[pid]) {
       throw new Error('Stok ' + prod.name + ' tidak cukup (sisa ' + prod.stock + '). Muat ulang data lalu coba lagi.');
     }
   });
@@ -754,22 +802,29 @@ function posCheckout_(p, user) {
   setSetting_(seqKey, seq);
   const invoiceNo = 'INV-' + year + '-' + ('0000' + seq).slice(-4);
 
-  items.forEach(function (i) {
-    const prod = byId[i.productId];
-    prod.stock = Number(prod.stock) - Number(i.qty);
-    upsertRow_('products', prod);
+  // Update langsung sel kolom stock pada baris produk yang dibeli (tanpa scan ulang seluruh tabel)
+  const updatedProducts = [];
+  const stockCol = stockIdx + 1;
+  orderedProductIds.forEach(function (pid) {
+    const prod = byId[pid];
+    const newStock = prod.stock - qtyByProductId[pid];
+    prod.stock = newStock;
+    prodSheet.getRange(prod.rowNum, stockCol).setValue(newStock);
+    updatedProducts.push({ id: prod.id, stock: newStock });
   });
 
-  const accounts = readAll_('financeAccounts');
-  const pick = function (t) { const a = accounts.find(function (x) { return x.type === t; }); return a ? a.id : ''; };
-  const accId =
-    p.financeAccountId ||
-    (p.paymentMethod === 'Tunai'
-      ? pick('cash')
-      : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].indexOf(p.paymentMethod) >= 0
-      ? pick('ewallet')
-      : pick('bank')) ||
-    (accounts[0] ? accounts[0].id : '');
+  let accId = p.financeAccountId || '';
+  if (!accId) {
+    const accounts = readAll_('financeAccounts');
+    const pick = function (t) { const a = accounts.find(function (x) { return x.type === t; }); return a ? a.id : ''; };
+    accId =
+      (p.paymentMethod === 'Tunai'
+        ? pick('cash')
+        : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].indexOf(p.paymentMethod) >= 0
+        ? pick('ewallet')
+        : pick('bank')) ||
+      (accounts[0] ? accounts[0].id : '');
+  }
 
   const tx = {
     id: newId_('pos'),
@@ -796,9 +851,9 @@ function posCheckout_(p, user) {
     refundedAmount: 0,
     adjustmentLogs: [],
   };
-  upsertRow_('posTransactions', tx);
+  appendRow_('posTransactions', tx);
 
-  upsertRow_('financeTransactions', {
+  const financeEntry = {
     id: newId_('fin'),
     date: p.localDate || todayStr_(),
     type: 'income',
@@ -809,7 +864,14 @@ function posCheckout_(p, user) {
     reference: invoiceNo,
     source: 'pos',
     createdBy: user.name,
-  });
+  };
+  appendRow_('financeTransactions', financeEntry);
+
+  _reqDelta_ = {
+    posTransaction: tx,
+    financeTransaction: financeEntry,
+    updatedProducts: updatedProducts,
+  };
   return tx;
 }
 
@@ -1621,10 +1683,30 @@ function importAll_(db, user) {
 
 // ====================== SHEET HELPERS ======================
 
+// Cache in-memory khusus 1 kali eksekusi request (otomatis di-reset di awal & akhir doPost)
+var _reqSS_ = null;
+var _reqSheets_ = {};
+var _reqSettings_ = null;
+var _reqDelta_ = null;
+
+function resetRequestCache_() {
+  _reqSS_ = null;
+  _reqSheets_ = {};
+  _reqSettings_ = null;
+  _reqDelta_ = null;
+}
+
+function getSS_() {
+  if (!_reqSS_) {
+    _reqSS_ = SpreadsheetApp.getActiveSpreadsheet();
+  }
+  return _reqSS_;
+}
+
 function ensureSetup_() {
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('setupDone_v1')) return;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSS_();
   Object.keys(SCHEMA).forEach(function (coll) { sheet_(coll); });
 
   const s = getSettings_();
@@ -1647,7 +1729,8 @@ function ensureSetup_() {
 }
 
 function sheet_(coll) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (_reqSheets_[coll]) return _reqSheets_[coll];
+  const ss = getSS_();
   const name = SHEET_NAMES[coll];
   const cols = SCHEMA[coll];
   let sh = ss.getSheetByName(name);
@@ -1665,6 +1748,7 @@ function sheet_(coll) {
       sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e0e7ff');
     }
   }
+  _reqSheets_[coll] = sh;
   return sh;
 }
 
@@ -1742,6 +1826,12 @@ function writeRow_(sh, row, cols, obj) {
   range.setValues([cols.map(function (c) { return encodeValue_(c, obj[c]); })]);
 }
 
+function appendRow_(coll, obj) {
+  const sh = sheet_(coll);
+  const cols = SCHEMA[coll];
+  writeRow_(sh, sh.getLastRow() + 1, cols, obj);
+}
+
 function upsertRow_(coll, obj) {
   const sh = sheet_(coll);
   const cols = SCHEMA[coll];
@@ -1774,6 +1864,7 @@ function writeAll_(coll, records) {
 // ---- Settings (sheet key/value, value disimpan sebagai JSON) ----
 
 function getSettings_() {
+  if (_reqSettings_) return _reqSettings_;
   const sh = sheet_('settings');
   const last = sh.getLastRow();
   const out = {};
@@ -1785,6 +1876,7 @@ function getSettings_() {
   }
   const merged = Object.assign({}, DEFAULT_SETTINGS, out);
   merged.rolePermissions = Object.assign({}, DEFAULT_SETTINGS.rolePermissions, out.rolePermissions || {});
+  _reqSettings_ = merged;
   return merged;
 }
 
@@ -1816,6 +1908,7 @@ function setSetting_(key, value) {
   const range = sh.getRange(row, 1, 1, 2);
   range.setNumberFormats([['@', '@']]);
   range.setValues([[key, JSON.stringify(value)]]);
+  _reqSettings_ = null;
 }
 
 // ---- Utils ----

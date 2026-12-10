@@ -1,4 +1,4 @@
-import { DatabaseState, PortalUser } from '../types'
+import { DatabaseState, FinanceTransaction, PortalUser, PosTransaction } from '../types'
 
 declare global {
   interface Window {
@@ -40,11 +40,18 @@ export interface GoogleAuthResult {
   profile: GoogleUserProfile
 }
 
+export interface SheetsApiDelta {
+  posTransaction?: PosTransaction
+  financeTransaction?: FinanceTransaction
+  updatedProducts?: Array<{ id: string; stock: number }>
+}
+
 export interface SheetsApiResponse<T = unknown> {
   ok: boolean
   result?: T
   me?: PortalUser
   db?: Partial<DatabaseState>
+  delta?: SheetsApiDelta
   meta?: { spreadsheetUrl?: string; sessionExpiresAt?: number }
   code?: string
   error?: string
