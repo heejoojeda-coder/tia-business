@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Award,
   Banknote,
@@ -212,8 +212,75 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
   const [payAccount, setPayAccount] = useState(
     db.financeAccounts.find((a) => a.type === 'bank')?.id || db.financeAccounts[0]?.id || ''
   )
+  const [payingId, setPayingId] = useState<string | null>(null)
+  const [payrollDrafts, setPayrollDrafts] = useState<
+    Record<string, { bonus?: string; deduction?: string }>
+  >({})
   const [slip, setSlip] = useState<PayrollRecord | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  // Sinkronkan payAccount jika daftar akun keuangan dimuat belakangan (pasca sync Cloud)
+  useEffect(() => {
+    if (db.financeAccounts.length === 0) return
+    setPayAccount((prev) => {
+      if (prev && db.financeAccounts.some((a) => a.id === prev)) return prev
+      return db.financeAccounts.find((a) => a.type === 'bank')?.id || db.financeAccounts[0].id
+    })
+  }, [db.financeAccounts])
+
+  const commitPayrollField = async (
+    p: PayrollRecord,
+    field: 'bonus' | 'deduction',
+    rawValue: string
+  ) => {
+    setPayrollDrafts((prev) => {
+      const entry = prev[p.id]
+      if (!entry) return prev
+      const nextEntry = { ...entry }
+      delete nextEntry[field]
+      const copy = { ...prev }
+      if (Object.keys(nextEntry).length === 0) delete copy[p.id]
+      else copy[p.id] = nextEntry
+      return copy
+    })
+    const num = Math.max(0, Number(rawValue) || 0)
+    if (num === p[field]) return
+    try {
+      await updatePayroll(p.id, { [field]: num })
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'Gagal memperbarui komponen gaji.')
+    }
+  }
+
+  const handlePayPayroll = async (p: PayrollRecord) => {
+    if (payingId === p.id) return
+    const effectiveAcc =
+      (payAccount && db.financeAccounts.some((a) => a.id === payAccount)
+        ? payAccount
+        : db.financeAccounts.find((a) => a.type === 'bank')?.id || db.financeAccounts[0]?.id) || ''
+    if (!effectiveAcc) {
+      flash('Akun kas/bank belum tersedia. Tambahkan akun keuangan terlebih dahulu.')
+      return
+    }
+    if (
+      !window.confirm(
+        `Bayar gaji ${empName(p.employeeId)} sebesar ${formatRupiah(
+          p.netSalary
+        )}? Transaksi akan tercatat otomatis di modul Keuangan.`
+      )
+    ) {
+      return
+    }
+    setPayingId(p.id)
+    try {
+      await markPayrollPaid(p.id, effectiveAcc)
+      flash('Gaji dibayar & tercatat sebagai pengeluaran di modul Keuangan.')
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'Gagal memproses pembayaran gaji.')
+    } finally {
+      setPayingId(null)
+    }
+  }
 
   const empName = (id: string) => db.employees.find((e) => e.id === id)?.name || '-'
   const departments = Array.from(new Set(db.employees.map((e) => e.department)))
@@ -289,8 +356,12 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       setEditingId(id)
       setForm({ ...emptyEmployee, ...rest })
     } else {
+      const maxNum = db.employees.reduce((max, item) => {
+        const m = /^EMP-(\d+)$/i.exec((item.nip || '').trim())
+        return m ? Math.max(max, Number(m[1])) : max
+      }, db.employees.length)
       setEditingId(null)
-      setForm({ ...emptyEmployee, nip: `EMP-${String(db.employees.length + 1).padStart(3, '0')}` })
+      setForm({ ...emptyEmployee, nip: `EMP-${String(maxNum + 1).padStart(3, '0')}` })
     }
     setEmpModal(true)
   }
@@ -302,8 +373,8 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
       ...form,
       linkedUserId: cleanLinked,
       email: (form.email || cleanLinked).trim().toLowerCase(),
-      workStartTime: (form.workStartTime || '').trim() || undefined,
-      workEndTime: (form.workEndTime || '').trim() || undefined,
+      workStartTime: (form.workStartTime || '').trim(),
+      workEndTime: (form.workEndTime || '').trim(),
     }
     try {
       if (editingId) await updateEmployee(editingId, payload)
@@ -717,9 +788,16 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
             <div className="divide-y divide-slate-100">
               {activeEmployees.map((emp) => {
                 const rec = dayAttendance.find((a) => a.employeeId === emp.id)
-                const empSchedule = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
-                const checkInEval = rec?.checkIn ? evaluateClockIn(rec.checkIn, empSchedule) : null
-                const checkOutEval = rec?.checkOut
+                const empSchedule = resolveEmployeeSchedule(
+                  emp,
+                  db.settings.attendanceSettings,
+                  db.shiftSchedules,
+                  attDate
+                )
+                const checkInEval = rec?.checkIn && !empSchedule.isDayOff
+                  ? evaluateClockIn(rec.checkIn, empSchedule)
+                  : null
+                const checkOutEval = rec?.checkOut && !empSchedule.isDayOff
                   ? evaluateClockOut(rec.checkOut, empSchedule, rec.checkIn)
                   : null
                 return (
@@ -728,9 +806,17 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                       <div className="text-sm font-semibold text-slate-900">{emp.name}</div>
                       <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
                         <span>{emp.position}</span>
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold text-[10px] ${
+                            empSchedule.isDayOff
+                              ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
                           <Clock className="w-2.5 h-2.5 text-[#00A3AD]" />
-                          {empSchedule.workStartTime}–{empSchedule.workEndTime}
+                          {empSchedule.isDayOff
+                            ? 'Libur / Off'
+                            : `${empSchedule.shiftLabel ? `${empSchedule.shiftLabel} • ` : ''}${empSchedule.workStartTime}–${empSchedule.workEndTime}`}
                         </span>
                       </div>
                       {(checkInEval || checkOutEval) && (
@@ -1059,8 +1145,17 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             type="number"
                             min={0}
                             disabled={locked}
-                            value={p.bonus}
-                            onChange={(e) => updatePayroll(p.id, { bonus: Number(e.target.value) })}
+                            value={payrollDrafts[p.id]?.bonus ?? String(p.bonus)}
+                            onChange={(e) =>
+                              setPayrollDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...prev[p.id], bonus: e.target.value },
+                              }))
+                            }
+                            onBlur={(e) => commitPayrollField(p, 'bonus', e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur()
+                            }}
                             className="w-full px-2.5 py-1.5 text-xs mds-numeric border border-slate-300 rounded-xl bg-white disabled:bg-slate-100"
                           />
                         </label>
@@ -1072,10 +1167,17 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             type="number"
                             min={0}
                             disabled={locked}
-                            value={p.deduction}
+                            value={payrollDrafts[p.id]?.deduction ?? String(p.deduction)}
                             onChange={(e) =>
-                              updatePayroll(p.id, { deduction: Number(e.target.value) })
+                              setPayrollDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...prev[p.id], deduction: e.target.value },
+                              }))
                             }
+                            onBlur={(e) => commitPayrollField(p, 'deduction', e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur()
+                            }}
                             className="w-full px-2.5 py-1.5 text-xs mds-numeric border border-slate-300 rounded-xl bg-white disabled:bg-slate-100"
                           />
                         </label>
@@ -1099,23 +1201,11 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           {!locked && (
                             <button
                               type="button"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Bayar gaji ${empName(p.employeeId)} sebesar ${formatRupiah(
-                                      p.netSalary
-                                    )}? Transaksi akan tercatat otomatis di modul Keuangan.`
-                                  )
-                                ) {
-                                  markPayrollPaid(p.id, payAccount)
-                                  flash(
-                                    'Gaji dibayar & tercatat sebagai pengeluaran di modul Keuangan.'
-                                  )
-                                }
-                              }}
-                              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                              disabled={payingId === p.id}
+                              onClick={() => handlePayPayroll(p)}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                             >
-                              Bayar
+                              {payingId === p.id ? 'Memproses...' : 'Bayar'}
                             </button>
                           )}
                         </div>
@@ -1154,8 +1244,17 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             type="number"
                             min={0}
                             disabled={locked}
-                            value={p.bonus}
-                            onChange={(e) => updatePayroll(p.id, { bonus: Number(e.target.value) })}
+                            value={payrollDrafts[p.id]?.bonus ?? String(p.bonus)}
+                            onChange={(e) =>
+                              setPayrollDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...prev[p.id], bonus: e.target.value },
+                              }))
+                            }
+                            onBlur={(e) => commitPayrollField(p, 'bonus', e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur()
+                            }}
                             className="w-24 px-2 py-1 text-right border border-slate-300 rounded-lg disabled:bg-slate-50"
                           />
                         </td>
@@ -1164,8 +1263,17 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                             type="number"
                             min={0}
                             disabled={locked}
-                            value={p.deduction}
-                            onChange={(e) => updatePayroll(p.id, { deduction: Number(e.target.value) })}
+                            value={payrollDrafts[p.id]?.deduction ?? String(p.deduction)}
+                            onChange={(e) =>
+                              setPayrollDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: { ...prev[p.id], deduction: e.target.value },
+                              }))
+                            }
+                            onBlur={(e) => commitPayrollField(p, 'deduction', e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur()
+                            }}
                             className="w-24 px-2 py-1 text-right border border-slate-300 rounded-lg disabled:bg-slate-50"
                           />
                         </td>
@@ -1181,15 +1289,12 @@ export const HrModule: React.FC<HrModuleProps> = ({ activeSubPage, onNavigateSub
                           </button>
                           {!locked && (
                             <button
-                              onClick={() => {
-                                if (window.confirm(`Bayar gaji ${empName(p.employeeId)} sebesar ${formatRupiah(p.netSalary)}? Transaksi akan tercatat otomatis di modul Keuangan.`)) {
-                                  markPayrollPaid(p.id, payAccount)
-                                  flash('Gaji dibayar & tercatat sebagai pengeluaran di modul Keuangan.')
-                                }
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer"
+                              type="button"
+                              disabled={payingId === p.id}
+                              onClick={() => handlePayPayroll(p)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                             >
-                              Bayar
+                              {payingId === p.id ? 'Proses...' : 'Bayar'}
                             </button>
                           )}
                         </td>

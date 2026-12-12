@@ -432,19 +432,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         })
       }
       if (me || meta?.sessionExpiresAt) {
-        setSession((prev) =>
-          prev
-            ? {
-                ...prev,
-                user: me ? { ...me, avatar: prev.user.avatar } : prev.user,
-                tokenExpiresAt: meta?.sessionExpiresAt ?? prev.tokenExpiresAt,
-              }
-            : prev
-        )
+        setSession((prev) => {
+          if (!prev) return prev
+          const nextUser = me ? { ...me, avatar: prev.user.avatar } : prev.user
+          const nextExp = meta?.sessionExpiresAt ?? prev.tokenExpiresAt
+          const userChanged =
+            nextUser.id !== prev.user.id ||
+            nextUser.name !== prev.user.name ||
+            nextUser.email !== prev.user.email ||
+            nextUser.username !== prev.user.username ||
+            nextUser.role !== prev.user.role ||
+            nextUser.active !== prev.user.active
+          if (!userChanged && nextExp === prev.tokenExpiresAt) {
+            return prev
+          }
+          return {
+            ...prev,
+            user: nextUser,
+            tokenExpiresAt: nextExp,
+          }
+        })
       }
     },
     []
   )
+
+  const lastBgSyncRef = useRef<number>(0)
+  const inFlightMutationsRef = useRef<number>(0)
+  const mutationEpochRef = useRef<number>(0)
+  const mutationSeqCounterRef = useRef<number>(0)
+  const latestAppliedMutationSeqRef = useRef<number>(0)
+  const mutationQueueRef = useRef<Promise<unknown>>(Promise.resolve())
 
   const runCloudAction = useCallback(
     async <T = unknown,>(action: string, payload: Record<string, unknown> = {}): Promise<T> => {
@@ -455,35 +473,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ) {
         throw new Error('Tidak terhubung ke Google Sheets.')
       }
-      setSyncStatus('syncing')
-      setSyncError(null)
-      try {
-        const res = await callSheetsApi<T>(
-          db.settings.appsScriptUrl,
-          session.accessToken,
-          action,
-          payload,
-          session.user.name
-        )
-        applyServerSnapshot(res.db, res.me, res.meta, undefined, res.delta)
-        setSyncStatus('synced')
-        setLastSyncedAt(new Date().toISOString())
-        return res.result as T
-      } catch (err) {
-        const errorObj = err as Error & { code?: string }
-        setSyncStatus('error')
-        setSyncError(errorObj.message || 'Gagal menghubungi server Google Sheets.')
-        if (errorObj.code === 'AUTH') {
-          // Token expired or user deactivated
-          setSession(null)
+
+      const isReadOnlySync = action === 'sync'
+
+      if (isReadOnlySync) {
+        // Jangan tarik snapshot background saat ada perubahan (mutasi) yang sedang dikirim
+        if (inFlightMutationsRef.current > 0) {
+          return undefined as T
         }
-        throw err
+        const startEpoch = mutationEpochRef.current
+        setSyncStatus('syncing')
+        setSyncError(null)
+        try {
+          const res = await callSheetsApi<T>(
+            db.settings.appsScriptUrl,
+            session.accessToken,
+            action,
+            payload,
+            session.user.name
+          )
+          // Abaikan snapshot sync jika ada mutasi baru yang mulai/selesai selama sync berlangsung
+          if (inFlightMutationsRef.current === 0 && mutationEpochRef.current === startEpoch) {
+            applyServerSnapshot(res.db, res.me, res.meta, undefined, res.delta)
+            setLastSyncedAt(new Date().toISOString())
+            lastBgSyncRef.current = Date.now()
+          }
+          setSyncStatus('synced')
+          return res.result as T
+        } catch (err) {
+          const errorObj = err as Error & { code?: string }
+          setSyncStatus('error')
+          setSyncError(errorObj.message || 'Gagal menghubungi server Google Sheets.')
+          if (errorObj.code === 'AUTH') {
+            setSession(null)
+          }
+          throw err
+        }
       }
+
+      // Mutasi cloud diantrekan berurutan agar respons lama tidak pernah menimpa perubahan terbaru
+      inFlightMutationsRef.current += 1
+      mutationEpochRef.current += 1
+      const mySeq = ++mutationSeqCounterRef.current
+
+      const executeMutation = async (): Promise<T> => {
+        setSyncStatus('syncing')
+        setSyncError(null)
+        try {
+          const res = await callSheetsApi<T>(
+            db.settings.appsScriptUrl,
+            session.accessToken!,
+            action,
+            payload,
+            session.user.name
+          )
+          if (mySeq >= latestAppliedMutationSeqRef.current) {
+            latestAppliedMutationSeqRef.current = mySeq
+            applyServerSnapshot(res.db, res.me, res.meta, undefined, res.delta)
+          }
+          setSyncStatus('synced')
+          setLastSyncedAt(new Date().toISOString())
+          lastBgSyncRef.current = Date.now()
+          return res.result as T
+        } catch (err) {
+          const errorObj = err as Error & { code?: string }
+          setSyncStatus('error')
+          setSyncError(errorObj.message || 'Gagal menghubungi server Google Sheets.')
+          if (errorObj.code === 'AUTH') {
+            setSession(null)
+          }
+          throw err
+        } finally {
+          inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1)
+          mutationEpochRef.current += 1
+        }
+      }
+
+      const queuedTask = mutationQueueRef.current.then(executeMutation, executeMutation)
+      mutationQueueRef.current = queuedTask.catch(() => {})
+      return queuedTask
     },
     [session, db.settings.appsScriptUrl, applyServerSnapshot]
   )
-
-  const lastBgSyncRef = useRef<number>(0)
 
   // Sinkronisasi awal saat sesi dipulihkan (app dibuka ulang), saat resume ke foreground, dan rutin tiap 30 detik
   useEffect(() => {
@@ -491,6 +562,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const triggerSync = (force = false) => {
       if (document.visibilityState !== 'visible') return
+      if (inFlightMutationsRef.current > 0) return
       const now = Date.now()
       if (!force && now - lastBgSyncRef.current < 15000) return
       lastBgSyncRef.current = now
@@ -601,7 +673,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...session,
       user: found ? { ...found, avatar: session.user.avatar } : { ...session.user, role },
     })
-    setActiveModuleState('hub')
   }
 
   const loginGoogle = async (clientIdOverride?: string, scriptUrlOverride?: string) => {
@@ -700,6 +771,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   const logout = () => {
+    const wasCloud = Boolean(session && (session.mode === 'google' || session.mode === 'password'))
     if (session?.accessToken) {
       if (session.accessToken.startsWith('ses_')) {
         void logoutSessionApi(db.settings.appsScriptUrl, session.accessToken)
@@ -712,6 +784,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveModuleState('hub')
     setSyncStatus('local')
     setSyncError(null)
+    // Bersihkan cache database sensitif di perangkat bersama setelah logout sesi Cloud
+    if (wasCloud) {
+      const fresh = createSeedDatabase()
+      fresh.settings.googleClientId = db.settings.googleClientId
+      fresh.settings.appsScriptUrl = db.settings.appsScriptUrl
+      setDb(fresh)
+      try {
+        localStorage.removeItem(STORAGE_DB_KEY)
+      } catch {
+        // ignore
+      }
+    }
   }
 
   // ===== SYNC & BACKUP =====
@@ -738,10 +822,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isCloud) {
       await runCloudAction('importAll', { db: parsed })
     } else {
+      const seed = createSeedDatabase()
       setDb({
+        ...seed,
         ...parsed,
+        users: parsed.users ?? seed.users,
+        posTransactions: parsed.posTransactions ?? [],
+        financeAccounts: parsed.financeAccounts ?? seed.financeAccounts,
+        budgets: parsed.budgets ?? [],
+        attendance: parsed.attendance ?? [],
+        leaveRequests: parsed.leaveRequests ?? [],
+        attendanceCorrections: parsed.attendanceCorrections ?? [],
+        shiftSchedules: parsed.shiftSchedules ?? [],
+        shiftSwapRequests: parsed.shiftSwapRequests ?? [],
+        payrolls: parsed.payrolls ?? [],
         settings: {
-          ...parsed.settings,
+          ...seed.settings,
+          ...(parsed.settings || {}),
+          rolePermissions: {
+            ...seed.settings.rolePermissions,
+            ...(parsed.settings?.rolePermissions || {}),
+          },
+          attendanceSettings: parsed.settings?.attendanceSettings ?? seed.settings.attendanceSettings,
           googleClientId: db.settings.googleClientId,
           appsScriptUrl: db.settings.appsScriptUrl,
         },
@@ -850,18 +952,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return created
     }
 
-    const seq = String(db.posTransactions.length + 1).padStart(4, '0')
-    const year = new Date().getFullYear()
-    const newTx: PosTransaction = {
-      ...tx,
-      id: generateId('pos'),
-      invoiceNo: `INV-${year}-${seq}`,
-      date: new Date().toISOString(),
-      status: 'completed',
-      refundedAmount: 0,
-      adjustmentLogs: [],
-    }
-
     const targetAccountId =
       tx.financeAccountId ||
       (tx.paymentMethod === 'Tunai'
@@ -871,6 +961,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         : db.financeAccounts.find((a) => a.type === 'bank')?.id) ||
       db.financeAccounts[0]?.id ||
       'acc-cash'
+
+    const seq = String(db.posTransactions.length + 1).padStart(4, '0')
+    const year = new Date().getFullYear()
+    const newTx: PosTransaction = {
+      ...tx,
+      id: generateId('pos'),
+      invoiceNo: `INV-${year}-${seq}`,
+      date: new Date().toISOString(),
+      financeAccountId: targetAccountId,
+      status: 'completed',
+      refundedAmount: 0,
+      adjustmentLogs: [],
+    }
 
     const financeEntry: FinanceTransaction = {
       id: generateId('fin'),
@@ -1291,6 +1394,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             amount: Math.max(0, f.amount + amountDelta),
             description: `Penjualan Kasir ${existing.invoiceNo} (${existing.customerName || 'Umum'}) [Diedit]`,
           }
+        }
+        if (f.source === 'pos' && f.reference === existing.invoiceNo && f.type === 'expense' && f.accountId !== newAccId) {
+          return { ...f, accountId: newAccId }
         }
         return f
       })
@@ -1867,8 +1973,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   const markPayrollPaid = async (id: string, accountId: string) => {
+    const cleanAccId = (accountId || '').trim()
+    if (!cleanAccId || !db.financeAccounts.some((a) => a.id === cleanAccId)) {
+      throw new Error('Pilih akun kas/bank yang valid untuk membayar gaji.')
+    }
     if (isCloud) {
-      await runCloudAction('payPayroll', { id, accountId, localDate: getTodayISO() })
+      await runCloudAction('payPayroll', { id, accountId: cleanAccId, localDate: getTodayISO() })
       return
     }
     const target = db.payrolls.find((p) => p.id === id)
@@ -1881,7 +1991,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: getTodayISO(),
       type: 'expense',
       category: 'Gaji & Tunjangan',
-      accountId,
+      accountId: cleanAccId,
       amount: target.netSalary,
       description: `Pembayaran Gaji ${emp?.name || 'Pegawai'} Periode ${target.period}`,
       reference: target.id,

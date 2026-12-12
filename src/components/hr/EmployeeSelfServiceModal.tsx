@@ -211,6 +211,9 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
       setExtraShiftMode(false)
       setSelfieDataUrl(null)
       setCameraError(null)
+      setLeaveStart(today)
+      setLeaveEnd(today)
+      setCorrDate(today)
       setCorrCheckIn(myTodayAttendance?.checkIn || mySchedule.workStartTime)
       setCorrCheckOut(myTodayAttendance?.checkOut || mySchedule.workEndTime)
       if (initialTab === 'clock' && myEmployee && (!myTodayAttendance?.checkIn || !myTodayAttendance?.checkOut)) {
@@ -376,6 +379,10 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
             checkInLng: geo?.lng,
             checkInDistance: distanceMeters ?? undefined,
             checkInPhoto: selfieDataUrl || undefined,
+            checkOutLat: undefined,
+            checkOutLng: undefined,
+            checkOutDistance: undefined,
+            checkOutPhoto: '',
           })
           stopCamera()
           setSelfieDataUrl(null)
@@ -393,10 +400,12 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
           return
         }
 
-        const inEval = evaluateClockIn(timeNow, mySchedule)
+        const inEval = mySchedule.isDayOff ? null : evaluateClockIn(timeNow, mySchedule)
         const nextStatus: AttendanceStatus = inEval?.status || 'Hadir'
         const gpsNote = `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
-        const schedNote = inEval?.isLate
+        const schedNote = mySchedule.isDayOff
+          ? ' • Masuk di Hari Libur (Shift Pengganti)'
+          : inEval?.isLate
           ? ` • ${inEval.label} (Jadwal ${mySchedule.workStartTime})`
           : ` • Jadwal ${mySchedule.workStartTime}–${mySchedule.workEndTime}`
         await upsertAttendance({
@@ -1146,12 +1155,19 @@ export const EmployeeSelfServiceModal: React.FC<EmployeeSelfServiceModalProps> =
                         required
                         value={corrDate}
                         onChange={(e) => {
-                          setCorrDate(e.target.value)
+                          const nextDate = e.target.value
+                          setCorrDate(nextDate)
                           const rec = db.attendance.find(
-                            (a) => a.employeeId === myEmployee.id && a.date === e.target.value
+                            (a) => a.employeeId === myEmployee.id && a.date === nextDate
                           )
-                          setCorrCheckIn(rec?.checkIn || mySchedule.workStartTime)
-                          setCorrCheckOut(rec?.checkOut || mySchedule.workEndTime)
+                          const dateSchedule = resolveEmployeeSchedule(
+                            myEmployee,
+                            attSettings,
+                            db.shiftSchedules,
+                            nextDate
+                          )
+                          setCorrCheckIn(rec?.checkIn || dateSchedule.workStartTime)
+                          setCorrCheckOut(rec?.checkOut || dateSchedule.workEndTime)
                           setCorrStatus(rec?.status || 'Hadir')
                         }}
                         className={inputCls}

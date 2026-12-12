@@ -22,7 +22,7 @@ export const SimulasiHppTab: React.FC<SimulasiHppTabProps> = ({
 }) => {
   const [namaSimulasi, setNamaSimulasi] = useState('Menu Eksperimen Baru')
   const [brand, setBrand] = useState<ProductBrand>('HEEJOO')
-  const [kategori, setKategori] = useState('Minuman Dingin')
+  const [kategori, setKategori] = useState('MINUMAN')
   const [resepBahan, setResepBahan] = useState<RecipeIngredientItem[]>([
     {
       id: 'sim-1',
@@ -122,13 +122,15 @@ export const SimulasiHppTab: React.FC<SimulasiHppTabProps> = ({
         sellPrice: hargaJualAktif,
         stock: 20,
         minStock: 5,
-        unit: kategori.includes('Minuman') ? 'Cup' : 'Porsi',
+        unit: /minuman|juice|smoot/i.test(kategori) ? 'Cup' : 'Porsi',
         active: true,
         recipeIngredients: resepBahan,
         overheadCost: biayaOverhead,
         targetMargin,
       })
       alert(`Menu "${namaSimulasi.trim()}" (${brand}) berhasil ditambahkan ke Katalog Kasir!`)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menambahkan menu ke Katalog Kasir.')
     } finally {
       setSaving(false)
     }
@@ -230,7 +232,7 @@ export const SimulasiHppTab: React.FC<SimulasiHppTabProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
                 <input
                   type="text"
                   placeholder="Nama bahan"
@@ -247,8 +249,22 @@ export const SimulasiHppTab: React.FC<SimulasiHppTabProps> = ({
                 />
                 <select
                   value={tempBahan.satuan}
-                  onChange={(e) => setTempBahan({ ...tempBahan, satuan: e.target.value })}
+                  onChange={(e) => {
+                    const nextSatuan = e.target.value
+                    const autoBeli =
+                      nextSatuan === 'ml'
+                        ? 'liter'
+                        : nextSatuan === 'gram'
+                        ? 'kg'
+                        : nextSatuan
+                    setTempBahan({
+                      ...tempBahan,
+                      satuan: nextSatuan,
+                      satuanBeli: selectedMasterId ? tempBahan.satuanBeli : autoBeli,
+                    })
+                  }}
                   className="px-2 py-2 border border-slate-300 rounded-xl focus:outline-none"
+                  title="Satuan takaran resep"
                 >
                   {SATUAN_LIST.map((s) => (
                     <option key={s.value} value={s.value}>
@@ -263,9 +279,21 @@ export const SimulasiHppTab: React.FC<SimulasiHppTabProps> = ({
                   onChange={(e) => setTempBahan({ ...tempBahan, hargaBeli: e.target.value })}
                   className="px-2.5 py-2 border border-slate-300 rounded-xl mds-numeric focus:outline-none focus:border-[#00A3AD]"
                 />
+                <select
+                  value={tempBahan.satuanBeli}
+                  onChange={(e) => setTempBahan({ ...tempBahan, satuanBeli: e.target.value })}
+                  className="px-2 py-2 border border-slate-300 rounded-xl focus:outline-none"
+                  title="Satuan harga beli (mis. per kg / per liter)"
+                >
+                  {SATUAN_LIST.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      / {s.value}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold cursor-pointer"
+                  className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tambah</span>

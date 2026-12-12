@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
 import { ArrowRight, Briefcase, Clock, FileSpreadsheet, User } from 'lucide-react'
+import { useApp } from '../../context/AppContext'
 import { AttendanceStatus, Employee } from '../../types'
 
 export interface AttendanceSuccessData {
@@ -40,6 +41,8 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
   onClose,
   onProceedToSalesReport,
 }) => {
+  const { db } = useApp()
+  const brandTitle = db.settings.businessName || 'Heejoo Jeda'
   const isMandatorySalesReport = Boolean(data && data.mode === 'out' && onProceedToSalesReport)
 
   useEffect(() => {
@@ -127,7 +130,7 @@ export const AttendanceSuccessModal: React.FC<AttendanceSuccessModalProps> = ({
             />
             <div className="leading-tight truncate">
               <div className="text-xs font-extrabold tracking-tight text-slate-900">
-                Heejoo Jeda
+                {brandTitle}
               </div>
               <div className="text-[10px] font-medium text-slate-500">Absensi Karyawan</div>
             </div>

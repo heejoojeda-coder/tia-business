@@ -125,8 +125,11 @@ export function getProductEmoji(product: Pick<Product, 'name' | 'category'>): st
   if (n.includes('nasi')) return '🍛'
   if (n.includes('kentang')) return '🍟'
   if (n.includes('mie')) return '🍜'
-  if (product.category.includes('Minuman Dingin')) return '🧊'
-  if (product.category.includes('Minuman Panas')) return '☕'
-  if (product.category.includes('Snack') || product.category.includes('Camilan')) return '🥐'
+  const cat = (product.category || '').toUpperCase()
+  if (cat.includes('JUICE') || cat.includes('SMOOT')) return '🥤'
+  if (cat.includes('MINUMAN')) return '🧊'
+  if (cat.includes('RUJAK')) return '🥭'
+  if (cat.includes('CEMILAN') || cat.includes('SNACK')) return '🥐'
+  if (cat.includes('ADD-ON')) return '➕'
   return '🍽️'
 }

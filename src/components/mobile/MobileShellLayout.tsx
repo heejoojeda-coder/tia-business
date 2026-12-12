@@ -40,6 +40,10 @@ import { ROLE_LABELS } from '../../data/seedData'
 import { ModuleKey, UserRole } from '../../types'
 import { requestFinanceAddTx } from '../../utils/mobileActions'
 import {
+  AttendanceSuccessData,
+  AttendanceSuccessModal,
+} from '../hr/AttendanceSuccessModal'
+import {
   ClockOutBeforeLogoutModal,
   EmployeeSelfServiceModal,
   SelfServiceTab,
@@ -151,6 +155,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
   const [selfServiceTab, setSelfServiceTab] = useState<SelfServiceTab>('clock')
   const [logoutReminderOpen, setLogoutReminderOpen] = useState(false)
   const [logoutAfterClockOut, setLogoutAfterClockOut] = useState(false)
+  const [attendanceSuccess, setAttendanceSuccess] = useState<AttendanceSuccessData | null>(null)
   const [shiftReportOpen, setShiftReportOpen] = useState(false)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
 
@@ -328,7 +333,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
               {session.mode !== 'demo' && (
                 <button
                   type="button"
-                  onClick={syncNow}
+                  onClick={() => syncNow().catch(() => {})}
                   className="w-8 h-8 rounded-full bg-white/12 border border-white/15 flex items-center justify-center text-white cursor-pointer"
                   title="Sinkronisasi Data"
                 >
@@ -342,9 +347,7 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
                 </button>
               )}
 
-              <div className="[&_button]:!bg-white/12 [&_button]:!border-white/15 [&_button]:!text-white [&_button]:!rounded-full [&_button]:!w-8 [&_button]:!h-8 [&_button]:!p-0 [&_button]:!justify-center">
-                <NotificationBell variant="topbar" />
-              </div>
+              <NotificationBell variant="mobile-dark" />
 
               {showBottomNav && (
                 <button
@@ -571,13 +574,40 @@ export const MobileShellLayout: React.FC<MobileShellLayoutProps> = ({
           setSelfServiceOpen(false)
           setLogoutAfterClockOut(false)
         }}
-        onClockSuccess={(mode) => {
+        onClockSuccess={(mode, result) => {
           setSelfServiceOpen(false)
-          if (mode === 'out') {
+          if (result) {
+            setAttendanceSuccess(result)
+          } else if (mode === 'out') {
             setShiftReportOpen(true)
           }
         }}
         onOpenShiftReport={() => setShiftReportOpen(true)}
+      />
+
+      <AttendanceSuccessModal
+        open={Boolean(attendanceSuccess)}
+        data={attendanceSuccess}
+        onClose={() => {
+          const wasClockOut = attendanceSuccess?.mode === 'out'
+          setAttendanceSuccess(null)
+          if (wasClockOut && logoutAfterClockOut) {
+            setLogoutAfterClockOut(false)
+            logout()
+            return
+          }
+          if (wasClockOut && activeModule === 'pos' && session.user.role !== 'owner') {
+            onBackToHub()
+          }
+        }}
+        onProceedToSalesReport={
+          attendanceSuccess?.mode === 'out'
+            ? () => {
+                setAttendanceSuccess(null)
+                setShiftReportOpen(true)
+              }
+            : undefined
+        }
       />
 
       <ShiftSalesReportModal

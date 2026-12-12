@@ -124,6 +124,23 @@ export const SettingsPage: React.FC = () => {
   const [loadingNativeDevices, setLoadingNativeDevices] = useState(false)
   const nativeAndroid = isNativeAndroidApp()
 
+  const isCloudSession = session?.mode === 'google' || session?.mode === 'password'
+
+  // Sinkronkan form Pengaturan bila db.settings berubah setelah syncNow() atau Import JSON
+  useEffect(() => {
+    setClientId(db.settings.googleClientId)
+    setScriptUrl(db.settings.appsScriptUrl)
+    setBusinessName(db.settings.businessName)
+    setBusinessAddress(db.settings.businessAddress)
+    setBusinessPhone(db.settings.businessPhone)
+    setTaxRate(String(db.settings.taxRate))
+    setReceiptForm({
+      ...DEFAULT_RECEIPT_SETTINGS,
+      ...(db.settings.receiptSettings || {}),
+    })
+    setPrinterForm(getEffectivePrinterSettings(db.settings))
+  }, [db.settings])
+
   useEffect(() => {
     if (!nativeAndroid) return
     let active = true
@@ -187,7 +204,8 @@ export const SettingsPage: React.FC = () => {
       if (q) {
         const matchName = u.name.toLowerCase().includes(q)
         const matchEmail = u.email.toLowerCase().includes(q)
-        if (!matchName && !matchEmail) return false
+        const matchUsername = (u.username || '').toLowerCase().includes(q)
+        if (!matchName && !matchEmail && !matchUsername) return false
       }
       return true
     })
@@ -254,6 +272,11 @@ export const SettingsPage: React.FC = () => {
     }
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setUserFormError('Format email Google tidak valid.')
+      return
+    }
+    const cleanPass = userForm.password.trim()
+    if (cleanPass && cleanPass.length < 4) {
+      setUserFormError('Password minimal 4 karakter.')
       return
     }
 
@@ -706,7 +729,10 @@ export const SettingsPage: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">{u.email}</div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {u.email}
+                              {u.username ? ` • @${u.username}` : ''}
+                            </div>
                           </div>
                         </div>
                         <button
@@ -1208,7 +1234,7 @@ export const SettingsPage: React.FC = () => {
                     className="w-10 h-10 object-contain mx-auto mb-1"
                   />
                 )}
-                <div className="font-extrabold text-sm">Heejoo Jeda</div>
+                <div className="font-extrabold text-sm">{businessName || 'Heejoo Jeda'}</div>
                 {receiptForm.headerText && (
                   <div className="text-[10px] text-slate-500">{receiptForm.headerText}</div>
                 )}
@@ -1606,12 +1632,12 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <span
                   className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
-                    session?.mode === 'google'
+                    isCloudSession
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-slate-100 text-slate-600'
                   }`}
                 >
-                  {session?.mode === 'google' ? 'Terhubung' : 'Mode Lokal'}
+                  {isCloudSession ? 'Terhubung' : 'Mode Lokal'}
                 </span>
               </div>
 
@@ -1662,12 +1688,12 @@ export const SettingsPage: React.FC = () => {
                 >
                   <Cloud className="w-4 h-4 text-emerald-400" />
                   <span>
-                    {session?.mode === 'google'
+                    {isCloudSession
                       ? 'Hubungkan Ulang Google'
                       : 'Login & Hubungkan Google Sheets'}
                   </span>
                 </button>
-                {session?.mode === 'google' && (
+                {isCloudSession && (
                   <button
                     onClick={() => syncNow().catch(() => {})}
                     disabled={syncStatus === 'syncing'}
@@ -1874,7 +1900,7 @@ export const SettingsPage: React.FC = () => {
             <Field label="Role / Jabatan Sistem">
               <select
                 value={userForm.role}
-                disabled={Boolean(isEditingPrimaryOwner)}
+                disabled={Boolean(isEditingPrimaryOwner || isEditingSelf)}
                 onChange={(e) =>
                   setUserForm((prev) => ({ ...prev, role: e.target.value as UserRole }))
                 }

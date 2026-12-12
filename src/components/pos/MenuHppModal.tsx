@@ -32,7 +32,7 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
     editingProduct ? inferProductBrand(editingProduct) : 'HEEJOO'
   )
   const [sku, setSku] = useState(editingProduct?.sku || '')
-  const [category, setCategory] = useState(editingProduct?.category || 'Minuman Dingin')
+  const [category, setCategory] = useState(editingProduct?.category || POS_CATEGORIES[0])
   const [description, setDescription] = useState(editingProduct?.description || '')
   const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl || '')
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -137,7 +137,7 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
         brand,
         category,
         description: description.trim(),
-        imageUrl: imageUrl.trim() || undefined,
+        imageUrl: imageUrl.trim(),
         buyPrice: finalHpp,
         sellPrice: Number(sellPrice || recommendedPrice || 0),
         stock: Number(stock || 0),
@@ -149,6 +149,8 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
         targetMargin: Number(targetMargin || 50),
       })
       onClose()
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Gagal menyimpan data menu.')
     } finally {
       setSaving(false)
     }
@@ -390,7 +392,7 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
               ))}
             </select>
 
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
               <input
                 type="text"
                 placeholder="Nama bahan"
@@ -407,8 +409,22 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
               />
               <select
                 value={tempBahan.satuan}
-                onChange={(e) => setTempBahan({ ...tempBahan, satuan: e.target.value })}
+                onChange={(e) => {
+                  const nextSatuan = e.target.value
+                  const autoBeli =
+                    nextSatuan === 'ml'
+                      ? 'liter'
+                      : nextSatuan === 'gram'
+                      ? 'kg'
+                      : nextSatuan
+                  setTempBahan({
+                    ...tempBahan,
+                    satuan: nextSatuan,
+                    satuanBeli: selectedMasterId ? tempBahan.satuanBeli : autoBeli,
+                  })
+                }}
                 className="px-2 py-1.5 bg-white border border-slate-300 rounded-xl"
+                title="Satuan takaran resep"
               >
                 {SATUAN_LIST.map((s) => (
                   <option key={s.value} value={s.value}>
@@ -423,10 +439,22 @@ export const MenuHppModal: React.FC<MenuHppModalProps> = ({
                 onChange={(e) => setTempBahan({ ...tempBahan, hargaBeli: e.target.value })}
                 className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl mds-numeric"
               />
+              <select
+                value={tempBahan.satuanBeli}
+                onChange={(e) => setTempBahan({ ...tempBahan, satuanBeli: e.target.value })}
+                className="px-2 py-1.5 bg-white border border-slate-300 rounded-xl"
+                title="Satuan harga beli (mis. per kg / per liter)"
+              >
+                {SATUAN_LIST.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    / {s.value}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 onClick={handleAddBahan}
-                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold cursor-pointer"
+                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-[#007D85] hover:bg-[#006B72] text-white font-bold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add</span>

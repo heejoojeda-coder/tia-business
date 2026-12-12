@@ -444,7 +444,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
               (session.mode === 'google' || session.mode === 'password' ? (
                 <button
                   type="button"
-                  onClick={syncNow}
+                  onClick={() => syncNow().catch(() => {})}
                   className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-glass-pill text-[#047857] text-[11px] font-semibold transition cursor-pointer hover:scale-[1.02]"
                   title="Klik untuk sinkronisasi ulang Google Sheets"
                 >
@@ -561,7 +561,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (session && session.mode !== 'demo') syncNow()
+              if (session && session.mode !== 'demo') syncNow().catch(() => {})
             }}
             className="sm:hidden mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#475569] drop-shadow-[0_1px_6px_rgba(255,255,255,0.75)] cursor-pointer"
             title={
@@ -870,7 +870,7 @@ export const PortalHub: React.FC<PortalHubProps> = ({
 
       {/* Modal Self-Service Karyawan (Clock In/Out, Izin/Cuti, Koreksi) + Gerbang Wajib Clock In Kasir */}
       <EmployeeSelfServiceModal
-        open={selfServiceOpen || clockInGateForPos}
+        open={(selfServiceOpen || clockInGateForPos) && !attendanceSuccess}
         initialTab={clockInGateForPos ? 'clock' : selfServiceTab}
         mandatoryGateMessage={
           clockInGateForPos

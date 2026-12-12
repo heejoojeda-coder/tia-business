@@ -98,21 +98,33 @@ export const PosTransactionManageModal: React.FC<PosTransactionManageModalProps>
   // Full cancel/refund mode
   const [fullMode, setFullMode] = useState<'cancel' | 'refund'>('refund')
 
+  const resolveDefaultAccount = (method: PaymentMethod, preferredId?: string) => {
+    if (preferredId && financeAccounts.some((a) => a.id === preferredId)) return preferredId
+    const autoAcc =
+      method === 'Tunai'
+        ? financeAccounts.find((a) => a.type === 'cash')?.id
+        : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].includes(method)
+        ? financeAccounts.find((a) => a.type === 'ewallet')?.id
+        : financeAccounts.find((a) => a.type === 'bank')?.id
+    return autoAcc || financeAccounts[0]?.id || ''
+  }
+
   useEffect(() => {
     if (!transaction) return
+    const initMethod = transaction.paymentMethod || 'Tunai'
     setTab('edit')
     setErrorMsg(null)
     setReason('')
     setRestock(true)
-    setEditPaymentMethod(transaction.paymentMethod || 'Tunai')
-    setEditAccountId(transaction.financeAccountId || '')
+    setEditPaymentMethod(initMethod)
+    setEditAccountId(resolveDefaultAccount(initMethod, transaction.financeAccountId))
     setEditItems(transaction.items.map((i) => ({ ...i })))
     setEditNotes(transaction.notes || '')
     setAddMenuSearch('')
     setShowAddMenu(false)
     setPartialQtyMap({})
     setFullMode('refund')
-  }, [transaction])
+  }, [transaction, financeAccounts])
 
   const isVoided =
     transaction?.status === 'cancelled' || transaction?.status === 'refunded'
@@ -191,14 +203,7 @@ export const PosTransactionManageModal: React.FC<PosTransactionManageModalProps>
 
   const handlePaymentMethodChange = (method: PaymentMethod) => {
     setEditPaymentMethod(method)
-    // Auto-select matching account type
-    const autoAcc =
-      method === 'Tunai'
-        ? financeAccounts.find((a) => a.type === 'cash')?.id
-        : ['QRIS', 'Grab', 'Gojek', 'E-Wallet'].includes(method)
-        ? financeAccounts.find((a) => a.type === 'ewallet')?.id
-        : financeAccounts.find((a) => a.type === 'bank')?.id
-    if (autoAcc) setEditAccountId(autoAcc)
+    setEditAccountId(resolveDefaultAccount(method))
   }
 
   const updateEditItemQty = (productId: string, delta: number) => {

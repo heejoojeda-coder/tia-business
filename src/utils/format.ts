@@ -52,8 +52,12 @@ export function generateId(prefix: string): string {
 
 export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const escapeCell = (val: string | number) => {
-    const s = String(val ?? '')
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    let s = String(val ?? '')
+    // Cegah formula injection di Excel/Sheets
+    if (/^[=+\-@]/.test(s)) {
+      s = `'${s}`
+    }
+    if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
       return `"${s.replace(/"/g, '""')}"`
     }
     return s
@@ -69,5 +73,5 @@ export function exportToCsv(filename: string, headers: string[], rows: (string |
   link.href = url
   link.download = filename
   link.click()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

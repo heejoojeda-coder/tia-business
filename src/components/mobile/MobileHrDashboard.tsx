@@ -74,7 +74,7 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
   const empName = (id: string) => db.employees.find((e) => e.id === id)?.name || 'Pegawai'
 
   const summary = useMemo(() => {
-    const activeEmployees = db.employees.filter((e) => e.status === 'Aktif')
+    const activeEmployees = db.employees.filter((e) => e.status !== 'Nonaktif')
     const todayAttendance = db.attendance.filter((a) => a.date === todayISO)
 
     const presentCount = todayAttendance.filter(
@@ -86,13 +86,23 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
     ).length
     const alphaCount = todayAttendance.filter((a) => a.status === 'Alpha').length
 
-    const notClockedInEmployees = activeEmployees.filter(
+    const scheduledWorkingEmployees = activeEmployees.filter((emp) => {
+      const sch = resolveEmployeeSchedule(
+        emp,
+        db.settings.attendanceSettings,
+        db.shiftSchedules,
+        todayISO
+      )
+      return !sch.isDayOff
+    })
+
+    const notClockedInEmployees = scheduledWorkingEmployees.filter(
       (emp) => !todayAttendance.some((a) => a.employeeId === emp.id)
     )
 
     const attendanceRate =
-      activeEmployees.length > 0
-        ? Math.round((presentCount / activeEmployees.length) * 100)
+      scheduledWorkingEmployees.length > 0
+        ? Math.min(100, Math.round((presentCount / scheduledWorkingEmployees.length) * 100))
         : 0
 
     const pendingLeaves = (db.leaveRequests || []).filter((l) => l.status === 'Menunggu')
@@ -170,7 +180,9 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
     db.attendance,
     db.leaveRequests,
     db.attendanceCorrections,
+    db.shiftSchedules,
     db.shiftSwapRequests,
+    db.settings.attendanceSettings,
     db.payrolls,
     db.posTransactions,
     db.users,
@@ -582,6 +594,29 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
                 {summary.recentAttendance.map((att) => {
                   const emp = db.employees.find((e) => e.id === att.employeeId)
                   const isLate = att.status === 'Terlambat'
+                  const isAlpha = att.status === 'Alpha'
+                  const isLeave =
+                    att.status === 'Izin' || att.status === 'Cuti' || att.status === 'Sakit'
+                  const avatarCls = isAlpha
+                    ? 'bg-rose-50 text-rose-700'
+                    : isLeave
+                    ? 'bg-sky-50 text-sky-700'
+                    : isLate
+                    ? 'bg-amber-50 text-amber-700'
+                    : 'bg-emerald-50 text-emerald-700'
+                  const badgeCls = isAlpha
+                    ? 'bg-rose-100 text-rose-800'
+                    : isLeave
+                    ? 'bg-sky-100 text-sky-800'
+                    : isLate
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                  const subText =
+                    isAlpha || isLeave
+                      ? att.notes || `Status: ${att.status}`
+                      : `In ${att.checkIn || '-'}${
+                          att.checkOut ? ` • Out ${att.checkOut}` : ' • Sedang Bertugas'
+                        }`
                   return (
                     <button
                       key={att.id}
@@ -590,11 +625,7 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
                       className="w-full py-2.5 first:pt-0 last:pb-0 flex items-center gap-2.5 text-left cursor-pointer"
                     >
                       <div
-                        className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 font-extrabold text-xs ${
-                          isLate
-                            ? 'bg-amber-50 text-amber-700'
-                            : 'bg-emerald-50 text-emerald-700'
-                        }`}
+                        className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 font-extrabold text-xs ${avatarCls}`}
                       >
                         {(emp?.name || 'P').charAt(0).toUpperCase()}
                       </div>
@@ -603,16 +634,11 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
                           {emp?.name || 'Pegawai'}
                         </div>
                         <div className="text-[11px] text-slate-400 truncate mds-numeric">
-                          In {att.checkIn || '-'}
-                          {att.checkOut ? ` • Out ${att.checkOut}` : ' • Sedang Bertugas'}
+                          {subText}
                         </div>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                          isLate
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${badgeCls}`}
                       >
                         {att.status}
                       </span>
@@ -636,7 +662,12 @@ export const MobileHrDashboard: React.FC<MobileHrDashboardProps> = ({
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {summary.notClockedInEmployees.map((emp) => {
-                    const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
+                    const sch = resolveEmployeeSchedule(
+                      emp,
+                      db.settings.attendanceSettings,
+                      db.shiftSchedules,
+                      todayISO
+                    )
                     return (
                       <span
                         key={emp.id}

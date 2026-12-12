@@ -79,8 +79,13 @@ function computeBrandSummary(
     trxCount += 1
 
     const itemSubSum = matchedItems.reduce((s, it) => s + it.subtotal, 0)
-    const discountRatio = tx.subtotal > 0 ? Math.max(0, 1 - tx.discount / tx.subtotal) : 1
-    omset += Math.round(itemSubSum * discountRatio)
+    const txOmset =
+      targetBrand === 'ALL'
+        ? tx.total
+        : tx.subtotal > 0
+        ? Math.round(tx.total * (itemSubSum / tx.subtotal))
+        : 0
+    omset += txOmset
 
     matchedItems.forEach((it) => {
       qty += it.qty

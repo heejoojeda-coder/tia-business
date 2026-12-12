@@ -10,6 +10,7 @@ export interface ResolvedWorkSchedule {
   isOvernight: boolean
   scheduledDurationMinutes: number
   shiftLabel?: string
+  isDayOff?: boolean
 }
 
 export interface ClockInEvaluation {
@@ -115,6 +116,7 @@ export function resolveEmployeeSchedule(
     isOvernight,
     scheduledDurationMinutes,
     shiftLabel: dailyShift?.label,
+    isDayOff: dailyShift?.code === 'LIBUR',
   }
 }
 

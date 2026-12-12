@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { getCurrentPosition } from '../utils/geo'
+import { isNativeAndroidApp } from '../utils/printer'
 import { btnPrimary, btnSecondary, Modal } from './ui'
 
 type PermState = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'unknown'
@@ -72,7 +73,10 @@ export const DevicePermissionsPanel: React.FC = () => {
     geolocation: 'unknown',
     camera: 'unknown',
     notifications: 'unknown',
-    bluetooth: typeof navigator !== 'undefined' && 'bluetooth' in navigator ? 'supported' : 'unsupported',
+    bluetooth:
+      isNativeAndroidApp() || (typeof navigator !== 'undefined' && 'bluetooth' in navigator)
+        ? 'supported'
+        : 'unsupported',
     secureContext: typeof window !== 'undefined' ? Boolean(window.isSecureContext) : true,
   })
   const [checking, setChecking] = useState(false)
@@ -96,7 +100,10 @@ export const DevicePermissionsPanel: React.FC = () => {
         geolocation: geoState,
         camera: camState,
         notifications: notifState,
-        bluetooth: typeof navigator !== 'undefined' && 'bluetooth' in navigator ? 'supported' : 'unsupported',
+        bluetooth:
+      isNativeAndroidApp() || (typeof navigator !== 'undefined' && 'bluetooth' in navigator)
+        ? 'supported'
+        : 'unsupported',
         secureContext: typeof window !== 'undefined' ? Boolean(window.isSecureContext) : true,
       })
     } finally {
@@ -203,10 +210,12 @@ export const DevicePermissionsPanel: React.FC = () => {
       const pos = await getCurrentPosition()
       setStatus((prev) => ({ ...prev, geolocation: 'granted' }))
       results.push(`Lokasi aktif (±${pos.accuracy}m)`)
-    } catch {
+    } catch (err) {
       hasError = true
-      setStatus((prev) => ({ ...prev, geolocation: 'denied' }))
-      results.push('Lokasi ditolak')
+      const msg = err instanceof Error ? err.message.toLowerCase() : ''
+      const isDenied = msg.includes('ditolak') || msg.includes('denied') || msg.includes('izin')
+      setStatus((prev) => ({ ...prev, geolocation: isDenied ? 'denied' : 'prompt' }))
+      results.push(isDenied ? 'Lokasi ditolak' : 'Lokasi gagal dideteksi')
     }
 
     try {
@@ -222,10 +231,12 @@ export const DevicePermissionsPanel: React.FC = () => {
         hasError = true
         results.push('Kamera tidak didukung')
       }
-    } catch {
+    } catch (err) {
       hasError = true
-      setStatus((prev) => ({ ...prev, camera: 'denied' }))
-      results.push('Kamera ditolak')
+      const errName = err instanceof Error ? err.name : ''
+      const isDenied = errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
+      setStatus((prev) => ({ ...prev, camera: isDenied ? 'denied' : 'prompt' }))
+      results.push(isDenied ? 'Kamera ditolak' : 'Kamera tidak tersedia')
     }
 
     if (hasError) setShowGuide(true)

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import {
   AlertCircle,
+  ArrowLeftRight,
   Award,
   Banknote,
   CalendarCheck,
@@ -54,15 +55,22 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
   ).length
   const todayAlphaCount = todayAttendance.filter((a) => a.status === 'Alpha').length
 
+  const scheduledWorkingEmployees = useMemo(() => {
+    return activeEmployees.filter((emp) => {
+      const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings, db.shiftSchedules, today)
+      return !sch.isDayOff
+    })
+  }, [activeEmployees, db.settings.attendanceSettings, db.shiftSchedules, today])
+
   const notClockedInEmployees = useMemo(() => {
-    return activeEmployees.filter(
+    return scheduledWorkingEmployees.filter(
       (emp) => !todayAttendance.some((a) => a.employeeId === emp.id)
     )
-  }, [activeEmployees, todayAttendance])
+  }, [scheduledWorkingEmployees, todayAttendance])
 
   const attendanceRateToday =
-    activeEmployees.length > 0
-      ? Math.round((todayPresentCount / activeEmployees.length) * 100)
+    scheduledWorkingEmployees.length > 0
+      ? Math.min(100, Math.round((todayPresentCount / scheduledWorkingEmployees.length) * 100))
       : 0
 
   const pendingLeaves = useMemo(
@@ -253,6 +261,16 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
                 fill="url(#hrLateGrad)"
                 activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff', fill: '#D97706' }}
               />
+              <Area
+                type="monotone"
+                dataKey="Izin"
+                name="Izin / Cuti / Sakit"
+                stroke="#0284C7"
+                strokeWidth={2}
+                fillOpacity={0.12}
+                fill="#0284C7"
+                activeDot={{ r: 4, strokeWidth: 2, stroke: '#ffffff', fill: '#0284C7' }}
+              />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -314,7 +332,12 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {notClockedInEmployees.map((emp) => {
-                  const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
+                  const sch = resolveEmployeeSchedule(
+                    emp,
+                    db.settings.attendanceSettings,
+                    db.shiftSchedules,
+                    today
+                  )
                   return (
                     <span
                       key={emp.id}
@@ -394,6 +417,29 @@ export const HrDashboardTab: React.FC<HrDashboardTabProps> = ({
                     </div>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-[#007D85] text-[10px] font-bold shrink-0">
+                    Tinjau
+                  </span>
+                </button>
+              ))}
+              {pendingSwaps.slice(0, 3).map((sw) => (
+                <button
+                  key={sw.id}
+                  type="button"
+                  onClick={() => onNavigateTab('shifts')}
+                  className="w-full text-left p-3 rounded-2xl bg-violet-50/70 hover:bg-violet-50 border border-violet-200 flex items-center justify-between gap-2 text-xs cursor-pointer transition"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                      <span className="truncate">
+                        {empName(sw.requesterEmployeeId)} ⇄ {empName(sw.targetEmployeeId)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                      Tukar Shift {formatDate(sw.requesterDate)} — {sw.reason || '-'}
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800 text-[10px] font-bold shrink-0">
                     Tinjau
                   </span>
                 </button>

@@ -263,7 +263,9 @@ export const ShiftSwapSection: React.FC<ShiftSwapSectionProps> = ({ onlyEmployee
                     </>
                   )}
 
-                  {(sw.status === 'Menunggu' || isOwner) && (
+                  {(isOwner ||
+                    (sw.status === 'Menunggu' &&
+                      (!onlyEmployee || sw.requesterEmployeeId === onlyEmployee.id))) && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -446,10 +448,10 @@ export const ShiftSwapSection: React.FC<ShiftSwapSectionProps> = ({ onlyEmployee
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
               <div className="font-bold text-slate-900">
                 {empName(reviewTarget.req.requesterEmployeeId)} (
-                {SHIFT_DEFINITIONS[reviewTarget.req.requesterShift].shortLabel} •{' '}
+                {(SHIFT_DEFINITIONS[reviewTarget.req.requesterShift] || SHIFT_DEFINITIONS.PAGI).shortLabel} •{' '}
                 {formatDate(reviewTarget.req.requesterDate)}) ⇄{' '}
                 {empName(reviewTarget.req.targetEmployeeId)} (
-                {SHIFT_DEFINITIONS[reviewTarget.req.targetShift].shortLabel} •{' '}
+                {(SHIFT_DEFINITIONS[reviewTarget.req.targetShift] || SHIFT_DEFINITIONS.MIDDLE).shortLabel} •{' '}
                 {formatDate(reviewTarget.req.targetDate)})
               </div>
               <div className="text-slate-600">Alasan: {reviewTarget.req.reason}</div>

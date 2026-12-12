@@ -91,6 +91,17 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
     description: '',
   })
 
+  const [savingFin, setSavingFin] = useState(false)
+
+  // Pastikan accountId pada form transaksi selalu sinkron dengan daftar akun yang tersedia (mis. pasca sync Cloud)
+  useEffect(() => {
+    if (db.financeAccounts.length === 0) return
+    setTxForm((prev) => {
+      if (prev.accountId && db.financeAccounts.some((a) => a.id === prev.accountId)) return prev
+      return { ...prev, accountId: db.financeAccounts[0].id }
+    })
+  }, [db.financeAccounts])
+
   useEffect(() => {
     clearPendingFinanceAdd()
     const handler = (ev: Event) => {
@@ -133,11 +144,16 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
   }
 
   const totalBalance = db.financeAccounts.reduce((s, a) => s + accountBalance(a.id), 0)
-  const monthTx = db.financeTransactions.filter((t) => t.date.startsWith(month))
+  const monthTx = db.financeTransactions.filter((t) => (t.date || '').startsWith(month))
   const monthIncome = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const monthExpense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const monthNet = monthIncome - monthExpense
-  const netMarginPct = monthIncome > 0 ? Math.round((monthNet / monthIncome) * 100) : 0
+  const netMarginPct =
+    monthIncome > 0
+      ? Math.round((monthNet / monthIncome) * 100)
+      : monthExpense > 0
+      ? -100
+      : 0
 
   // Perbandingan bulan sebelumnya
   const prevMonthKey = useMemo(() => {
@@ -146,7 +162,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   }, [month])
 
-  const prevMonthTx = db.financeTransactions.filter((t) => t.date.startsWith(prevMonthKey))
+  const prevMonthTx = db.financeTransactions.filter((t) => (t.date || '').startsWith(prevMonthKey))
   const prevMonthIncome = prevMonthTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const prevMonthExpense = prevMonthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
 
@@ -187,7 +203,12 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
   }, [db.budgets, monthTx])
 
   const recentFinanceTx = useMemo(
-    () => [...monthTx].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+    () =>
+      monthTx
+        .map((tx, idx) => ({ tx, idx }))
+        .sort((a, b) => (b.tx.date || '').localeCompare(a.tx.date || '') || b.idx - a.idx)
+        .slice(0, 5)
+        .map((x) => x.tx),
     [monthTx]
   )
 
@@ -200,7 +221,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
     for (let i = 5; i >= 0; i--) {
       const d = new Date(y, m - 1 - i, 1)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-      const txs = db.financeTransactions.filter((t) => t.date.startsWith(key))
+      const txs = db.financeTransactions.filter((t) => (t.date || '').startsWith(key))
       const inc = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0)
       const exp = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
       out.push({
@@ -225,46 +246,111 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1])
   }
 
-  const filteredTx = monthTx.filter(
-    (t) =>
-      (filterType === 'all' || t.type === filterType) &&
-      (filterAccount === 'all' || t.accountId === filterAccount)
-  )
+  const filteredTx = monthTx
+    .map((tx, idx) => ({ tx, idx }))
+    .filter(
+      ({ tx: t }) =>
+        (filterType === 'all' || t.type === filterType) &&
+        (filterAccount === 'all' || t.accountId === filterAccount)
+    )
+    .sort((a, b) => (b.tx.date || '').localeCompare(a.tx.date || '') || b.idx - a.idx)
+    .map((x) => x.tx)
 
   const accountName = (id: string) => db.financeAccounts.find((a) => a.id === id)?.name || '-'
 
-  const saveTx = (e: React.FormEvent) => {
+  const saveTx = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (txForm.amount <= 0 || !txForm.accountId) return
-    const tx: Omit<FinanceTransaction, 'id'> = {
-      ...txForm,
-      source: 'manual',
-      createdBy: session?.user.name || '-',
+    if (savingFin) return
+    const effectiveAccId =
+      (txForm.accountId && db.financeAccounts.some((a) => a.id === txForm.accountId)
+        ? txForm.accountId
+        : db.financeAccounts[0]?.id) || ''
+    if (txForm.amount <= 0 || !effectiveAccId) {
+      alert('Pastikan nominal lebih dari 0 dan akun kas/bank sudah dipilih.')
+      return
     }
-    addFinanceTransaction(tx)
-    setTxModal(false)
-    setTxForm({ ...txForm, amount: 0, description: '' })
+    const cleanDesc = txForm.description.trim()
+    if (!cleanDesc) {
+      alert('Keterangan transaksi wajib diisi.')
+      return
+    }
+    setSavingFin(true)
+    try {
+      const tx: Omit<FinanceTransaction, 'id'> = {
+        ...txForm,
+        accountId: effectiveAccId,
+        description: cleanDesc,
+        source: 'manual',
+        createdBy: session?.user.name || '-',
+      }
+      await addFinanceTransaction(tx)
+      setTxModal(false)
+      setTxForm({ ...txForm, accountId: effectiveAccId, amount: 0, description: '' })
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menyimpan transaksi keuangan.')
+    } finally {
+      setSavingFin(false)
+    }
   }
 
-  const saveAccount = (e: React.FormEvent) => {
+  const saveAccount = async (e: React.FormEvent) => {
     e.preventDefault()
-    addFinanceAccount(accForm)
-    setAccModal(false)
-    setAccForm({ name: '', type: 'bank', accountNumber: '', initialBalance: 0 })
+    if (savingFin) return
+    const cleanName = accForm.name.trim()
+    if (!cleanName) {
+      alert('Nama akun kas/bank wajib diisi.')
+      return
+    }
+    setSavingFin(true)
+    try {
+      await addFinanceAccount({ ...accForm, name: cleanName, accountNumber: (accForm.accountNumber || '').trim() })
+      setAccModal(false)
+      setAccForm({ name: '', type: 'bank', accountNumber: '', initialBalance: 0 })
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menambahkan akun keuangan.')
+    } finally {
+      setSavingFin(false)
+    }
   }
 
-  const saveBudget = (e: React.FormEvent) => {
+  const saveBudget = async (e: React.FormEvent) => {
     e.preventDefault()
-    const existing = db.budgets.find((b) => b.category === bdgCategory)
-    updateBudget({ category: bdgCategory, monthlyLimit: bdgLimit }, existing?.id)
-    setBdgLimit(0)
+    if (savingFin || bdgLimit <= 0) return
+    setSavingFin(true)
+    try {
+      const existing = db.budgets.find((b) => b.category === bdgCategory)
+      await updateBudget({ category: bdgCategory, monthlyLimit: bdgLimit }, existing?.id)
+      setBdgLimit(0)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menyimpan anggaran.')
+    } finally {
+      setSavingFin(false)
+    }
+  }
+
+  const handleDeleteTx = async (id: string) => {
+    if (!window.confirm('Hapus transaksi ini?')) return
+    try {
+      await deleteFinanceTransaction(id)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menghapus transaksi.')
+    }
+  }
+
+  const handleDeleteBudget = async (id: string, category: string) => {
+    if (!window.confirm(`Hapus anggaran untuk kategori "${category}"?`)) return
+    try {
+      await deleteBudget(id)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menghapus anggaran.')
+    }
   }
 
   const MonthPicker = (
     <input
       type="month"
       value={month}
-      onChange={(e) => setMonth(e.target.value)}
+      onChange={(e) => setMonth(e.target.value || getCurrentMonthISO())}
       className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
     />
   )
@@ -522,8 +608,12 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                         axisLine={false}
                         tickLine={false}
                         tick={{ fontSize: 11, fill: '#64748B' }}
-                        tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}jt`}
-                        width={52}
+                        tickFormatter={(v) =>
+                          Math.abs(Number(v)) >= 1_000_000
+                            ? `${(Number(v) / 1_000_000).toFixed(1)}jt`
+                            : `${Math.round(Number(v) / 1000)}rb`
+                        }
+                        width={54}
                       />
                       <Tooltip
                         content={<PremiumChartTooltip valueFormatter={(v) => formatRupiah(v)} />}
@@ -836,9 +926,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                     {t.source === 'manual' && (
                       <button
                         type="button"
-                        onClick={() =>
-                          window.confirm('Hapus transaksi ini?') && deleteFinanceTransaction(t.id)
-                        }
+                        onClick={() => handleDeleteTx(t.id)}
                         className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
                         aria-label="Hapus transaksi"
                       >
@@ -890,7 +978,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                     <td className="py-2.5 pl-3 text-right">
                       {t.source === 'manual' && (
                         <button
-                          onClick={() => window.confirm('Hapus transaksi ini?') && deleteFinanceTransaction(t.id)}
+                          onClick={() => handleDeleteTx(t.id)}
                           className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -972,7 +1060,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                     </div>
                     <button
                       type="button"
-                      onClick={() => deleteBudget(b.id)}
+                      onClick={() => handleDeleteBudget(b.id, b.category)}
                       className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
                       aria-label={`Hapus anggaran ${b.category}`}
                     >
@@ -981,7 +1069,7 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
                   </div>
                   <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${pct >= 100 ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                      className={`h-full rounded-full ${pct > 100 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500'}`}
                       style={{ width: `${Math.min(100, pct)}%` }}
                     />
                   </div>
@@ -1012,7 +1100,16 @@ export const FinanceModule: React.FC<FinanceModuleProps> = ({ activeSubPage, onN
             <div className="font-extrabold text-base sm:text-lg">{db.settings.businessName}</div>
             <div className="text-sm font-semibold text-slate-700">Laporan Laba Rugi</div>
             <div className="text-xs text-slate-500">
-              Periode {new Date(`${month}-01`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
+              Periode{' '}
+              {(() => {
+                const [y, m] = month.split('-').map(Number)
+                return y && m
+                  ? new Date(y, m - 1, 1).toLocaleDateString('id-ID', {
+                      month: 'long',
+                      year: 'numeric',
+                    })
+                  : month
+              })()}
             </div>
           </div>
           <div className="space-y-5 text-xs sm:text-sm">

@@ -101,6 +101,24 @@ function AppContent() {
       const state = ev.state as NavHistoryEntry | null
       if (state && state.view) {
         if (historyDepthRef.current > 0) historyDepthRef.current -= 1
+        // Cegah bypass kunci Clock-In/Clock-Out POS lewat tombol Back/Forward browser
+        if (state.view === 'module' && state.module === 'pos' && needsClockInForPos) {
+          setClockInGateForPos(true)
+          const hubEntry: NavHistoryEntry = {
+            view: 'hub',
+            module: 'hub',
+            subPage: '',
+            targetModule: null,
+          }
+          setNavState(hubEntry)
+          setActiveModule('hub')
+          try {
+            window.history.replaceState(hubEntry, '', '#/hub')
+          } catch {
+            // ignore
+          }
+          return
+        }
         setNavState(state)
         setActiveModule(state.view === 'module' ? state.module : 'hub')
       } else {
@@ -110,7 +128,7 @@ function AppContent() {
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [setActiveModule])
+  }, [setActiveModule, needsClockInForPos])
 
   // Saat user berhasil login dari LoginPage, arahkan ke modul yang diklik (atau tampilkan pop-up jika role tidak sesuai)
   useEffect(() => {
@@ -183,9 +201,18 @@ function AppContent() {
       ? navState.module
       : 'hub'
 
+  // Pastikan activeModule di AppContext selalu sinkron dengan effectiveView (mencegah layar putih saat switchDemoRole / loginGoogle)
   useEffect(() => {
+    const syncedModule: ModuleKey = effectiveView === 'login' ? 'hub' : effectiveView
+    if (activeModule !== syncedModule) {
+      setActiveModule(syncedModule)
+    }
+  }, [effectiveView, activeModule, setActiveModule])
+
+  useEffect(() => {
+    // Saat di halaman login, biarkan LoginPage mengatur judul tab spesifik modul
+    if (effectiveView === 'login') return
     const titles: Record<string, string> = {
-      login: 'TIA BUSINESS HUB | Masuk ke Portal',
       hub: 'TIA BUSINESS HUB',
       pos: 'Kasir | TIA BUSINESS HUB',
       finance: 'Manajemen Keuangan | TIA BUSINESS HUB',

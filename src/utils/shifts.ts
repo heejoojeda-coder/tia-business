@@ -63,9 +63,16 @@ export function getEmployeeShiftForDate(
   dateISO: string
 ): ShiftDefinition | null {
   if (!schedules || !employeeId || !dateISO) return null
-  const found = schedules.find((s) => s.employeeId === employeeId && s.date === dateISO)
-  if (!found) return null
-  return SHIFT_DEFINITIONS[found.shift] || null
+  const targetEmp = employeeId.trim()
+  const targetDate = dateISO.trim()
+  // Cari dari belakang agar konsisten dengan scheduleMap (entri terbaru menang jika pernah ada duplikat)
+  for (let i = schedules.length - 1; i >= 0; i--) {
+    const s = schedules[i]
+    if (String(s.employeeId || '').trim() === targetEmp && String(s.date || '').trim() === targetDate) {
+      return SHIFT_DEFINITIONS[s.shift] || null
+    }
+  }
+  return null
 }
 
 /**

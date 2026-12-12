@@ -154,8 +154,13 @@ function computeBrandSummary(
     trxCount += 1
 
     const itemSubSum = matchedItems.reduce((s, it) => s + it.subtotal, 0)
-    const discountRatio = tx.subtotal > 0 ? Math.max(0, 1 - tx.discount / tx.subtotal) : 1
-    omset += Math.round(itemSubSum * discountRatio)
+    const txOmset =
+      targetBrand === 'ALL'
+        ? tx.total
+        : tx.subtotal > 0
+        ? Math.round(tx.total * (itemSubSum / tx.subtotal))
+        : 0
+    omset += txOmset
 
     matchedItems.forEach((it) => {
       qty += it.qty
@@ -432,6 +437,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
           // user can still click Cetak Struk manually in receipt modal
         })
       }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal memproses transaksi. Silakan coba lagi.')
     } finally {
       setCheckingOut(false)
     }
@@ -788,7 +795,14 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       const key = tx.paymentMethod || 'Tunai'
       const cur = map.get(key) || { method: key, count: 0, total: 0 }
       cur.count += 1
-      cur.total += tx.total
+      if (reportBrandFilter === 'ALL') {
+        cur.total += tx.total
+      } else {
+        const brandSub = tx.items
+          .filter((it) => inferProductBrand(it) === reportBrandFilter)
+          .reduce((s, it) => s + it.subtotal, 0)
+        cur.total += tx.subtotal > 0 ? Math.round(tx.total * (brandSub / tx.subtotal)) : 0
+      }
       map.set(key, cur)
     })
     return Array.from(map.values()).filter(
@@ -1052,7 +1066,8 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
     exportPosReportPdfA4(buildReportExportParams())
   }
 
-  const copyWhatsAppReceipt = (tx: PosTransaction) => {
+  const copyWhatsAppReceipt = async (tx: PosTransaction) => {
+    const storeName = db.settings.businessName || 'Heejoo Jeda'
     const lines = tx.items.map(
       (i) =>
         `• [${inferProductBrand(i)}] ${i.name} (${i.qty}x) = ${formatRupiah(i.subtotal)}${
@@ -1060,7 +1075,7 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
         }`
     )
     const text = [
-      `*Heejoo Jeda*`,
+      `*${storeName}*`,
       `Nota: ${tx.invoiceNo}`,
       `Waktu: ${formatDateTime(tx.date)}`,
       `Pesanan: ${tx.orderType || 'Dine In'}${
@@ -1070,11 +1085,18 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
       `------------------------`,
       ...lines,
       `------------------------`,
+      `Subtotal: ${formatRupiah(tx.subtotal)}`,
+      ...(tx.discount > 0 ? [`Diskon: -${formatRupiah(tx.discount)}`] : []),
+      ...(tx.tax > 0 ? [`Pajak: ${formatRupiah(tx.tax)}`] : []),
       `*TOTAL: ${formatRupiah(tx.total)}* (${tx.paymentMethod})`,
       `Terima kasih telah berkunjung!`,
     ].join('\n')
-    navigator.clipboard.writeText(text)
-    alert('Ringkasan struk berhasil disalin! Siap ditempel ke WhatsApp.')
+    try {
+      await navigator.clipboard.writeText(text)
+      alert('Ringkasan struk berhasil disalin! Siap ditempel ke WhatsApp.')
+    } catch {
+      alert('Gagal menyalin struk ke clipboard. Pastikan izin clipboard browser aktif.')
+    }
   }
 
   const heejooShareToday =
@@ -2101,12 +2123,22 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                       min={0}
                       max={100}
                       value={discountPercent}
-                      onChange={(e) => setDiscountPercent(Number(e.target.value) || 0)}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value)
+                        setDiscountPercent(Number.isNaN(raw) ? 0 : Math.min(100, Math.max(0, raw)))
+                      }}
                       className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg mds-numeric font-bold text-[#0F172A]"
                     />
                     <span className="font-bold">%</span>
                   </div>
                 </div>
+
+                {tax > 0 && (
+                  <div className="flex justify-between text-[#475569]">
+                    <span>Pajak ({db.settings.taxRate}%)</span>
+                    <span className="mds-numeric font-bold">{formatRupiah(tax)}</span>
+                  </div>
+                )}
 
                 <div className="flex justify-between items-center pt-1.5 border-t border-slate-200">
                   <span className="font-extrabold text-sm text-[#0F172A]">Total Bayar</span>
@@ -3158,6 +3190,12 @@ export const PosModule: React.FC<PosModuleProps> = ({ activeSubPage, onNavigateS
                   <div className="flex justify-between text-rose-600">
                     <span>Diskon:</span>
                     <span>-{formatRupiah(receipt.discount)}</span>
+                  </div>
+                )}
+                {receipt.tax > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Pajak:</span>
+                    <span>{formatRupiah(receipt.tax)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-extrabold text-sm pt-1 border-t border-slate-200">

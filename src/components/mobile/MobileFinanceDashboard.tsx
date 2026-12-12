@@ -144,7 +144,12 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + t.amount, 0)
     const monthNet = monthIncome - monthExpense
-    const netMarginPct = monthIncome > 0 ? Math.round((monthNet / monthIncome) * 100) : 0
+    const netMarginPct =
+      monthIncome > 0
+        ? Math.round((monthNet / monthIncome) * 100)
+        : monthExpense > 0
+        ? -100
+        : 0
 
     // Bulan sebelumnya untuk perbandingan delta
     const [y, m] = currentMonth.split('-').map(Number)
@@ -1053,7 +1058,7 @@ export const MobileFinanceDashboard: React.FC<MobileFinanceDashboardProps> = ({
                   }`}
                 >
                   {selectedTx.type === 'income' ? '+' : '-'}
-                  {formatRupiah(selectedTx.amount)}
+                  {masked(selectedTx.amount)}
                 </span>
               </div>
               <div className="flex justify-between gap-2">

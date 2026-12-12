@@ -100,26 +100,20 @@ export const ShiftSalesReportModal: React.FC<ShiftSalesReportModalProps> = ({
     [employee, dateISO, checkOut, db.shiftSchedules, db.attendance]
   )
 
+  // Inisialisasi state hanya saat modal dibuka (tidak me-reset pilihan user saat auto-sync selesai)
   useEffect(() => {
-    if (open) {
-      setWaPhone(loadSavedWaPhone(db.settings.businessPhone || ''))
-      setCopied(false)
-      setActionFeedback(null)
-      setIncludeDailyReport(lastShiftInfo.isLastShift)
-      if (!employee || (empSummary.trxCount === 0 && outletSummary.trxCount > 0)) {
-        setScope('outlet')
-      } else {
-        setScope('employee')
-      }
+    if (!open) return
+    setWaPhone(loadSavedWaPhone(db.settings.businessPhone || ''))
+    setCopied(false)
+    setActionFeedback(null)
+    setIncludeDailyReport(lastShiftInfo.isLastShift)
+    if (!employee || (empSummary.trxCount === 0 && outletSummary.trxCount > 0)) {
+      setScope('outlet')
+    } else {
+      setScope('employee')
     }
-  }, [
-    open,
-    employee,
-    empSummary.trxCount,
-    outletSummary.trxCount,
-    db.settings.businessPhone,
-    lastShiftInfo.isLastShift,
-  ])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   // Auto-sync transaksi terbaru dari Google Sheets saat modal laporan shift dibuka
   useEffect(() => {
@@ -148,8 +142,9 @@ export const ShiftSalesReportModal: React.FC<ShiftSalesReportModalProps> = ({
   const displayName = employee?.name || session?.user.name || 'Karyawan'
   const businessName = db.settings.businessName || 'HEEJOO X JEDA'
 
-  // Saat shift terakhir (atau toggle aktif), sertakan Rekap 1 Hari Penuh (Total Outlet)
-  const effectiveDailySummary = includeDailyReport ? outletSummary : null
+  // Saat shift terakhir (atau toggle aktif), sertakan Rekap 1 Hari Penuh (hindari duplikasi jika scope sudah 'outlet')
+  const effectiveDailySummary =
+    includeDailyReport && scope !== 'outlet' ? outletSummary : null
 
   const waText = useMemo(
     () =>

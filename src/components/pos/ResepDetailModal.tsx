@@ -20,8 +20,8 @@ export const ResepDetailModal: React.FC<ResepDetailModalProps> = ({ product, onC
 
   const brand = inferProductBrand(product)
   const resepBahan = product.recipeIngredients || []
-  const overhead = Number(product.overheadCost || 0)
-  const totalHpp = product.buyPrice || hitungTotalHPP(resepBahan, overhead)
+  const overhead = resepBahan.length > 0 ? Number(product.overheadCost || 0) : 0
+  const totalHpp = resepBahan.length > 0 ? (product.buyPrice || hitungTotalHPP(resepBahan, overhead)) : Number(product.buyPrice || 0)
   const { labaRp, marginPersen, markupPersen } = hitungMarginAktual(product.sellPrice, totalHpp)
   const totalBiayaBahan = resepBahan.reduce((s, b) => s + Number(b.subtotalBiaya || 0), 0)
 

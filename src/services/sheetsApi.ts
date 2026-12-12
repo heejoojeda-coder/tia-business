@@ -125,6 +125,34 @@ export function revokeGoogleToken(accessToken?: string) {
   }
 }
 
+const FETCH_TIMEOUT_MS = 25000
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Koneksi ke server Google Sheets timeout (lebih dari 25 detik). Periksa jaringan lalu coba lagi.')
+    }
+    throw err
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+async function parseJsonResponse<T>(res: Response): Promise<SheetsApiResponse<T>> {
+  const text = await res.text()
+  try {
+    return JSON.parse(text) as SheetsApiResponse<T>
+  } catch {
+    throw new Error(
+      'Server Google Apps Script tidak mengembalikan JSON yang valid. Pastikan deployment Web App aktif untuk "Anyone" dan tidak sedang error.'
+    )
+  }
+}
+
 /**
  * Kirim request ke Google Apps Script Web App.
  * Menggunakan text/plain agar browser tidak mengirim OPTIONS preflight (CORS-safe untuk GAS).
@@ -141,7 +169,7 @@ export async function callSheetsApi<T = unknown>(
     throw new Error('URL Web App Google Apps Script belum diisi.')
   }
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
@@ -156,7 +184,7 @@ export async function callSheetsApi<T = unknown>(
     throw new Error(`Apps Script merespons error HTTP ${res.status}. Pastikan deployment Web App aktif untuk "Anyone".`)
   }
 
-  const data = (await res.json()) as SheetsApiResponse<T>
+  const data = await parseJsonResponse<T>(res)
   if (!data.ok) {
     const err = new Error(data.error || 'Terjadi kesalahan pada server Google Sheets.') as Error & {
       code?: string
@@ -177,7 +205,7 @@ export async function loginWithPasswordApi(
     throw new Error('URL Web App Google Apps Script belum dikonfigurasi.')
   }
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
@@ -193,10 +221,10 @@ export async function loginWithPasswordApi(
     throw new Error(`Server merespons error HTTP ${res.status}. Pastikan deployment Web App aktif.`)
   }
 
-  const data = (await res.json()) as SheetsApiResponse<{
+  const data = await parseJsonResponse<{
     sessionToken: string
     expiresAt: number
-  }>
+  }>(res)
   if (!data.ok) {
     const err = new Error(data.error || 'Username/email atau password salah.') as Error & {
       code?: string

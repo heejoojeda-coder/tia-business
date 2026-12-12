@@ -93,6 +93,9 @@ const NUMBER_FIELDS = [
   'initialBalance', 'amount', 'monthlyLimit', 'baseSalary', 'allowance', 'bonus', 'deduction', 'netSalary',
   'checkInLat', 'checkInLng', 'checkInDistance', 'checkOutLat', 'checkOutLng', 'checkOutDistance', 'totalDays',
 ];
+const OPTIONAL_NUMBER_FIELDS = [
+  'checkInLat', 'checkInLng', 'checkInDistance', 'checkOutLat', 'checkOutLng', 'checkOutDistance',
+];
 const DECIMAL_FIELDS = ['checkInLat', 'checkInLng', 'checkOutLat', 'checkOutLng'];
 const BOOL_FIELDS = ['active'];
 const JSON_FIELDS = ['items', 'recipeIngredients', 'adjustmentLogs'];
@@ -618,6 +621,24 @@ function snapshot_(user) {
     out[coll] = coll === 'users' ? rows.map(sanitizeUser_) : rows;
   });
 
+  // Direktori pengguna minimal (tanpa passwordHash) agar relasi Pegawai <-> Kasir tetap berfungsi di HRD & Laporan Shift Kasir
+  if (!p.settings) {
+    if (p.hr) {
+      out.users = readAll_('users').map(function (u) {
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          username: u.username || '',
+          role: u.role,
+          active: u.active,
+        };
+      });
+    } else if (p.pos) {
+      out.users = [sanitizeUser_(user)];
+    }
+  }
+
   // Self-service: pengguna non-HRD tetap menerima data pegawai & absensi/izin miliknya sendiri (tanpa data gaji/NIK/alamat pegawai lain)
   if (!p.hr) {
     const myEmp = findEmployeeForUser_(user);
@@ -687,15 +708,38 @@ function upsertGeneric_(coll, record, user) {
     if (existing && existing.source && existing.source !== 'manual') {
       throw new Error('Transaksi otomatis dari Kasir/HRD tidak dapat diubah manual.');
     }
+    if (rec.type !== 'income' && rec.type !== 'expense') {
+      throw new Error('Jenis transaksi keuangan tidak valid.');
+    }
+    if (!(Number(rec.amount) > 0)) {
+      throw new Error('Nominal transaksi harus lebih dari 0.');
+    }
     rec.source = 'manual';
     rec.createdBy = rec.createdBy || user.name;
   }
+  if (coll === 'financeAccounts') {
+    rec.name = String(rec.name || '').trim();
+    if (!rec.name) throw new Error('Nama akun kas/bank wajib diisi.');
+  }
+  if (coll === 'budgets') {
+    rec.category = String(rec.category || '').trim();
+    if (!rec.category) throw new Error('Kategori anggaran wajib diisi.');
+    if (!(Number(rec.monthlyLimit) > 0)) throw new Error('Batas anggaran bulanan harus lebih dari 0.');
+    if (!existing) {
+      const dupBdg = readAll_('budgets').find(function (b) {
+        return String(b.category || '').trim().toLowerCase() === rec.category.toLowerCase();
+      });
+      if (dupBdg) rec.id = dupBdg.id;
+    }
+  }
   if (coll === 'users') {
-    rec.email = String(rec.email || '').trim().toLowerCase();
+    const ownerEmail = OWNER_EMAIL.toLowerCase();
+    const isExistingPrimaryOwner = existing && String(existing.email || '').trim().toLowerCase() === ownerEmail;
+    rec.email = isExistingPrimaryOwner ? ownerEmail : String(rec.email || '').trim().toLowerCase();
     rec.username = String(rec.username || '').trim().toLowerCase();
     if (!rec.email) throw new Error('Email pengguna wajib diisi.');
     if (ROLES.indexOf(rec.role) < 0) rec.role = 'kasir';
-    if (rec.email === OWNER_EMAIL.toLowerCase()) {
+    if (rec.email === ownerEmail || isExistingPrimaryOwner) {
       rec.role = 'owner';
       rec.active = true;
     }
@@ -710,6 +754,9 @@ function upsertGeneric_(coll, record, user) {
     }
     let passwordChanged = false;
     if (record.password && String(record.password).trim() !== '') {
+      if (String(record.password).trim().length < 4) {
+        throw new Error('Password minimal 4 karakter.');
+      }
       const nextHash = sha256_(String(record.password));
       passwordChanged = Boolean(existing && existing.passwordHash && existing.passwordHash !== nextHash);
       rec.passwordHash = nextHash;
@@ -718,8 +765,11 @@ function upsertGeneric_(coll, record, user) {
     }
     delete rec.password;
     upsertRow_(coll, rec);
-    if (passwordChanged || rec.active === false) {
+    const oldEmail = existing ? String(existing.email || '').trim().toLowerCase() : '';
+    const emailChanged = Boolean(oldEmail && oldEmail !== rec.email);
+    if (passwordChanged || rec.active === false || emailChanged) {
       revokeUserSessions_(rec.email);
+      if (oldEmail && oldEmail !== rec.email) revokeUserSessions_(oldEmail);
     }
     return sanitizeUser_(rec);
   }
@@ -738,6 +788,9 @@ function deleteGeneric_(coll, id, user) {
   }
   if (coll === 'users' && String(existing.email).toLowerCase() === OWNER_EMAIL.toLowerCase()) {
     throw new Error('Akun Owner utama tidak dapat dihapus.');
+  }
+  if (coll === 'users' && String(existing.email).toLowerCase() === String(user.email || '').toLowerCase()) {
+    throw new Error('Anda tidak dapat menghapus akun Anda sendiri.');
   }
   deleteRow_(coll, id);
   if (coll === 'users' && existing.email) {
@@ -1215,7 +1268,7 @@ function posEditTransaction_(p, user) {
   tx.adjustmentLogs = logs;
   upsertRow_('posTransactions', tx);
 
-  // Sinkronkan entri pemasukan POS di Keuangan
+  // Sinkronkan entri pemasukan POS & contra-entry partial refund di Keuangan
   const finList = readAll_('financeTransactions');
   const incomeFin = finList.find(function (f) {
     return f.source === 'pos' && f.reference === tx.invoiceNo && f.type === 'income';
@@ -1226,6 +1279,13 @@ function posEditTransaction_(p, user) {
     incomeFin.description = 'Penjualan Kasir ' + tx.invoiceNo + ' (' + (tx.customerName || 'Umum') + ') [Diedit]';
     upsertRow_('financeTransactions', incomeFin);
   }
+  // Jika sebelumnya pernah ada partial refund, pindahkan akun expense refund agar saldo kedua akun tetap seimbang
+  finList.forEach(function (f) {
+    if (f.source === 'pos' && f.reference === tx.invoiceNo && f.type === 'expense' && f.accountId !== newAccId) {
+      f.accountId = newAccId;
+      upsertRow_('financeTransactions', f);
+    }
+  });
 
   return tx;
 }
@@ -1267,6 +1327,13 @@ function upsertAttendance_(record, user) {
     return a.employeeId === record.employeeId && a.date === record.date;
   });
   const rec = Object.assign({}, existing || {}, record);
+  // Jika memulai Shift Tambahan (checkOut dikosongkan eksplisit), bersihkan data Clock Out Shift 1
+  if (record.checkOut === '') {
+    rec.checkOutPhoto = '';
+    rec.checkOutLat = '';
+    rec.checkOutLng = '';
+    rec.checkOutDistance = '';
+  }
   rec.id = existing ? existing.id : newId_('att');
   upsertRow_('attendance', rec);
   return rec;
@@ -1340,6 +1407,16 @@ function reviewLeaveRequest_(p, user) {
         id: existing ? existing.id : newId_('att'),
         employeeId: rec.employeeId,
         date: d,
+        checkIn: '',
+        checkOut: '',
+        checkInLat: '',
+        checkInLng: '',
+        checkInDistance: '',
+        checkInPhoto: '',
+        checkOutLat: '',
+        checkOutLng: '',
+        checkOutDistance: '',
+        checkOutPhoto: '',
         status: attStatus,
         notes: '[' + rec.type + ' Disetujui Owner] ' + (rec.reason || ''),
       });
@@ -1409,12 +1486,13 @@ function reviewAttendanceCorrection_(p, user) {
     const existing = readAll_('attendance').find(function (a) {
       return a.employeeId === rec.employeeId && a.date === rec.date;
     });
+    const isAbsenceStatus = ['Izin', 'Cuti', 'Sakit', 'Alpha'].indexOf(rec.requestedStatus) >= 0;
     const attRec = Object.assign({}, existing || {}, {
       id: existing ? existing.id : newId_('att'),
       employeeId: rec.employeeId,
       date: rec.date,
-      checkIn: rec.requestedCheckIn || (existing ? existing.checkIn : ''),
-      checkOut: rec.requestedCheckOut || (existing ? existing.checkOut : ''),
+      checkIn: isAbsenceStatus ? (rec.requestedCheckIn || '') : (rec.requestedCheckIn || (existing ? existing.checkIn : '')),
+      checkOut: isAbsenceStatus ? (rec.requestedCheckOut || '') : (rec.requestedCheckOut || (existing ? existing.checkOut : '')),
       status: rec.requestedStatus,
       notes: '[Koreksi Disetujui Owner] ' + (rec.reason || ''),
     });
@@ -1439,45 +1517,103 @@ function upsertShiftSchedules_(records, user) {
     throw new Error('Data jadwal shift kosong.');
   }
   const VALID_SHIFTS = ['PAGI', 'MIDDLE', 'SORE', 'LIBUR'];
-  const existingAll = readAll_('shiftSchedules');
   const nowIso = new Date().toISOString();
-  const saved = [];
 
+  // Deduplikasi input berdasarkan (employeeId, date) — ambil entri terbaru
+  const incomingOrder = [];
+  const incomingByKey = {};
   records.forEach(function (item) {
     if (!item || !item.employeeId || !item.date) return;
-    requireHrOrSelf_(user, item.employeeId);
-    const shift = String(item.shift || '').toUpperCase();
+    const empId = String(item.employeeId).trim();
+    const dateStr = String(item.date).trim();
+    if (!empId || !dateStr) return;
+    requireHrOrSelf_(user, empId);
+    const shift = String(item.shift || '').trim().toUpperCase();
     if (VALID_SHIFTS.indexOf(shift) < 0) return;
 
-    const existing = existingAll.find(function (s) {
-      return String(s.employeeId) === String(item.employeeId) && String(s.date) === String(item.date);
-    });
-    const rec = {
-      id: existing ? existing.id : newId_('shf'),
-      employeeId: item.employeeId,
-      date: item.date,
+    const key = empId + '__' + dateStr;
+    if (!incomingByKey[key]) incomingOrder.push(key);
+    incomingByKey[key] = {
+      employeeId: empId,
+      date: dateStr,
       shift: shift,
       notes: String(item.notes || '').trim(),
+    };
+  });
+
+  if (incomingOrder.length === 0) return [];
+
+  // Baca seluruh baris eksisting & bersihkan jika ada duplikat (employeeId, date)
+  const existingAll = readAll_('shiftSchedules');
+  const mergedOrder = [];
+  const mergedByKey = {};
+  let hasDuplicates = false;
+
+  existingAll.forEach(function (s) {
+    const empId = String(s.employeeId || '').trim();
+    const dateStr = String(s.date || '').trim();
+    if (!empId || !dateStr) return;
+    const key = empId + '__' + dateStr;
+    if (mergedByKey[key]) {
+      hasDuplicates = true;
+    } else {
+      mergedOrder.push(key);
+    }
+    mergedByKey[key] = Object.assign({}, s, { employeeId: empId, date: dateStr });
+  });
+
+  const saved = [];
+  incomingOrder.forEach(function (key) {
+    const item = incomingByKey[key];
+    const prev = mergedByKey[key];
+    const rec = {
+      id: prev ? prev.id : newId_('shf'),
+      employeeId: item.employeeId,
+      date: item.date,
+      shift: item.shift,
+      notes: item.notes,
       updatedBy: user.name,
       updatedAt: nowIso,
     };
-    upsertRow_('shiftSchedules', rec);
-    if (!existing) existingAll.push(rec);
+    if (!prev) mergedOrder.push(key);
+    mergedByKey[key] = rec;
     saved.push(rec);
   });
+
+  // Jika hanya 1 perubahan dan tidak ada baris duplikat, cukup upsert 1 baris (cepat).
+  // Jika batch (>1) atau terdeteksi duplikat, tulis ulang seluruh sheet dalam 1 panggilan batch agar bersih & bebas duplikat.
+  if (saved.length === 1 && !hasDuplicates) {
+    upsertRow_('shiftSchedules', saved[0]);
+  } else {
+    const finalList = mergedOrder.map(function (k) { return mergedByKey[k]; });
+    writeAll_('shiftSchedules', finalList);
+  }
 
   return saved;
 }
 
 function deleteShiftSchedule_(employeeId, date, user) {
-  if (!employeeId || !date) return null;
-  requireHrOrSelf_(user, employeeId);
-  const existing = readAll_('shiftSchedules').find(function (s) {
-    return String(s.employeeId) === String(employeeId) && String(s.date) === String(date);
+  const empId = String(employeeId || '').trim();
+  const dateStr = String(date || '').trim();
+  if (!empId || !dateStr) return null;
+  requireHrOrSelf_(user, empId);
+
+  const existingAll = readAll_('shiftSchedules');
+  const matches = existingAll.filter(function (s) {
+    return String(s.employeeId || '').trim() === empId && String(s.date || '').trim() === dateStr;
   });
-  if (!existing) return null;
-  deleteRow_('shiftSchedules', existing.id);
-  return existing.id;
+  if (!matches.length) return null;
+
+  // Hapus SEMUA baris yang cocok (termasuk duplikat jika ada)
+  if (matches.length === 1) {
+    deleteRow_('shiftSchedules', matches[0].id);
+  } else {
+    const remaining = existingAll.filter(function (s) {
+      return !(String(s.employeeId || '').trim() === empId && String(s.date || '').trim() === dateStr);
+    });
+    writeAll_('shiftSchedules', remaining);
+  }
+  return matches[0].id;
 }
 
 function createShiftSwapRequest_(record, user) {
@@ -1535,36 +1671,24 @@ function reviewShiftSwapRequest_(p, user) {
 
   // Jika disetujui Owner, otomatis tukar jadwal kedua karyawan pada JadwalShift
   if (p.status === 'Disetujui') {
-    const allSched = readAll_('shiftSchedules');
-    const nowIso = new Date().toISOString();
-    const pairs = [
-      {
-        employeeId: rec.requesterEmployeeId,
-        date: rec.requesterDate,
-        shift: rec.targetShift,
-      },
-      {
-        employeeId: rec.targetEmployeeId,
-        date: rec.targetDate,
-        shift: rec.requesterShift,
-      },
-    ];
-    pairs.forEach(function (pair) {
-      const existing = allSched.find(function (s) {
-        return String(s.employeeId) === String(pair.employeeId) && String(s.date) === String(pair.date);
-      });
-      const updated = {
-        id: existing ? existing.id : newId_('shf'),
-        employeeId: pair.employeeId,
-        date: pair.date,
-        shift: pair.shift,
-        notes: '[Tukar Shift Disetujui Owner] ' + (rec.reason || ''),
-        updatedBy: user.name,
-        updatedAt: nowIso,
-      };
-      upsertRow_('shiftSchedules', updated);
-      if (!existing) allSched.push(updated);
-    });
+    const noteText = '[Tukar Shift Disetujui Owner] ' + (rec.reason || '');
+    upsertShiftSchedules_(
+      [
+        {
+          employeeId: rec.requesterEmployeeId,
+          date: rec.requesterDate,
+          shift: rec.targetShift,
+          notes: noteText,
+        },
+        {
+          employeeId: rec.targetEmployeeId,
+          date: rec.targetDate,
+          shift: rec.requesterShift,
+          notes: noteText,
+        },
+      ],
+      user
+    );
   }
   return rec;
 }
@@ -1625,6 +1749,12 @@ function payPayroll_(p, user) {
   const rec = findById_('payrolls', p.id);
   if (!rec) throw new Error('Data gaji tidak ditemukan.');
   if (rec.status === 'Dibayar') throw new Error('Gaji ini sudah dibayar.');
+  const accId = String((p && p.accountId) || '').trim();
+  const accounts = readAll_('financeAccounts');
+  const validAcc = accounts.find(function (a) { return String(a.id) === accId; });
+  if (!validAcc) {
+    throw new Error('Akun kas/bank sumber pembayaran gaji tidak valid. Pilih akun keuangan terlebih dahulu.');
+  }
   const emp = findById_('employees', rec.employeeId);
   const date = p.localDate || todayStr_();
   const finId = newId_('fin');
@@ -1633,7 +1763,7 @@ function payPayroll_(p, user) {
     date: date,
     type: 'expense',
     category: 'Gaji & Tunjangan',
-    accountId: p.accountId,
+    accountId: validAcc.id,
     amount: rec.netSalary,
     description: 'Pembayaran Gaji ' + (emp ? emp.name : 'Pegawai') + ' Periode ' + rec.period,
     reference: rec.id,
@@ -1670,10 +1800,50 @@ function importAll_(db, user) {
     if (coll === 'settings' || !Array.isArray(db[coll])) return;
     let records = db[coll];
     if (coll === 'users') {
-      records = records
-        .map(function (u) { return Object.assign({}, u, { email: String(u.email || '').toLowerCase() }); })
-        .filter(function (u) { return u.email && u.email !== OWNER_EMAIL.toLowerCase(); });
-      records.unshift(user);
+      const ownerEmail = OWNER_EMAIL.toLowerCase();
+      const existingUsers = readAll_('users');
+      const existingByEmail = {};
+      existingUsers.forEach(function (eu) {
+        const em = String(eu.email || '').trim().toLowerCase();
+        if (em) existingByEmail[em] = eu;
+      });
+
+      const seenEmails = {};
+      const cleaned = [];
+      records.forEach(function (u) {
+        const em = String((u && u.email) || '').trim().toLowerCase();
+        if (!em || em === ownerEmail || seenEmails[em]) return;
+        seenEmails[em] = true;
+        const prev = existingByEmail[em];
+        const merged = Object.assign({}, u, { email: em });
+        if (!merged.passwordHash && prev && prev.passwordHash) {
+          merged.passwordHash = prev.passwordHash;
+        }
+        cleaned.push(merged);
+      });
+
+      // Pastikan Owner Utama selalu ada & passwordHash-nya tidak hilang
+      const existingOwner = existingByEmail[ownerEmail];
+      const primaryOwner = existingOwner
+        ? Object.assign({}, existingOwner, { role: 'owner', active: true })
+        : {
+            id: user.email === ownerEmail ? user.id : newId_('usr'),
+            name: user.email === ownerEmail ? user.name : 'Owner',
+            email: ownerEmail,
+            username: user.email === ownerEmail ? (user.username || '') : '',
+            passwordHash: user.email === ownerEmail ? (user.passwordHash || '') : '',
+            role: 'owner',
+            active: true,
+            lastLogin: new Date().toISOString(),
+          };
+      cleaned.unshift(primaryOwner);
+
+      // Jika pengimpor adalah Owner sekunder dan belum ada di daftar, pertahankan akunnya
+      const importerEmail = String(user.email || '').trim().toLowerCase();
+      if (importerEmail && importerEmail !== ownerEmail && !seenEmails[importerEmail]) {
+        cleaned.push(Object.assign({}, user, { email: importerEmail, role: 'owner', active: true }));
+      }
+      records = cleaned;
     }
     writeAll_(coll, records);
   });
@@ -1758,6 +1928,11 @@ function fmt_(field) {
 }
 
 function encodeValue_(field, v) {
+  if (OPTIONAL_NUMBER_FIELDS.indexOf(field) >= 0) {
+    if (v === '' || v === null || v === undefined) return '';
+    const num = Number(v);
+    return isNaN(num) ? '' : num;
+  }
   if (NUMBER_FIELDS.indexOf(field) >= 0) return Number(v) || 0;
   if (BOOL_FIELDS.indexOf(field) >= 0) return v === true || String(v).toLowerCase() === 'true' ? 'TRUE' : 'FALSE';
   if (JSON_FIELDS.indexOf(field) >= 0) return JSON.stringify(v || []);
@@ -1765,6 +1940,14 @@ function encodeValue_(field, v) {
 }
 
 function decodeValue_(field, v) {
+  if (OPTIONAL_NUMBER_FIELDS.indexOf(field) >= 0) {
+    if (v === '' || v === null || v === undefined) return undefined;
+    const num = Number(v);
+    if (isNaN(num)) return undefined;
+    // Koordinat lat/lng tepat 0 adalah data kosong lama yang ter-encode jadi 0
+    if (DECIMAL_FIELDS.indexOf(field) >= 0 && num === 0) return undefined;
+    return num;
+  }
   if (NUMBER_FIELDS.indexOf(field) >= 0) return v === '' || v === null ? 0 : Number(v) || 0;
   if (BOOL_FIELDS.indexOf(field) >= 0) return v === true || String(v).toLowerCase() === 'true';
   if (JSON_FIELDS.indexOf(field) >= 0) {
@@ -1779,7 +1962,9 @@ function decodeValue_(field, v) {
       field === 'originalCheckIn' ||
       field === 'originalCheckOut' ||
       field === 'requestedCheckIn' ||
-      field === 'requestedCheckOut'
+      field === 'requestedCheckOut' ||
+      field === 'workStartTime' ||
+      field === 'workEndTime'
     ) {
       return Utilities.formatDate(v, tz, 'HH:mm');
     }

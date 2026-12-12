@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   Calendar,
   ChevronLeft,
@@ -52,7 +52,11 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
   const [weekAnchor, setWeekAnchor] = useState(today)
   const [monthISO, setMonthISO] = useState(getCurrentMonthISO())
   const [brush, setBrush] = useState<'CYCLE' | ShiftCode | 'CLEAR'>('CYCLE')
-  const [savingKey, setSavingKey] = useState<string | null>(null)
+  // Optimistic overlay per sel ("empId__YYYY-MM-DD" -> ShiftCode | null) agar klik beruntun
+  // langsung terlihat dan tidak pernah tertimpa snapshot lama sebelum antrean simpan selesai.
+  const [optimisticShifts, setOptimisticShifts] = useState<Record<string, ShiftCode | null>>({})
+  const [savingKeys, setSavingKeys] = useState<Record<string, number>>({})
+  const cellOpSeqRef = useRef<Record<string, number>>({})
 
   // Modal Isi Cepat Pola Mingguan / Bulanan
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -76,8 +80,12 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
   const scheduleMap = useMemo(() => {
     const map = new Map<string, ShiftCode>()
     schedules.forEach((s) => map.set(`${s.employeeId}__${s.date}`, s.shift))
+    Object.entries(optimisticShifts).forEach(([k, val]) => {
+      if (val === null) map.delete(k)
+      else map.set(k, val)
+    })
     return map
-  }, [schedules])
+  }, [schedules, optimisticShifts])
 
   const notify = (msg: string) => {
     if (onNotice) onNotice(msg)
@@ -85,7 +93,6 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
 
   const handleCellClick = async (employeeId: string, dateISO: string) => {
     const key = `${employeeId}__${dateISO}`
-    if (savingKey === key) return
     const current = scheduleMap.get(key)
     let next: ShiftCode | null = null
 
@@ -101,7 +108,12 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
       next = current === brush ? null : brush
     }
 
-    setSavingKey(key)
+    const opSeq = (cellOpSeqRef.current[key] || 0) + 1
+    cellOpSeqRef.current[key] = opSeq
+
+    setOptimisticShifts((prev) => ({ ...prev, [key]: next }))
+    setSavingKeys((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
+
     try {
       if (next === null) {
         await deleteShiftSchedule(employeeId, dateISO)
@@ -111,7 +123,24 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menyimpan jadwal shift.')
     } finally {
-      setSavingKey(null)
+      setSavingKeys((prev) => {
+        const count = (prev[key] || 1) - 1
+        if (count <= 0) {
+          const copy = { ...prev }
+          delete copy[key]
+          return copy
+        }
+        return { ...prev, [key]: count }
+      })
+      // Hapus overlay optimistic hanya jika ini operasi terakhir untuk sel tersebut
+      if (cellOpSeqRef.current[key] === opSeq) {
+        setOptimisticShifts((prev) => {
+          if (!(key in prev)) return prev
+          const copy = { ...prev }
+          delete copy[key]
+          return copy
+        })
+      }
     }
   }
 
@@ -145,8 +174,24 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
     }
   }
 
+  const buildPatternForEmployee = (empId: string): ShiftCode[] => {
+    const fallback: ShiftCode[] = ['PAGI', 'PAGI', 'PAGI', 'PAGI', 'PAGI', 'MIDDLE', 'LIBUR']
+    if (!empId) return fallback
+    const refDates = viewMode === 'weekly' ? dates : getWeekDates(weekAnchor)
+    const pattern: ShiftCode[] = [...fallback]
+    refDates.forEach((d) => {
+      const existing = scheduleMap.get(`${empId}__${d}`)
+      if (existing) {
+        pattern[jsDayToMonIdx(d)] = existing
+      }
+    })
+    return pattern
+  }
+
   const openBulkModal = () => {
-    setBulkEmpId(onlyEmployee?.id || visibleEmployees[0]?.id || '')
+    const targetEmp = onlyEmployee?.id || visibleEmployees[0]?.id || ''
+    setBulkEmpId(targetEmp)
+    setBulkPattern(buildPatternForEmployee(targetEmp))
     setBulkOpen(true)
   }
 
@@ -407,9 +452,10 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
                     <button
                       key={d}
                       type="button"
-                      disabled={savingKey === key}
                       onClick={() => handleCellClick(emp.id, d)}
-                      className={`rounded-xl py-1.5 px-0.5 flex flex-col items-center justify-center gap-1 border transition cursor-pointer disabled:opacity-50 ${
+                      className={`rounded-xl py-1.5 px-0.5 flex flex-col items-center justify-center gap-1 border transition cursor-pointer ${
+                        savingKeys[key] ? 'ring-1 ring-emerald-400/70' : ''
+                      } ${
                         isToday
                           ? 'border-emerald-300 bg-emerald-50/50'
                           : 'border-slate-100 bg-slate-50/50'
@@ -507,9 +553,10 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
                         >
                           <button
                             type="button"
-                            disabled={savingKey === key}
                             onClick={() => handleCellClick(emp.id, d)}
-                            className={`w-full rounded-lg py-1.5 px-1 text-[10px] font-extrabold transition cursor-pointer disabled:opacity-50 ${
+                            className={`w-full rounded-lg py-1.5 px-1 text-[10px] font-extrabold transition cursor-pointer ${
+                              savingKeys[key] ? 'ring-1 ring-emerald-400/70' : ''
+                            } ${
                               def
                                 ? def.badgeCls
                                 : 'bg-slate-50/70 text-slate-300 border border-dashed border-slate-200 hover:border-emerald-300 hover:text-emerald-600'
@@ -571,7 +618,11 @@ export const ShiftScheduleTab: React.FC<ShiftScheduleTabProps> = ({
               <select
                 required
                 value={bulkEmpId}
-                onChange={(e) => setBulkEmpId(e.target.value)}
+                onChange={(e) => {
+                  const nextEmp = e.target.value
+                  setBulkEmpId(nextEmp)
+                  setBulkPattern(buildPatternForEmployee(nextEmp))
+                }}
                 className={inputCls}
               >
                 {visibleEmployees.map((e) => (

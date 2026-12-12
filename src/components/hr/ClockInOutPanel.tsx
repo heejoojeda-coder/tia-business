@@ -114,7 +114,9 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
   }, [])
 
   useEffect(() => {
-    if (!selectedEmpId && activeEmployees.length > 0) {
+    if (activeEmployees.length === 0) return
+    const exists = activeEmployees.some((e) => e.id === selectedEmpId)
+    if (!selectedEmpId || !exists) {
       setSelectedEmpId(matchedEmployee?.id || activeEmployees[0].id)
     }
   }, [activeEmployees, matchedEmployee, selectedEmpId])
@@ -301,10 +303,12 @@ export const ClockInOutPanel: React.FC<ClockInOutPanelProps> = ({
     try {
       const timeNow = getCurrentTimeHHMM()
       if (modalMode === 'in') {
-        const inEval = evaluateClockIn(timeNow, selectedSchedule)
+        const inEval = selectedSchedule.isDayOff ? null : evaluateClockIn(timeNow, selectedSchedule)
         const nextStatus: AttendanceStatus = inEval?.status || 'Hadir'
         const gpsNote = `Clock In via GPS (${distanceMeters !== null ? formatDistance(distanceMeters) : '-'})`
-        const schedNote = inEval?.isLate
+        const schedNote = selectedSchedule.isDayOff
+          ? ' • Masuk di Hari Libur (Shift Pengganti)'
+          : inEval?.isLate
           ? ` • ${inEval.label} (Jadwal ${selectedSchedule.workStartTime})`
           : ` • Jadwal ${selectedSchedule.workStartTime}–${selectedSchedule.workEndTime}`
         await upsertAttendance({

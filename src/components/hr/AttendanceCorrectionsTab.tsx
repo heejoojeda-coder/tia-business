@@ -83,7 +83,7 @@ export const AttendanceCorrectionsTab: React.FC<AttendanceCorrectionsTabProps> =
   const syncFormWithExisting = (empId: string, d: string) => {
     const rec = db.attendance.find((a) => a.employeeId === empId && a.date === d)
     const emp = db.employees.find((e) => e.id === empId)
-    const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings)
+    const sch = resolveEmployeeSchedule(emp, db.settings.attendanceSettings, db.shiftSchedules, d)
     setRequestedCheckIn(rec?.checkIn || sch.workStartTime)
     setRequestedCheckOut(rec?.checkOut || sch.workEndTime)
     setRequestedStatus(rec?.status || 'Hadir')

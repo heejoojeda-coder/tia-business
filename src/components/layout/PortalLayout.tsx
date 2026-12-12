@@ -289,7 +289,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
     if (syncStatus === 'error') {
       return (
         <button
-          onClick={syncNow}
+          onClick={() => syncNow().catch(() => {})}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer"
         >
           <CloudOff className="w-3.5 h-3.5" />
@@ -300,7 +300,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
 
     return (
       <button
-        onClick={syncNow}
+        onClick={() => syncNow().catch(() => {})}
         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
       >
         <Cloud className="w-3.5 h-3.5" />
@@ -628,6 +628,11 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           if (wasClockOut && logoutAfterClockOut) {
             setLogoutAfterClockOut(false)
             logout()
+            return
+          }
+          // Setelah Clock Out di modul Kasir, non-Owner otomatis kembali ke Portal Hub (kunci Kasir aktif)
+          if (wasClockOut && activeModule === 'pos' && session?.user.role !== 'owner') {
+            onBackToHub()
           }
         }}
         onProceedToSalesReport={
